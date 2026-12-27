@@ -1,0 +1,78 @@
+# Kurulum
+
+Projeyi sıfırdan ayağa kaldırmak için bir kez yapılan işler. Günlük çalıştırma komutları
+[README](../README.md#çalıştırma) dosyasındadır.
+
+## Geliştirme bilgisayarı
+
+| Gerekli | Sürüm |
+|---|---|
+| Flutter | 3.47.7 (CI ile aynı) |
+| Dart | Flutter 3.47.7 ile gelen sürüm (ayrıca kurulmaz) |
+| JDK | 17 (yalnızca yerelde APK derlemek için) |
+
+```bash
+git clone https://github.com/OGULCANKERIM/english-master-app.git
+cd english-master-app
+flutter pub get
+flutter test
+```
+
+Yerelde APK derlemek zorunlu değildir; APK'yı GitHub Actions derler.
+
+## GitHub Secrets
+
+Depo → Settings → Secrets and variables → Actions:
+
+| Ad | Zorunlu | Nereden alınır |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Yapay zekâ için evet | Anthropic Console → API Keys |
+| `FIREBASE_APP_ID` | Evet | Firebase konsolu → Project settings → Android uygulaması → App ID |
+| `FIREBASE_TOKEN` | Evet | `firebase login:ci` komutunun çıktısı |
+| `PIXABAY_API_KEY` | Hayır | pixabay.com/api/docs |
+
+`ANTHROPIC_API_KEY` eksikse derleme uyarı verip devam eder ve yapay zekâ özellikleri telefonda
+"Yapay zekâ bu sürümde bağlı değil" mesajı gösterir. `FIREBASE_APP_ID` ya da `FIREBASE_TOKEN`
+eksikse APK derlenir ama testerlara dağıtılamaz.
+
+`FIREBASE_TOKEN` almak ve kuralları komut satırından yayımlamak için Firebase CLI gerekir:
+
+```bash
+npm install -g firebase-tools
+firebase login:ci
+```
+
+## Firebase
+
+[Firebase konsolu](https://console.firebase.google.com) → `english-master-devops` projesi:
+
+1. **Girişi aç:** Build → Authentication → Sign-in method → Email/Password → Enable → Save.
+2. **Veritabanını oluştur:** Build → Firestore Database → Create database → konum seç →
+   "Start in production mode" → Create.
+3. **Kuralları yükle:** Firestore Database → Rules sekmesi → kutudaki her şeyi sil,
+   `firestore.rules` dosyasının içeriğini yapıştır → Publish.
+   Komut satırından: `firebase deploy --only firestore:rules --project english-master-devops`
+4. **Remote Config:** Remote Config → `current_version` adında bir parametre ekle, değeri
+   yayımdaki sürüm numarası olsun (ör. `1.1.1`).
+5. **App Distribution:** App Distribution → Testers & Groups → `testerlar` adında bir grup aç ve
+   testerları ekle.
+
+`firestore.rules` dosyası her değiştiğinde 3. adım tekrarlanır; dosyanın depoya girmesi kuralları
+yayımlamaz.
+
+## Birini eğitmen yapmak
+
+Herkes öğrenci olarak kayıt olur. Eğitmen rolünü uygulama sahibi verir:
+
+1. Kişi uygulamadan kayıt olur.
+2. Firebase konsolu → Firestore Database → Data → `users` → o kişinin belgesi.
+3. `rol` alanını `ogrenci` yerine `egitmen` yap → Update.
+
+Hangi belgenin kime ait olduğu `ad` alanından anlaşılır. Belge kimliği, Authentication → Users
+listesindeki "User UID" ile aynıdır.
+
+## Tester eklemek
+
+Firebase konsolu → App Distribution → Testers & Groups → `testerlar` grubuna kişinin e-postasını
+ekle. Kişi davet e-postasındaki bağlantıdan App Tester uygulamasını kurar; sonraki her sürüm ona
+bildirim olarak gelir.

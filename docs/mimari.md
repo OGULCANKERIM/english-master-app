@@ -1,0 +1,169 @@
+# Mimari
+
+Uygulamanın parçalarını, verinin nerede durduğunu ve hangi dış servislere bağlı olduğunu anlatır.
+
+## Genel bakış
+
+English Master tek bir Flutter uygulamasıdır; kendi sunucusu yoktur. Telefon doğrudan dış
+servislerle konuşur.
+
+```mermaid
+flowchart LR
+  T[Telefon: Flutter uygulaması]
+  T -->|metin üretme, puanlama, sohbet| C[Claude Messages API]
+  T -->|giriş| A[Firebase Authentication]
+  T -->|profil, mesajlar| F[Cloud Firestore]
+  T -->|güncel sürüm numarası| R[Firebase Remote Config]
+  T -->|kelime ve video listesi| S[Google Sheets, opensheet.elk.sh üzerinden]
+  T -->|kelime resmi, isteğe bağlı| P[Pixabay]
+  T -->|video dosyaları| V[Listedeki video adresleri]
+  T -->|konuşmayı yazıya çevirme| K[Telefonun konuşma tanıma servisi]
+  G[GitHub Actions] -->|APK| D[Firebase App Distribution]
+  D -->|kurulum| T
+```
+
+## Kod düzeni
+
+| Klasör | İçerik | Kural |
+|---|---|---|
+| `lib/main.dart` | Firebase'i başlatır, temayı ve favorileri yükler, açılış ekranını açar | Mantık içermez |
+| `lib/core/` | Ekranlardan bağımsız mantık ve ortak servisler | Ekran içermez (tema tanımı, sayfa geçişi ve güncelleme penceresi buradadır); birim testi burada yoğunlaşır |
+| `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında |
+| `lib/services/` | Nova yapay zekâ koçu | |
+| `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
+| `test/` | `core`, `screens` ve `services` için birim testleri; `lib/hesap` için test yok | |
+
+Firebase'i `lib/hesap` dışında üç dosya daha kullanır: `lib/main.dart` (başlatma),
+`lib/core/guncelleme.dart` (Remote Config) ve `lib/services/ai_coach_system.dart` (girişli
+kullanıcının adı).
+
+### `lib/core` dosyaları
+
+| Dosya | Görev |
+|---|---|
+| `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
+| `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste` |
+| `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
+| `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
+| `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
+| `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
+| `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
+| `temalar.dart` | 5 tema ve seçili temanın saklanması |
+| `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
+| `guncelleme.dart` | Remote Config'teki `current_version` ile karşılaştırıp güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
+
+### Ekranlar
+
+| Ana menüdeki kart | Sınıf | Dosya |
+|---|---|---|
+| Cinematic Mode | `FilmKesitleriEkrani` | `lib/screens/reels_modulu.dart` |
+| Favorite Reels | `FavorilerEkrani` | `lib/screens/reels_modulu.dart` |
+| Voice Studio | `KonusmaPratigiEkrani` | `lib/screens/speaking_modulu.dart` |
+| Word Vault | `SeviyeliKelimeEkrani`, `TestEkrani` | `lib/screens/kelime_modulu.dart` |
+| Reading Lounge | `OkumaPratigiEkrani` | `lib/screens/reading_modulu.dart` |
+| Word Match | `EslestirmeModulu` | `lib/screens/eslestirme_modulu.dart` |
+| My Tutor | `EgitmenimEkrani`, `EgitmenPaneliEkrani`, `SohbetEkrani` | `lib/hesap/` |
+| My Profile | `ProfilEkrani`, `GirisEkrani` | `lib/hesap/` |
+
+## Yapay zekâ
+
+Bütün çağrılar `ClaudeServisi` üzerinden Claude Messages API'ye gider. Ekranlar HTTP isteğini
+kendisi kurmaz; böylece model, zaman aşımı ve hata mesajları tek yerden değişir.
+
+| Kullanan | Ne ister | Yöntem |
+|---|---|---|
+| Voice Studio | Karakter olarak sohbet yanıtı, mesaj çevirisi, ipucu | `gonder`, `sor` |
+| Reading Lounge | Seviyeye uygun metin, okuma sonrası puan ve geri bildirim | `sor`, `jsonIste` |
+| Nova | Bulunulan ekrana göre kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
+
+- Varsayılan model `claude-haiku-5-5`; derlemede `CLAUDE_MODEL` ile değiştirilir. CI bu değeri
+  vermez, yani dağıtılan APK her zaman varsayılan modeli kullanır.
+- Varsayılan dışındaki modellerde, model güvenlik nedeniyle yanıt vermezse istek sunucuda yedek modelle yeniden
+  denenir; `--dart-define=CLAUDE_YEDEK_KAPALI=true` bunu kapatır.
+- Anahtar derlemede verilmemişse servis istek atmaz, ekranda "Yapay zekâ bu sürümde bağlı değil"
+  mesajı çıkar.
+- İstek zaman aşımı 60 saniyedir.
+
+## Veri modeli
+
+### Firestore
+
+Erişim kuralları `firestore.rules` dosyasındadır. Kurallar `sohbetler` ve `mesajlar` alanlarını tek
+tek denetler; `users` belgesinde yalnızca `rol` alanını kilitler, öteki alan adları
+`lib/hesap/hesap_servisi.dart` içinden gelir.
+
+**`users/{uid}`** – her hesap için bir belge.
+
+| Alan | Tür | Not |
+|---|---|---|
+| `ad` | metin | |
+| `rol` | `ogrenci` ya da `egitmen` | Yalnızca Firebase konsolundan değişir |
+| `seviye` | A1–C1 | |
+| `hedef` | metin | Öğrencinin öğrenme hedefi |
+| `egitmenId` | uid | Öğrencinin seçtiği eğitmen; bırakınca silinir |
+| `tanitim`, `uzmanliklar`, `diller`, `musaitGunler` | metin / liste | Eğitmen profili |
+| `olusturma` | zaman | |
+
+**`sohbetler/{ogrenciId}_{egitmenId}`** – her öğrenci–eğitmen çifti için bir belge.
+
+| Alan | Not |
+|---|---|
+| `ogrenciId`, `egitmenId` | Belge kimliğiyle aynı olmak zorunda |
+| `sonMesaj`, `sonGonderen`, `sonZaman` | Liste görünümü için |
+| `okunmamisOgrenci`, `okunmamisEgitmen` | Okunmamış sayaçları |
+
+**`sohbetler/{id}/mesajlar/{mesajId}`** – `gonderen`, `metin` (1–1000 karakter), `zaman`. Mesaj
+değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılamaz.
+
+### Telefonda saklananlar (SharedPreferences)
+
+| Anahtar | İçerik |
+|---|---|
+| `favori_sahneler` | Beğenilen reels ve verilen adlar |
+| `konusmaKayitlari` | Kayıtlı Voice Studio sohbetleri |
+| `egitmen_ogrencileri_<uid>` | Eğitmenin öğrencileri ve randevuları |
+| `userLevel` | Seviye |
+| `app_theme_index` | Seçili tema |
+| `tts_perde`, `tts_hiz` | Sesli okuma ayarları |
+| `aiVoice`, `aiMode`, `speakingAutoSend` | Voice Studio tercihleri |
+
+Bu veriler uygulama silinince ya da telefon değişince kaybolur. İndirilen videolar uygulamanın
+önbellek klasöründe durur.
+
+### Firebase Authentication
+
+E-posta, şifre ve görünen ad burada durur.
+
+## Derleme ve dağıtım
+
+```mermaid
+flowchart LR
+  P[push: main ya da birlestirme] --> K[Claude anahtarını dene]
+  K --> A[flutter analyze + flutter test]
+  A --> B[APK derle]
+  B --> D[App Distribution: testerlar grubu]
+```
+
+Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. CI pull request'te çalışmaz. GitHub →
+Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatılırsa APK derlenir ama
+testerlara dağıtılmaz. APK ayrıca çalışmanın "Artifacts" bölümüne yüklenir. Analiz ya da test başarısız olursa
+APK derlenmez. Anahtar tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse uyarı verip
+devam eder.
+
+## Bilinen sınırlar
+
+- **Kendi sunucusu yok.** Claude anahtarı APK'nın içindedir ([güvenlik](../SECURITY.md)).
+- **Yalnızca Android.** iOS ve web için Firebase ayarı yapılmadı; web derlemesinde hesap ve mesajlaşma
+  çalışmaz.
+- **Kelime ve video listesi üçüncü taraf bir köprüden gelir** (`opensheet.elk.sh`). O servis
+  kapanırsa Word Vault, Word Match ve Cinematic Mode boş kalır.
+- **Videolar listedeki adreslerden doğrudan indirilir.** Adresler kodda değil tablodadır; o
+  sunucu kapanırsa ya da adres değişirse video açılmaz.
+- **Konuşma tanıma telefonun kendi servisidir** (`speech_to_text`); telefonun ayarına göre ses
+  Google'a gidebilir ve internetsiz çalışmayabilir.
+- **Yazı tipleri `google_fonts` paketiyle gelir**; uygulamaya gömülü değildir, ilk kullanımda
+  internetten inebilir.
+- **Randevular ve favoriler telefonda durur**; hesapla eşitlenmez, başka telefona taşınmaz.
+- **Telefona bildirim gelmez.** Mesajlar yalnızca uygulama açıkken görünür.
+
+Bunların ne zaman ele alınacağı [yol haritasında](yol-haritasi.md) yazılıdır.

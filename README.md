@@ -1,6 +1,12 @@
 # English Master
 
-Flutter ile yazılmış İngilizce öğrenme uygulaması.
+Flutter ile yazılmış, yapay zekâ destekli İngilizce öğrenme uygulaması. Android'de çalışır;
+testerlara Firebase App Distribution ile dağıtılır.
+
+Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında, bütün dokümanların dizini
+[docs/README.md](docs/README.md) dosyasındadır.
+
+## Özellikler
 
 - **Word Vault** – seviye / harf / kelime türüne göre filtrelenen, kaydırmalı ve resimli kelime kartları, sesli okuma ve quiz
 - **Cinematic Mode** – dikey kaydırmalı kısa video kesitleri
@@ -8,7 +14,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması.
 - **Voice Studio** – Claude destekli sesli konuşma pratiği: 5 karakter, konu kütüphanesi, mesaj çevirisi, ipuçları ve kayıtlı sohbetler
 - **Reading Lounge** – seviyeye göre üretilen metni cümle cümle sesli okuma ve telaffuz puanı
 - **Word Match** – İngilizce–Türkçe kelime eşleştirme oyunu
-- **Nova** – her ekranda duruma göre kısa tavsiye veren yapay zekâ koçu
+- **Nova** – ana menüde ve öğrenme modüllerinde (kelime, quiz, eşleştirme, okuma, konuşmada konu seçimi) duruma göre kısa tavsiye veren yapay zekâ koçu
 - **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı (giriş gerektirmez)
 - **My Tutor / My Profile** – e-posta ve şifreyle hesap, öğrenci ve eğitmen profilleri, eğitmen seçme
 
@@ -25,68 +31,68 @@ Kelime kartları, quiz, reels, favoriler, konuşma, okuma, eşleştirme ve ayarl
 - **Mesajlaşma:** öğrenci seçtiği eğitmenle, eğitmen de her öğrencisiyle birebir yazışır (yalnızca
   metin). Okunmamış mesaj ana menüde "My Tutor" kartında kırmızı noktayla görünür. Uygulama
   kapalıyken telefona bildirim gelmez. Öğrenci eğitmeni bırakırsa sohbet kapanır.
-- Herkes öğrenci olarak kayıt olur. Kimin eğitmen olacağına uygulama sahibi karar verir (4. adım).
+- Herkes öğrenci olarak kayıt olur. Kimin eğitmen olacağına uygulama sahibi karar verir
+  ([nasıl yapılır](docs/kurulum.md#birini-eğitmen-yapmak)).
 
 Profilde ad, seviye, hedef ve şifre değiştirilebilir. Profildeki seviye konuşma, okuma ve Nova
-tarafından kullanılır; giriş yapılmamışsa seviye A2 kabul edilir.
+tarafından kullanılır; giriş yapılmamışsa telefonda kayıtlı son seviye, o da yoksa A2 kullanılır.
 
-Kod `lib/hesap/` altındadır; güvenlik kuralları `firestore.rules` dosyasındadır.
+## Çalıştırma
+
+Flutter 3.47.7 gerekir. API anahtarları koda yazılmaz, derleme sırasında verilir:
+
+```bash
+flutter pub get
+flutter run --dart-define=ANTHROPIC_API_KEY=ANAHTARINIZ --dart-define=PIXABAY_API_KEY=PIXABAY_ANAHTARINIZ
+```
+
+- `ANTHROPIC_API_KEY` verilmezse konuşma, okuma ve Nova "Yapay zekâ bu sürümde bağlı değil"
+  uyarısı gösterir; diğer modüller çalışır.
+- `PIXABAY_API_KEY` isteğe bağlıdır (kelime kartlarındaki resimler için). Verilmezse kartlar
+  resimsiz gösterilir.
+- `--dart-define=CLAUDE_MODEL=claude-opus-5-5` ile model değiştirilebilir (varsayılan
+  `claude-haiku-5-5`).
+
+Firebase, GitHub Secrets ve tester kurulumu için [docs/kurulum.md](docs/kurulum.md) dosyasına bak.
+
+## Test
+
+```bash
+flutter analyze
+flutter test
+```
+
+Telefonda elle yapılan kontroller [docs/test-plani.md](docs/test-plani.md) dosyasındadır.
 
 ## Kod düzeni
 
-```
+```text
 lib/
   main.dart      başlatma ve tema
   core/          Claude servisi, derleme ayarları, temalar, seviye, kalıcılık, güncelleme kontrolü
   services/      Nova koçu
   screens/       açılış, ana menü, ayarlar ve öğrenme modülleri
-  hesap/         giriş, profil, eğitmenler, mesajlaşma
-test/            birim testleri (`flutter test`)
+  hesap/         giriş, profil, eğitmenler, mesajlaşma, randevular
+test/            birim testleri
+docs/            mimari, kurulum, sürüm süreci, test planı, karar kayıtları, yol haritası
 ```
 
-Bütün yapay zekâ çağrıları `lib/core/claude_servisi.dart` üzerinden geçer.
+Bütün yapay zekâ çağrıları `lib/core/claude_servisi.dart` üzerinden geçer. Veri modeli ve dış
+servisler [docs/mimari.md](docs/mimari.md) dosyasında anlatılır.
 
-### Firebase konsolunda bir kez yapılacaklar
+## Derleme ve dağıtım
 
-[Firebase konsolu](https://console.firebase.google.com) → `english-master-devops` projesi:
+`main` ve `birlestirme` dallarına her push'ta (pull request'te değil) GitHub Actions önce Claude anahtarını dener, sonra
+`flutter analyze` ve `flutter test` çalıştırır, APK'yı derler ve Firebase App Distribution'daki
+`testerlar` grubuna yükler. (Anahtar denemesi, analiz ve test adımları şimdilik yalnızca
+`birlestirme` dalındaki iş akışında vardır; `main` dalına birleşince orada da çalışır.) Yeni sürüm çıkarma ve geri alma adımları
+[docs/surum-sureci.md](docs/surum-sureci.md) dosyasındadır.
 
-1. **Girişi aç:** Build → Authentication → Sign-in method → Email/Password → Enable → Save.
-2. **Veritabanını oluştur:** Build → Firestore Database → Create database → konum seç →
-   "Start in production mode" → Create.
-3. **Kuralları yükle:** Firestore Database → Rules sekmesi → kutudaki her şeyi sil,
-   `firestore.rules` dosyasının içeriğini yapıştır → Publish.
-   (Alternatif: `firebase.cmd deploy --only firestore:rules --project english-master-devops`)
-4. **Birini eğitmen yap:** kişi önce uygulamadan kayıt olur ve bir kez "My Profile"ı açar.
-   Sonra Firestore Database → Data → `users` → o kişinin belgesi → `rol` alanını `ogrenci`
-   yerine `egitmen` yap → Update. Hangi belgenin kime ait olduğu `ad` alanından anlaşılır
-   (belge kimliği, Authentication → Users listesindeki "User UID" ile aynıdır).
+## Katkı
 
-## Çalıştırma
+Dal, commit ve pull request kuralları [CONTRIBUTING.md](CONTRIBUTING.md) dosyasındadır. Güvenlik
+açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bak.
 
-API anahtarları koda yazılmaz, derleme sırasında verilir:
+## Lisans
 
-```
-flutter pub get
-flutter run --dart-define=ANTHROPIC_API_KEY=ANAHTARINIZ --dart-define=PIXABAY_API_KEY=PIXABAY_ANAHTARINIZ
-```
-
-`PIXABAY_API_KEY` isteğe bağlıdır (kelime kartlarındaki resimler için, pixabay.com/api/docs
-adresinden ücretsiz alınır). Verilmezse kartlar resimsiz gösterilir. `ANTHROPIC_API_KEY` verilmezse
-konuşma, okuma ve Nova "anahtar tanımlı değil" uyarısı gösterir; diğer modüller çalışır.
-
-İsteğe bağlı: `--dart-define=CLAUDE_MODEL=claude-opus-5-5` ile model değiştirilebilir (varsayılan `claude-haiku-5-5`).
-
-## Otomatik derleme (GitHub Actions)
-
-`main` dalına her push'ta önce `flutter analyze` ve `flutter test` çalışır, sonra APK derlenir ve
-Firebase App Distribution'a yüklenir.
-Gerekli repo secret'ları: `ANTHROPIC_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_TOKEN`.
-İsteğe bağlı: `PIXABAY_API_KEY`.
-
-## Yeni sürüm çıkarırken
-
-1. `pubspec.yaml` içindeki `version` ile `lib/core/ayarlar.dart` içindeki `uygulamaSurumu` aynı
-   sürüme yükseltilir.
-2. APK testerlara ulaştıktan sonra Firebase konsolu → Remote Config → `current_version` değeri yeni
-   sürüm numarası yapılır. Eski sürümü kullananlara güncelleme penceresi çıkar; uzak sürüm
-   uygulamadakinden yeni değilse pencere çıkmaz.
+Bu depoda henüz bir lisans dosyası yoktur; bütün hakları saklıdır.
