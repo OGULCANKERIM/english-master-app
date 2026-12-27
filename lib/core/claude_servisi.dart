@@ -103,7 +103,7 @@ class ClaudeServisi {
           (govde is Map && govde['error'] is Map) ? (govde['error']['message'] ?? '').toString() : '';
       debugPrint("Claude API hatası ${response.statusCode}: $apiMesaji");
       final String aciklama = switch (response.statusCode) {
-        401 => "API key is invalid",
+        401 => "API key is invalid, so AI features are off until the app is rebuilt with a new key",
         403 => "API key is not allowed to use this model",
         404 => "Model '$model' is not available",
         429 => "Too many requests, try again in a moment",

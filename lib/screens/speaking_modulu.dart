@@ -356,7 +356,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "assistant", "content": rastgeleMesaj});
 
     _mesajEkle("AI", rastgeleMesaj);
-    if (!ClaudeServisi.varsayilan.anahtarVar) _mesajEkle("AI", ClaudeServisi.anahtarYokMesaji);
+    if (!ClaudeServisi.varsayilan.anahtarVar) _mesajEkle("Hata", ClaudeServisi.anahtarYokMesaji);
     _sesliOku(rastgeleMesaj);
   }
 
@@ -628,7 +628,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     if (hata != null) {
       // Yanıt alınamadı: kullanıcı mesajını geçmişten çıkar; yoksa sıra (user/assistant) bozulur.
       if (_sohbetGecmisi.length > 1 && _sohbetGecmisi.last['role'] == 'user') _sohbetGecmisi.removeLast();
-      _mesajEkle("AI", hata);
+      // Hata balonu öğretmen cümlesi değildir: çevrilmez, seslendirilmez, sohbetle saklanmaz.
+      _mesajEkle("Hata", hata);
     }
     setState(() => _aiDusunuyor = false);
   }
@@ -755,13 +756,27 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      drawer: _buildDrawer(theme, isDark),
-      // Sohbet açıkken Nova düğmesi gönder düğmesinin üstüne binmesin diye gizlenir.
-      floatingActionButton: _konuSecimEkraninda ? AiCoachSystem.globalCoachButton(context, "SpeakingView") : null,
-      body: _konuSecimEkraninda ? _buildVitrinEkrani(theme, isDark) : _buildSohbetEkrani(theme, isDark),
+    // Sohbet açıkken telefonun geri tuşu ana menüye değil, konu ekranına döner.
+    return PopScope(
+      canPop: _konuSecimEkraninda,
+      onPopInvokedWithResult: (bool cikildi, Object? sonuc) {
+        if (!cikildi) _konuEkraninaDon();
+      },
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        drawer: _buildDrawer(theme, isDark),
+        // Sohbet açıkken Nova düğmesi gönder düğmesinin üstüne binmesin diye gizlenir.
+        floatingActionButton: _konuSecimEkraninda ? AiCoachSystem.globalCoachButton(context, "SpeakingView") : null,
+        body: _konuSecimEkraninda ? _buildVitrinEkrani(theme, isDark) : _buildSohbetEkrani(theme, isDark),
+      ),
     );
+  }
+
+  /// Sohbetten konu ekranına döner; öğretmen susar, mikrofon kapanır.
+  void _konuEkraninaDon() {
+    _dinlemeyiIptalEt();
+    _flutterTts.stop();
+    setState(() => _konuSecimEkraninda = true);
   }
 
   Widget _buildVitrinEkrani(ThemeData theme, bool isDark) {
@@ -861,7 +876,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
           ),
           child: Row(
             children: [
-              IconButton(icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.iconTheme.color), onPressed: () { setState(() => _konuSecimEkraninda = true); _flutterTts.stop(); }),
+              IconButton(icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.iconTheme.color), onPressed: _konuEkraninaDon),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text("Topic:", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.5)), Text(_seciliKonu, style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 18, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis)])),
 
               PopupMenuButton<String>(
@@ -879,6 +894,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
             itemBuilder: (context, index) {
               final mesaj = _mesajlar[index];
               final isSen = mesaj["gonderen"] == "Sen";
+              final isHata = mesaj["gonderen"] == "Hata";
               return Align(
                 alignment: isSen ? Alignment.centerRight : Alignment.centerLeft,
                 child: Container(
@@ -889,13 +905,13 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
                     color: isSen ? null : theme.cardColor,
                     boxShadow: [BoxShadow(color: isSen ? theme.primaryColor.withValues(alpha: 0.3) : Colors.black.withValues(alpha: isDark ? 0.2 : 0.05), blurRadius: 10, offset: const Offset(0, 5))],
                     borderRadius: BorderRadius.only(topLeft: const Radius.circular(25), topRight: const Radius.circular(25), bottomLeft: Radius.circular(isSen ? 25 : 5), bottomRight: Radius.circular(isSen ? 5 : 25)),
-                    border: isSen ? null : Border.all(color: theme.dividerColor.withValues(alpha: isDark ? 0.1 : 0.4), width: 1)
+                    border: isSen ? null : Border.all(color: isHata ? Colors.orange.withValues(alpha: 0.7) : theme.dividerColor.withValues(alpha: isDark ? 0.1 : 0.4), width: 1)
                   ),
                   child: Column(
                     crossAxisAlignment: isSen ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                     children: [
                       Text(mesaj["metin"]!, style: GoogleFonts.poppins(color: isSen ? Colors.white : theme.textTheme.bodyLarge?.color, fontSize: 15)),
-                      if (!isSen) ...[
+                      if (!isSen && !isHata) ...[
                         const SizedBox(height: 12),
                         GestureDetector(onTap: () => _ceviriYap(index, mesaj["metin"]!), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: theme.primaryColor.withValues(alpha: 0.2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.g_translate_rounded, color: theme.primaryColor, size: 14), const SizedBox(width: 5), Text("Translate", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12))]))),
                         if (mesaj["ceviriGoster"] == "yukleniyor") Padding(padding: const EdgeInsets.only(top: 10.0), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(color: theme.primaryColor, strokeWidth: 2))),

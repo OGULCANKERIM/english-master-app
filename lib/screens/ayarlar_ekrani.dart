@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/ayarlar.dart';
 import '../core/globals.dart';
 import '../core/temalar.dart';
 
@@ -140,6 +141,12 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
                       ),
                     ],
                   ),
+          ),
+          const SizedBox(height: 24),
+          // Hata bildirirken hangi sürümün kurulu olduğu buradan okunur.
+          Center(
+            child: Text("English Master $uygulamaSurumu",
+                style: GoogleFonts.poppins(color: yazi.withValues(alpha: 0.5), fontSize: 12)),
           ),
         ],
       ),
