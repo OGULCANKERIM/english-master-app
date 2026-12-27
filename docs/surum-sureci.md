@@ -25,8 +25,8 @@ aynı numaralı birden çok kayıt olabilir: geçerli olan en üstteki kayıttı
    `uygulamaSurumu` aynı sürüme çekilir; `version` satırındaki `+DERLEME` sayısı bir artırılır.
 2. **Değişiklik günlüğünü kapat.** `CHANGELOG.md` içindeki "Yayımlanmamış" başlığı sürüm
    numarasına ve tarihe çevrilir, üstüne yeni boş bir "Yayımlanmamış" başlığı açılır.
-3. **Gönder.** Değişiklik `main` dalına (geçiş döneminde `birlestirme` dalına) push edilir. CI
-   bu iki dala her push'ta çalışır (pull request'te çalışmaz): analiz ve testleri çalıştırır, APK'yı derler ve
+3. **Gönder.** Değişiklik `main` dalına push edilir. CI
+   bu dala her push'ta çalışır (pull request'te çalışmaz): analiz ve testleri çalıştırır, APK'yı derler ve
    `testerlar` grubuna dağıtır. GitHub → Actions sayfasında çalışmanın yeşil olduğuna
    bak.
 4. **Telefonda dene.** App Tester'dan yeni sürümü kur ve [test planını](test-plani.md) uygula.

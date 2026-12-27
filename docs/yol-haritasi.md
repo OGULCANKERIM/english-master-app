@@ -5,8 +5,10 @@ dosya büyük resmi ve sırayı gösterir. Buradaki bir madde işe dönüşünce
 
 ## Şimdi
 
-- 1.1.2 sürümünün telefonda denenmesi ([test planı](test-plani.md)).
-- `birlestirme` dalının `main`'e alınması, `v1.1.2` etiketi, Remote Config'in güncellenmesi.
+- 1.1.2 sürümünde mikrofonun, hesap ve eğitmen ekranlarının telefonda denenmesi
+  ([test planı](test-plani.md) 3., 7. ve 8. bölüm). Yapay zekâlı bölümler denendi ve geçti.
+- Remote Config'te `current_version` değerinin 1.1.2 yapılması.
+- Claude anahtarının süresi 27 Ocak 2027'de doluyor; öncesinde yenilenip secret değiştirilmeli.
 - Eski projeden kalan anahtarların iptali (GitHub token, Gemini, Pixabay).
 
 ## Sıradaki özellikler

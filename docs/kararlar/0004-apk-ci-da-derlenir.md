@@ -15,7 +15,7 @@ kimsenin bilgisayarına inmeden üretilmesi gerekiyor.
 
 ## Karar
 
-`main` ve `birlestirme` dallarına gelen her push `.github/workflows/flutter_build.yml` ile
+`main` dalına gelen her push `.github/workflows/flutter_build.yml` ile
 derlenir: Claude anahtarı denenir, `flutter analyze` ve `flutter test` çalışır, APK derlenir ve
 Firebase App Distribution'daki `testerlar` grubuna yüklenir. Pull request'te çalışmaz; Actions
 sayfasından elle başlatılabilir. Flutter sürümü `3.47.7`, Java sürümü
@@ -27,5 +27,4 @@ sayfasından elle başlatılabilir. Flutter sürümü `3.47.7`, Java sürümü
 - Doküman dahil her push yeni bir APK üretir ve App Tester'a aynı sürüm numarasıyla bir kayıt daha
   düşer. Yalnızca doküman değişen push'lar için derlemeyi atlamak yapılacaklar arasındadır
   ([yol haritası](../yol-haritasi.md)).
-- `birlestirme` dalının dağıtım izni geçicidir; dal `main`'e alınınca kaldırılır.
 - APK debug anahtarıyla imzalanır. Mağaza yayını için ayrı bir imzalama anahtarı gerekir.

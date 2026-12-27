@@ -82,10 +82,9 @@ servisler [docs/mimari.md](docs/mimari.md) dosyasında anlatılır.
 
 ## Derleme ve dağıtım
 
-`main` ve `birlestirme` dallarına her push'ta (pull request'te değil) GitHub Actions önce Claude anahtarını dener, sonra
+`main` dalına her push'ta (pull request'te değil) GitHub Actions önce Claude anahtarını dener, sonra
 `flutter analyze` ve `flutter test` çalıştırır, APK'yı derler ve Firebase App Distribution'daki
-`testerlar` grubuna yükler. (Anahtar denemesi, analiz ve test adımları şimdilik yalnızca
-`birlestirme` dalındaki iş akışında vardır; `main` dalına birleşince orada da çalışır.) Yeni sürüm çıkarma ve geri alma adımları
+`testerlar` grubuna yükler. Yeni sürüm çıkarma ve geri alma adımları
 [docs/surum-sureci.md](docs/surum-sureci.md) dosyasındadır.
 
 ## Katkı

@@ -28,7 +28,7 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 
 ## 1.1.1 – 2026-11-20
 
-Yalnızca `birlestirme` dalında; `main` dalına henüz alınmadı.
+`main` dalına 1.1.2 ile birlikte, 2026-12-28'de alındı.
 
 ### Eklendi
 
@@ -48,7 +48,7 @@ Yalnızca `birlestirme` dalında; `main` dalına henüz alınmadı.
 
 ## 1.1.0 – 2026-11-19
 
-Yalnızca `birlestirme` dalında; `main` dalına henüz alınmadı.
+`main` dalına 1.1.2 ile birlikte, 2026-12-28'de alındı.
 
 ### Eklendi
 

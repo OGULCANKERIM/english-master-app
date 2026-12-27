@@ -11,8 +11,7 @@ adımlar izlenir; amaç her değişikliğin izinin kalması ve bozuk sürümün 
    ekleniyorsa `docs/superpowers/specs/` altına yeni, tarihli bir tasarım belgesi eklenir (oradaki
    eski belgeler değiştirilmez). Geri dönüşü zor
    bir seçim yapılıyorsa `docs/kararlar/` altına bir karar kaydı eklenir.
-3. **Dal aç.** `main` dalından ayrıl ([geçiş dönemi](#dallar) bitene dek dal açılmaz, iş doğrudan
-   `birlestirme` dalına gider). Dal adı türle başlar:
+3. **Dal aç.** `main` dalından ayrıl. Dal adı türle başlar:
    - `ozellik/kisa-ad` yeni özellik
    - `duzeltme/kisa-ad` hata düzeltmesi
    - `bakim/kisa-ad` CI, bağımlılık, kodla birlikte giden doküman
@@ -94,9 +93,5 @@ Bir iş şu dördü sağlandığında biter:
 ## Dallar
 
 - `main` yayımlanan koddur. Doğrudan commit atılmaz; yalnızca pull request ile değişir.
-- **Geçiş dönemi:** `main` bugün 1.0.0'dadır; 1.1.x kodunun tamamı `birlestirme` dalındadır. Bu
-  dal `main`'e alınana dek yeni iş doğrudan `birlestirme` dalına gider ve yukarıdaki dal ile pull
-  request adımları uygulanmaz. `main`'e alma kararını uygulama sahibi verir.
-- `birlestirme` `main`'e alındıktan sonra silinir, CI'daki özel izni kaldırılır ve bu rehberdeki
-  akış başlar.
+- `main`'e alma kararını uygulama sahibi verir.
 - Birleşen dallar silinir. Üç haftadan eski, birleşmemiş dal ya bitirilir ya kapatılır.

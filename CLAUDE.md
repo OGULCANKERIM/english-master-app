@@ -4,7 +4,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 
 ## Durum
 
-- Çalışma dalı `birlestirme`. İki eski proje bu dalda birleştirildi; `main`'e alınana dek yeni iş doğrudan bu dala gider. `CONTRIBUTING.md` içindeki dal ve pull request akışı ondan sonra başlar.
+- Yayımlanan kod `main` dalındadır. Yeni iş `main`'den açılan kısa bir dalda yapılır; dal adları ve akış `CONTRIBUTING.md` içindedir.
 - Bu dosya başka bir dokümanla çelişirse bu dosya geçerlidir; çelişen dokümanı düzelt.
 - `main` dalına dokunma: birleştirme ve `main`'e gönderme yalnızca kullanıcı açıkça "main'e al" derse yapılır.
 - Sürüm `pubspec.yaml` içinde ve `lib/core/ayarlar.dart` içindeki `uygulamaSurumu` sabitinde tutulur; ikisini birlikte güncelle.
@@ -13,7 +13,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 
 - `flutter analyze` ve `flutter test` her değişiklikten sonra temiz geçmeli.
 - Web önizlemesi: `flutter build web --release`, sonra `build/web` klasörünü sun. Bu önizlemede Claude anahtarı ve Firebase web ayarı yoktur; yapay zekâ, giriş ve Eğitmen Paneli çalışmaz.
-- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `birlestirme` ya da `main` dalına yapılan her push (pull request değil) `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar.
+- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `main` dalına yapılan her push (pull request değil) `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar.
 
 ## Anahtarlar
 

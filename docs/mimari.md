@@ -138,7 +138,7 @@ E-posta, şifre ve görünen ad burada durur.
 
 ```mermaid
 flowchart LR
-  P[push: main ya da birlestirme] --> K[Claude anahtarını dene]
+  P[push: main] --> K[Claude anahtarını dene]
   K --> A[flutter analyze + flutter test]
   A --> B[APK derle]
   B --> D[App Distribution: testerlar grubu]
