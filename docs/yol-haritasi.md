@@ -56,7 +56,6 @@ kullanıcılara açılmadan önce çözülmelidir.
   `android/` altında yok sayılıyor; kök klasöre konursa depoya girer.
 - CI pull request'te çalışmıyor; analiz ve testler birleşmeden önce yalnızca yerelde koşuyor.
 - `lib/hesap` için hiç test yok.
-- `fix/hata-duzeltmeleri` dalı `main`'e birleşmiş; silinmeli.
 - Sürüm etiketi (`v1.0.0`, `v1.1.0`) hiç atılmamış.
 - iOS ve web için Firebase ayarı yok.
 - Telefona bildirim yok (Blaze planı gerektirir).
