@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -29,6 +30,45 @@ List<Map<String, String>> kelimeleriDuzenle(List<dynamic> satirlar) {
     });
   }
   return sonuc;
+}
+
+/// Seçili seviye, tür ve baş harfe uyan kelimeler; sıra korunur. [seciliTur] ve [seciliHarf]
+/// için "All" hepsi demektir. Tür, seçilenle aynıysa ya da onunla başlıyorsa uyar.
+List<dynamic> kelimeleriFiltrele(List<dynamic> tumKelimeler, {required String seciliSeviye, required String seciliTur, required String seciliHarf}) {
+  return tumKelimeler.where((k) {
+    String gelenSeviye = alan(k, "lvl"); bool seviyeUyuyor = gelenSeviye == seciliSeviye;
+    String kelime = alan(k, "ing"); bool harfUyuyor = seciliHarf == "All" || kelime.toUpperCase().startsWith(seciliHarf);
+    String gelenTur = alan(k, "type").toLowerCase(); bool turUyuyor = seciliTur == "All" ? true : (gelenTur == seciliTur || gelenTur.startsWith(seciliTur));
+    return seviyeUyuyor && turUyuyor && harfUyuyor;
+  }).toList();
+}
+
+/// Kelimeleri tür sırasına dizer (isim, fiil, sıfat, ...); her tür kendi içinde karıştırılır.
+/// Türü tanınmayan ya da boş olan kelime isimlerin arasına girer. [rastgele] yalnızca testler içindir.
+List<dynamic> tureGoreDiz(List<dynamic> filtrelenmis, {Random? rastgele}) {
+  List<String> siralama = ["n", "v", "adj", "adv", "prep", "conj", "pron", "det", "excl", "int", "poss", "dis"];
+  Map<String, List<dynamic>> gruplar = {};
+  for (var type in siralama) { gruplar[type] = []; }
+
+  for(var k in filtrelenmis) {
+     String t = alan(k, "type").toLowerCase();
+     if(gruplar.containsKey(t)) {
+       gruplar[t]!.add(k);
+     } else if (t.isNotEmpty && siralama.contains(t.split(" ")[0])) {
+       gruplar[t.split(" ")[0]]!.add(k);
+     } else {
+       gruplar["n"]!.add(k);
+     }
+  }
+
+  List<dynamic> siraliDeste = [];
+  for(var type in siralama) {
+     if(gruplar[type]!.isNotEmpty) {
+        gruplar[type]!.shuffle(rastgele);
+        siraliDeste.addAll(gruplar[type]!);
+     }
+  }
+  return siraliDeste;
 }
 
 /// Kelime için Pixabay'den bir çizim adresi getirir. Anahtar yoksa, sonuç yoksa ya da

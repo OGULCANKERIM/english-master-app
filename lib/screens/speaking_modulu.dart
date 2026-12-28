@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
+import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/seviye.dart';
 import '../services/ai_coach_system.dart';
@@ -228,8 +229,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   /// Seçili karakter, seviye ve konuya göre Claude'a verilen sistem metni.
   String _sistemMetni() {
     final mod = _aiModlari[_seciliAiModu]!;
-    return "${mod['prompt']} Karşındaki kişi $_seciliSeviye seviyesinde. Konu: '$_seciliKonu'. Sadece İngilizce konuş. "
-        "Yanıtların sesli okunacak: emoji, markdown, madde işareti veya sahne açıklaması kullanma; en fazla 2-3 kısa cümle yaz.";
+    return konusmaSistemMetni(karakterIstemi: mod['prompt'], seviye: _seciliSeviye, konu: _seciliKonu);
   }
 
   void _yapayZekayiBaslat() {
@@ -283,7 +283,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     String ipuclari;
     try {
       // Konuşmanın tamamı tek bir metin olarak verilir; böylece sohbetin kendi akışı bozulmaz.
-      final String dokum = _sohbetGecmisi.skip(1).map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
+      final String dokum = konusmaDokumu(_sohbetGecmisi);
       ipuclari = await ClaudeServisi.varsayilan.sor(
         sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",

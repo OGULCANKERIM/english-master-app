@@ -164,35 +164,8 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
   }
 
   void _desteyiHazirla() {
-    List<dynamic> filtrelenmis = tumKelimeler.where((k) {
-      String gelenSeviye = alan(k, "lvl"); bool seviyeUyuyor = gelenSeviye == seciliSeviye;
-      String kelime = alan(k, "ing"); bool harfUyuyor = seciliHarf == "All" || kelime.toUpperCase().startsWith(seciliHarf);
-      String gelenTur = alan(k, "type").toLowerCase(); bool turUyuyor = seciliTur == "All" ? true : (gelenTur == seciliTur || gelenTur.startsWith(seciliTur));
-      return seviyeUyuyor && turUyuyor && harfUyuyor;
-    }).toList();
-
-    List<String> siralama = ["n", "v", "adj", "adv", "prep", "conj", "pron", "det", "excl", "int", "poss", "dis"];
-    Map<String, List<dynamic>> gruplar = {};
-    for (var type in siralama) { gruplar[type] = []; }
-
-    for(var k in filtrelenmis) {
-       String t = alan(k, "type").toLowerCase();
-       if(gruplar.containsKey(t)) {
-         gruplar[t]!.add(k);
-       } else if (t.isNotEmpty && siralama.contains(t.split(" ")[0])) {
-         gruplar[t.split(" ")[0]]!.add(k);
-       } else {
-         gruplar["n"]!.add(k);
-       }
-    }
-
-    List<dynamic> siraliDeste = [];
-    for(var type in siralama) {
-       if(gruplar[type]!.isNotEmpty) {
-          gruplar[type]!.shuffle();
-          siraliDeste.addAll(gruplar[type]!);
-       }
-    }
+    List<dynamic> filtrelenmis = kelimeleriFiltrele(tumKelimeler, seciliSeviye: seciliSeviye, seciliTur: seciliTur, seciliHarf: seciliHarf);
+    List<dynamic> siraliDeste = tureGoreDiz(filtrelenmis);
 
     setState(() {
       kelimeDestesi = siraliDeste;
