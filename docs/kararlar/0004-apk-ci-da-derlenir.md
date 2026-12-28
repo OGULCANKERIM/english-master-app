@@ -24,7 +24,12 @@ sayfasından elle başlatılabilir. Flutter sürümü `3.47.7`, Java sürümü
 ## Sonuçları
 
 - Analiz ya da test başarısızsa testerlara sürüm gitmez.
-- Doküman dahil her push yeni bir APK üretir ve App Tester'a aynı sürüm numarasıyla bir kayıt daha
-  düşer. Yalnızca doküman değişen push'lar için derlemeyi atlamak yapılacaklar arasındadır
-  ([yol haritası](../yol-haritasi.md)).
+- Her kod push'u yeni bir APK üretir ve App Tester'a aynı sürüm numarasıyla bir kayıt daha düşer.
 - APK debug anahtarıyla imzalanır. Mağaza yayını için ayrı bir imzalama anahtarı gerekir.
+
+## Güncelleme (2026-12-28)
+
+- Yalnızca doküman (`**.md`, `docs/**`) değişen push'ta derleme ve dağıtım artık çalışmaz.
+- Pull request'lerde ayrı bir iş akışı (`.github/workflows/pr_kontrol.yml`) yalnızca
+  `flutter analyze` ve `flutter test` koşar; APK derlemez, dağıtmaz ve secret kullanmaz. Yukarıdaki
+  "Pull request'te çalışmaz" cümlesi derleme ve dağıtım iş akışı için geçerlidir.

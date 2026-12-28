@@ -6,6 +6,27 @@ import 'hesap_servisi.dart';
 
 const int mesajUzunlukSiniri = 1000;
 
+/// Sohbet listesinde gösterilen son mesaj özetinin en fazla uzunluğu.
+const int sonMesajOzetSiniri = 100;
+
+/// Sohbet belgesinin kimliği; `firestore.rules` aynı biçimi bekler.
+String sohbetKimligi(String ogrenciId, String egitmenId) => '${ogrenciId}_$egitmenId';
+
+/// Gönderilecek mesajı kırpar. Boşsa null döner (gönderilmez);
+/// [mesajUzunlukSiniri] aşılırsa [HesapHatasi] atar.
+String? mesajMetniniHazirla(String metin) {
+  final temiz = metin.trim();
+  if (temiz.isEmpty) return null;
+  if (temiz.length > mesajUzunlukSiniri) {
+    throw const HesapHatasi('Mesaj en fazla $mesajUzunlukSiniri karakter olabilir.');
+  }
+  return temiz;
+}
+
+/// Sohbet belgesine yazılan `sonMesaj` değeri: mesajın ilk [sonMesajOzetSiniri] karakteri.
+String sonMesajOzeti(String temiz) =>
+    temiz.length > sonMesajOzetSiniri ? temiz.substring(0, sonMesajOzetSiniri) : temiz;
+
 /// `sohbetler/{ogrenciId}_{egitmenId}` belgesi.
 class Sohbet {
   const Sohbet({
@@ -68,7 +89,7 @@ class MesajServisi {
       FirebaseFirestore.instance.collection('sohbetler');
 
   static DocumentReference<Map<String, dynamic>> _sohbet(String ogrenciId, String egitmenId) =>
-      _sohbetler.doc('${ogrenciId}_$egitmenId');
+      _sohbetler.doc(sohbetKimligi(ogrenciId, egitmenId));
 
   static String _gerekliUid() {
     final id = HesapServisi.uid;
@@ -128,11 +149,8 @@ class MesajServisi {
     required String metin,
   }) {
     final ben = _gerekliUid();
-    final temiz = metin.trim();
-    if (temiz.isEmpty) return Future<void>.value();
-    if (temiz.length > mesajUzunlukSiniri) {
-      throw const HesapHatasi('Mesaj en fazla $mesajUzunlukSiniri karakter olabilir.');
-    }
+    final temiz = mesajMetniniHazirla(metin);
+    if (temiz == null) return Future<void>.value();
     final sohbet = _sohbet(ogrenciId, egitmenId);
     final karsiSayac = ben == ogrenciId ? 'okunmamisEgitmen' : 'okunmamisOgrenci';
     final toplu = FirebaseFirestore.instance.batch()
@@ -146,7 +164,7 @@ class MesajServisi {
         <String, Object?>{
           'ogrenciId': ogrenciId,
           'egitmenId': egitmenId,
-          'sonMesaj': temiz.length > 100 ? temiz.substring(0, 100) : temiz,
+          'sonMesaj': sonMesajOzeti(temiz),
           'sonGonderen': ben,
           'sonZaman': FieldValue.serverTimestamp(),
           karsiSayac: FieldValue.increment(1),

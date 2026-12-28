@@ -1,8 +1,14 @@
 name: English Master Otomatik Derleme
 
+# Pull request'lerde bu is akisi calismaz; orada yalnizca pr_kontrol.yml (analiz + test) kosar.
 on:
   push:
     branches: [ "main" ]
+    # Yalnizca dokuman degisen push'larda APK derlenmez ve dagitilmaz.
+    # Push'ta dokuman disinda tek bir dosya bile degistiyse is akisi calisir.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   # GitHub > Actions sayfasindan elle de calistirilabilir.
   workflow_dispatch:
 
@@ -32,6 +38,7 @@ jobs:
         with:
           # Surum sabit: '3.x' her seferinde en yeni Flutter'i kuruyordu. Bu surumle APK'nin
           # derlendigi yerelde dogrulandi. Yukseltmeden once `flutter build apk` ile deneyin.
+          # pr_kontrol.yml ile ayni surum olmali.
           flutter-version: '3.47.7'
           channel: 'stable'
 

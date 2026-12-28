@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/claude_servisi.dart';
+import '../core/nova_dili.dart';
 import '../core/seviye.dart';
 
 /// "Nova": bulunulan ekrana göre kısa, motive edici tavsiye veren yapay zekâ koçu.
@@ -35,54 +36,88 @@ class AiCoachSystem {
   }
 
   /// Nova'nın kişiliğini ve öğrencinin o anki durumunu anlatan sistem metni.
-  static String novaIstemi({required String ekran, required String ad, required String seviye, Map<String, dynamic>? veri}) {
+  /// Yanıt tek dilde yazılır ([dil]); iki dil karıştırılmaz.
+  static String novaIstemi({
+    required String ekran,
+    required String ad,
+    required String seviye,
+    Map<String, dynamic>? veri,
+    NovaDili dil = varsayilanNovaDili,
+  }) {
     final String screenContext = _ekranBaglami(ekran, veri ?? const {});
+    final String dilKurali = switch (dil) {
+      NovaDili.turkce =>
+        "Mesajın TAMAMI doğal ve akıcı bir TÜRKÇE olsun. İngilizce cümle kurma, araya İngilizce kelime ya da ünlem sıkıştırma; iki dili karıştırma.",
+      NovaDili.ingilizce =>
+        "Mesajın TAMAMI doğal ve akıcı bir İNGİLİZCE olsun; cümleleri öğrencinin seviyesine ($seviye) uygun tut. Türkçe cümle kurma, araya Türkçe kelime ya da ünlem sıkıştırma; iki dili karıştırma.",
+    };
+    final String dilAdi = dil == NovaDili.turkce ? "Türkçe" : "İngilizce";
     return """
 Sen İngilizce öğretmeni "Nova"sın. Ancak son teknoloji, zeki, espirili, modern ve aşırı motive edici bir yapay zeka koçusun.
 Öğrencinin Adı: $ad
 Öğrencinin Mevcut Seviyesi: $seviye
 Şu an ne yapıyor?: $screenContext
 
-GÖREV: Kullanıcıya bu EKRANDA olduğu duruma göre anlık tavsiye veren 2-3 cümlelik, heyecanlı ve zeki bir İngilizce mesaj ver.
+GÖREV: Kullanıcıya bu EKRANDA olduğu duruma göre anlık tavsiye veren 2-3 cümlelik, heyecanlı ve zeki bir $dilAdi mesaj ver.
 KURALLAR:
-1) Dil çok doğal bir İngilizce olsun fakat aralara rastgele, aşırı motive edici anlık TÜRKÇE kelimeler ("Harikasın!", "Aslan parçası", "Helal!", "Hadi canım", "Aynen böyle!") sıkıştır. İki dili birleştir!
+1) $dilKurali
 2) Standart, sıkıcı "İngilizce çalışmak iyidir" kalıplarına girme. Espri yap, meydan oku veya durumu havalı bir şekilde yorumla. $ad ismini bol kullan.
 3) Tamamen kendi üretimin olsun, Markdown (# veya *) kullanma. Yalnızca senin sesinden çıkacak mesaj olsun.
 """;
   }
 
-  static String _kullaniciAdi() {
+  /// Girişli kullanıcının adı; giriş yoksa seçili dilde genel bir hitap.
+  static String _kullaniciAdi(NovaDili dil) {
+    final String yedek = dil == NovaDili.turkce ? "Dostum" : "Friend";
     try {
-      if (Firebase.apps.isEmpty) return "Friend";
+      if (Firebase.apps.isEmpty) return yedek;
       final ad = FirebaseAuth.instance.currentUser?.displayName?.trim();
-      return (ad == null || ad.isEmpty) ? "Friend" : ad;
+      return (ad == null || ad.isEmpty) ? yedek : ad;
     } catch (_) {
-      return "Friend";
+      return yedek;
     }
+  }
+
+  /// Claude'a ulaşılamadığında gösterilen cümle; o da seçili dilde ve tek dildedir.
+  static String novaYedekCumlesi(NovaDili dil, {String? ad}) {
+    if (ad != null) {
+      return switch (dil) {
+        NovaDili.turkce => "Şu an buluta bağlanmakta biraz zorlanıyorum ama sen devam et, $ad! Harikasın!",
+        NovaDili.ingilizce =>
+          "I'm having a little cloud connection issue right now, but keep pushing forward, $ad! You're doing great!",
+      };
+    }
+    return switch (dil) {
+      NovaDili.turkce => "Bulutlar bazen kararır ama senin ilerlemen pırıl pırıl. Odağını koru, aynen devam!",
+      NovaDili.ingilizce => "Sometimes the cloud is dark, but your progress is bright. Stay focused and keep going!",
+    };
   }
 
   /// Ekrana özel canlı tavsiye. Hiçbir durumda hata atmaz; sorun olursa yedek bir cümle döner.
   static Future<String> getLiveAdviceForScreen(String screenName, {dynamic data, ClaudeServisi? servis}) async {
     final ClaudeServisi claude = servis ?? ClaudeServisi.varsayilan;
-    final String userName = _kullaniciAdi();
     if (!claude.anahtarVar) return ClaudeServisi.anahtarYokMesaji;
 
+    final NovaDili dil = await novaDiliniOku();
+    final String userName = _kullaniciAdi(dil);
     try {
       final String seviye = await mevcutSeviye();
       final Map<String, dynamic>? veri = data is Map ? Map<String, dynamic>.from(data) : null;
       return await claude.sor(
-        sistem: novaIstemi(ekran: screenName, ad: userName, seviye: seviye, veri: veri),
-        istem: "Give me your live advice for this moment.",
+        sistem: novaIstemi(ekran: screenName, ad: userName, seviye: seviye, veri: veri, dil: dil),
+        istem: dil == NovaDili.turkce
+            ? "Şu an için canlı tavsiyeni ver."
+            : "Give me your live advice for this moment.",
         maxTokens: 400,
       );
     } on ClaudeHatasi catch (e) {
       debugPrint("Nova yanıt veremedi: ${e.kullaniciMesaji}");
       // Bağlantı sorunu geçicidir; anahtar/model gibi kalıcı sorunlar ise açıkça söylenir.
       if (!e.baglantiSorunu) return e.kullaniciMesaji;
-      return "I'm having a little cloud connection issue right now, but keep pushing forward, $userName! Harikasın!";
+      return novaYedekCumlesi(dil, ad: userName);
     } catch (e) {
       debugPrint("Nova hatası: $e");
-      return "Sometimes the cloud is dark, but your progress is bright. Stay focused! Aynen devam!";
+      return novaYedekCumlesi(dil);
     }
   }
 

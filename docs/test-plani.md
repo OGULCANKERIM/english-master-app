@@ -24,6 +24,9 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 2.1 Ana menüde ya da bir öğrenme modülünde sağ alttaki düğmeye bas (Voice Studio'da yalnızca
   konu seçim ekranında, Cinematic Mode'da hiç yoktur). Bulunduğun ekrana uygun kısa bir tavsiye yazar.
 - 2.2 Tekrar bas. Tavsiye bir öncekinin aynısı değildir.
+- 2.3 Tavsiye baştan sona Türkçedir; araya İngilizce cümle ya da ünlem karışmaz.
+- 2.4 Ayarlar → "Nova's Language" altında "English" seç, Nova'ya yeniden bas. Tavsiye baştan sona
+  İngilizcedir. Uygulamayı kapatıp aç: seçim durur. Sonra "Türkçe"ye geri al.
 
 ## 3. Voice Studio
 

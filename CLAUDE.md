@@ -13,7 +13,8 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 
 - `flutter analyze` ve `flutter test` her değişiklikten sonra temiz geçmeli.
 - Web önizlemesi: `flutter build web --release`, sonra `build/web` klasörünü sun. Bu önizlemede Claude anahtarı ve Firebase web ayarı yoktur; yapay zekâ, giriş ve Eğitmen Paneli çalışmaz.
-- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `main` dalına yapılan her push (pull request değil) `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar.
+- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `main` dalına yapılan, doküman dışında dosya değiştiren her push `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar. Yalnızca `**.md` ve `docs/**` değişen push'ta derleme ve dağıtım çalışmaz.
+- Pull request'lerde `.github/workflows/pr_kontrol.yml` yalnızca `flutter analyze` ve `flutter test` koşar; APK derlemez, dağıtmaz ve secret kullanmaz.
 
 ## Anahtarlar
 
@@ -34,7 +35,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 - Geri dönüşü zor bir seçim yaparsan `docs/kararlar/` altına karar kaydı ekle.
 - Commit mesajları `CONTRIBUTING.md` içindeki Conventional Commits biçimini izler.
 - `docs/superpowers/` altındaki var olan dosyalar tarihsel kayıttır, güncelleme. Yeni bir tasarım belgesi oraya yeni dosya olarak eklenir.
-- Her push App Tester'a yeni bir APK düşürür. Yalnızca doküman değişikliğini tek başına gönderme; bir sonraki kod değişikliğiyle birlikte gönder ya da kullanıcıya sor.
+- `main`'e giden ve doküman dışında dosya değiştiren her push App Tester'a yeni bir APK düşürür. Yalnızca doküman (`**.md`, `docs/**`) değişen push APK üretmez; yine de `main`'e ancak kullanıcı "main'e al" derse gider.
 
 ## Bilinmesi gerekenler
 

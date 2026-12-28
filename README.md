@@ -15,7 +15,7 @@ Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında, bütün dokümanlar�
 - **Reading Lounge** – seviyeye göre üretilen metni cümle cümle sesli okuma ve telaffuz puanı
 - **Word Match** – İngilizce–Türkçe kelime eşleştirme oyunu
 - **Nova** – ana menüde ve öğrenme modüllerinde (kelime, quiz, eşleştirme, okuma, konuşmada konu seçimi) duruma göre kısa tavsiye veren yapay zekâ koçu
-- **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı (giriş gerektirmez)
+- **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı, Nova'nın dili (giriş gerektirmez)
 - **My Tutor / My Profile** – e-posta ve şifreyle hesap, öğrenci ve eğitmen profilleri, eğitmen seçme
 
 ## Hesaplar ve eğitmenler
@@ -82,9 +82,10 @@ servisler [docs/mimari.md](docs/mimari.md) dosyasında anlatılır.
 
 ## Derleme ve dağıtım
 
-`main` dalına her push'ta (pull request'te değil) GitHub Actions önce Claude anahtarını dener, sonra
+`main` dalına her kod push'unda GitHub Actions önce Claude anahtarını dener, sonra
 `flutter analyze` ve `flutter test` çalıştırır, APK'yı derler ve Firebase App Distribution'daki
-`testerlar` grubuna yükler. Yeni sürüm çıkarma ve geri alma adımları
+`testerlar` grubuna yükler. Yalnızca doküman değişen push'ta derleme çalışmaz; pull request'lerde
+yalnızca analiz ve testler koşar. Yeni sürüm çıkarma ve geri alma adımları
 [docs/surum-sureci.md](docs/surum-sureci.md) dosyasındadır.
 
 ## Katkı

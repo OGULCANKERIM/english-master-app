@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/nova_dili.dart';
 import 'package:yeni_english/services/ai_coach_system.dart';
 
 void main() {
@@ -36,8 +37,98 @@ void main() {
     });
   });
 
+  group('Nova tek dilde yanıt verir', () {
+    String istem(NovaDili dil) =>
+        AiCoachSystem.novaIstemi(ekran: 'AnaMenu', ad: 'Deniz', seviye: 'B1', dil: dil);
+
+    test('varsayılan dil Türkçedir', () {
+      expect(varsayilanNovaDili, NovaDili.turkce);
+      expect(AiCoachSystem.novaIstemi(ekran: 'AnaMenu', ad: 'Deniz', seviye: 'B1'), istem(NovaDili.turkce));
+    });
+
+    test('Türkçe seçiliyken istem yalnızca Türkçe ister', () {
+      final metin = istem(NovaDili.turkce);
+      expect(metin, contains('Türkçe mesaj ver'));
+      expect(metin, contains('TAMAMI doğal ve akıcı bir TÜRKÇE'));
+      expect(metin, isNot(contains('İngilizce mesaj ver')));
+    });
+
+    test('İngilizce seçiliyken istem yalnızca İngilizce ister', () {
+      final metin = istem(NovaDili.ingilizce);
+      expect(metin, contains('İngilizce mesaj ver'));
+      expect(metin, contains('TAMAMI doğal ve akıcı bir İNGİLİZCE'));
+      expect(metin, isNot(contains('Türkçe mesaj ver')));
+    });
+
+    test('iki dilde de dilleri karıştırmayı yasaklar, eski karışık kuralı içermez', () {
+      for (final dil in NovaDili.values) {
+        final metin = istem(dil);
+        expect(metin, contains('iki dili karıştırma'));
+        expect(metin, isNot(contains('İki dili birleştir')));
+        expect(metin, isNot(contains('Aslan parçası')));
+      }
+    });
+
+    test('yedek cümleler seçili dildedir ve iki dili karıştırmaz', () {
+      expect(AiCoachSystem.novaYedekCumlesi(NovaDili.turkce, ad: 'Deniz'), contains('Deniz'));
+      expect(AiCoachSystem.novaYedekCumlesi(NovaDili.turkce, ad: 'Deniz'), isNot(contains('cloud')));
+      expect(AiCoachSystem.novaYedekCumlesi(NovaDili.turkce), isNot(contains('cloud')));
+      for (final cumle in [
+        AiCoachSystem.novaYedekCumlesi(NovaDili.ingilizce, ad: 'Deniz'),
+        AiCoachSystem.novaYedekCumlesi(NovaDili.ingilizce),
+      ]) {
+        expect(cumle, isNot(contains('Harikasın')));
+        expect(cumle, isNot(contains('Aynen')));
+      }
+    });
+  });
+
+  group('Nova dili ayarı', () {
+    test('saklanan kod dile çevrilir; bilinmeyen değer Türkçe sayılır', () {
+      expect(novaDiliCoz('tr'), NovaDili.turkce);
+      expect(novaDiliCoz('en'), NovaDili.ingilizce);
+      expect(novaDiliCoz(null), NovaDili.turkce);
+      expect(novaDiliCoz('de'), NovaDili.turkce);
+    });
+
+    test('kayıt yokken Türkçe okunur, kaydedilen seçim geri okunur', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await novaDiliniOku(), NovaDili.turkce);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      expect(await novaDiliniOku(), NovaDili.ingilizce);
+      expect((await SharedPreferences.getInstance()).getString('nova_dili'), 'en');
+    });
+  });
+
   group('getLiveAdviceForScreen', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Map<String, dynamic> gonderilen(http.Request istek) => jsonDecode(utf8.decode(istek.bodyBytes)) as Map<String, dynamic>;
+
+    test('seçili dil Claude isteğine yansır', () async {
+      final List<Map<String, dynamic>> istekler = [];
+      final servis = ClaudeServisi(
+        anahtar: 'k',
+        istemci: MockClient((istek) async {
+          istekler.add(gonderilen(istek));
+          return http.Response.bytes(
+              utf8.encode(jsonEncode({
+                'content': [
+                  {'type': 'text', 'text': 'ok'}
+                ]
+              })),
+              200);
+        }),
+      );
+      await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis);
+
+      expect(istekler[0]['system'], contains('Türkçe mesaj ver'));
+      expect(istekler[0]['messages'][0]['content'], 'Şu an için canlı tavsiyeni ver.');
+      expect(istekler[1]['system'], contains('İngilizce mesaj ver'));
+      expect(istekler[1]['messages'][0]['content'], 'Give me your live advice for this moment.');
+    });
 
     test('Claude yanıtını döndürür', () async {
       final servis = ClaudeServisi(
@@ -55,6 +146,8 @@ void main() {
 
     test('hata olursa hata atmaz, yedek cümle döner', () async {
       final servis = ClaudeServisi(anahtar: 'k', istemci: MockClient((_) async => http.Response('{}', 500)));
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), contains('sen devam et'));
+      await novaDiliniKaydet(NovaDili.ingilizce);
       expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), contains('keep pushing forward'));
     });
 

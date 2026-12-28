@@ -1,0 +1,213 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Kullanici.belgeden', () {
+    test('tam bir öğrenci belgesini çevirir', () {
+      final k = Kullanici.belgeden('u1', {
+        'ad': '  Deniz Yılmaz ',
+        'rol': 'ogrenci',
+        'seviye': 'B2',
+        'hedef': ' IELTS 7 ',
+        'egitmenId': 'e9',
+      });
+      expect(k.uid, 'u1');
+      expect(k.ad, 'Deniz Yılmaz');
+      expect(k.rol, rolOgrenci);
+      expect(k.egitmenMi, isFalse);
+      expect(k.seviye, 'B2');
+      expect(k.hedef, 'IELTS 7');
+      expect(k.egitmenId, 'e9');
+      expect(k.uzmanliklar, isEmpty);
+      expect(k.musaitGunler, isEmpty);
+    });
+
+    test('tam bir eğitmen belgesini çevirir', () {
+      final k = Kullanici.belgeden('e9', {
+        'ad': 'Ayşe',
+        'rol': 'egitmen',
+        'tanitim': ' 10 yıllık öğretmen ',
+        'uzmanliklar': ['Speaking', ' IELTS ', '', 7, null],
+        'diller': 'Türkçe, İngilizce',
+        'musaitGunler': ['Salı', 'Cuma'],
+      });
+      expect(k.egitmenMi, isTrue);
+      expect(k.tanitim, '10 yıllık öğretmen');
+      expect(k.uzmanliklar, ['Speaking', 'IELTS']);
+      expect(k.diller, 'Türkçe, İngilizce');
+      expect(k.musaitGunler, ['Salı', 'Cuma']);
+    });
+
+    test('boş belge güvenli varsayılanlarla dolar', () {
+      final k = Kullanici.belgeden('u2', const {});
+      expect(k.ad, '');
+      expect(k.rol, rolOgrenci);
+      expect(k.seviye, 'A1');
+      expect(k.hedef, '');
+      expect(k.egitmenId, isNull);
+      expect(k.tanitim, '');
+      expect(k.diller, '');
+    });
+
+    test('tanınmayan rol öğrenci sayılır; rol yalnızca tam "egitmen" ise eğitmendir', () {
+      expect(Kullanici.belgeden('u', {'rol': 'admin'}).rol, rolOgrenci);
+      expect(Kullanici.belgeden('u', {'rol': 'Egitmen'}).rol, rolOgrenci);
+      expect(Kullanici.belgeden('u', {'rol': 1}).rol, rolOgrenci);
+      expect(Kullanici.belgeden('u', {'rol': 'egitmen'}).rol, rolEgitmen);
+    });
+
+    test('geçersiz seviye ilk seviyeye düşer', () {
+      expect(Kullanici.belgeden('u', {'seviye': 'C2'}).seviye, 'A1');
+      expect(Kullanici.belgeden('u', {'seviye': 3}).seviye, 'A1');
+      expect(Kullanici.belgeden('u', {'seviye': 'b1'}).seviye, 'A1');
+      for (final seviye in seviyeler) {
+        expect(Kullanici.belgeden('u', {'seviye': seviye}).seviye, seviye);
+      }
+    });
+
+    test('yanlış türdeki alanlar çökme yapmaz', () {
+      final k = Kullanici.belgeden('u', {
+        'ad': 42,
+        'hedef': ['a'],
+        'egitmenId': 5,
+        'uzmanliklar': 'Speaking',
+        'musaitGunler': {'Salı': true},
+        'diller': null,
+      });
+      expect(k.ad, '');
+      expect(k.hedef, '');
+      expect(k.egitmenId, isNull);
+      expect(k.uzmanliklar, isEmpty);
+      expect(k.musaitGunler, isEmpty);
+      expect(k.diller, '');
+    });
+
+    test('boş ya da yalnızca boşluk olan egitmenId null olur', () {
+      expect(Kullanici.belgeden('u', {'egitmenId': ''}).egitmenId, isNull);
+      expect(Kullanici.belgeden('u', {'egitmenId': '   '}).egitmenId, isNull);
+    });
+  });
+
+  group('Kullanici görünen ad ve baş harf', () {
+    Kullanici adli(String ad) => Kullanici.belgeden('u', {'ad': ad});
+
+    test('ad varsa kendisi ve büyük baş harfi', () {
+      expect(adli('deniz').gorunenAd, 'deniz');
+      expect(adli('deniz').basHarf, 'D');
+      expect(adli('Ömer').basHarf, 'Ö');
+    });
+
+    test('ad boşsa yedek metin ve soru işareti', () {
+      expect(adli('').gorunenAd, 'İsimsiz');
+      expect(adli('').basHarf, '?');
+      expect(adli('   ').gorunenAd, 'İsimsiz');
+    });
+  });
+
+  group('musaitGunleriSirala', () {
+    test('günleri hafta sırasına dizer', () {
+      expect(musaitGunleriSirala(['Cuma', 'Pazartesi', 'Çarşamba']), ['Pazartesi', 'Çarşamba', 'Cuma']);
+    });
+
+    test('tanınmayan ve yinelenen günleri atar', () {
+      expect(musaitGunleriSirala(['Salı', 'Salı', 'Monday', '']), ['Salı']);
+      expect(musaitGunleriSirala(const []), isEmpty);
+    });
+
+    test('yedi günün hepsi tanımlı ve Pazartesi ile başlar', () {
+      expect(haftaGunleri.length, 7);
+      expect(haftaGunleri.first, 'Pazartesi');
+      expect(haftaGunleri.last, 'Pazar');
+      expect(musaitGunleriSirala(haftaGunleri.reversed.toList()), haftaGunleri);
+    });
+  });
+
+  group('HesapServisi.hataMesaji', () {
+    FirebaseAuthException auth(String kod) => FirebaseAuthException(code: kod);
+
+    test('HesapHatasi kendi mesajını verir', () {
+      expect(HesapServisi.hataMesaji(const HesapHatasi('Önce giriş yapmalısın.')), 'Önce giriş yapmalısın.');
+      expect(const HesapHatasi('abc').toString(), 'abc');
+    });
+
+    test('zaman aşımı internet uyarısına çevrilir', () {
+      expect(HesapServisi.hataMesaji(TimeoutException('x')), contains('Sunucuya ulaşılamadı'));
+    });
+
+    test('yanlış giriş bilgisi kodlarının hepsi aynı mesajı verir', () {
+      for (final kod in ['user-not-found', 'wrong-password', 'invalid-credential', 'invalid-login-credentials']) {
+        expect(HesapServisi.hataMesaji(auth(kod)), 'E-posta veya şifre hatalı.', reason: kod);
+      }
+    });
+
+    test('bağlantı kodlarının hepsi aynı mesajı verir', () {
+      for (final kod in ['network-request-failed', 'unavailable', 'deadline-exceeded']) {
+        expect(HesapServisi.hataMesaji(auth(kod)), contains('İnternet bağlantısı yok'), reason: kod);
+      }
+    });
+
+    test('bilinen her kodun kendine özgü Türkçe mesajı var', () {
+      const kodlar = {
+        'invalid-email': 'geçerli değil',
+        'user-disabled': 'devre dışı',
+        'email-already-in-use': 'zaten bir hesap var',
+        'weak-password': 'çok zayıf',
+        'operation-not-allowed': 'henüz açılmamış',
+        'too-many-requests': 'Çok fazla deneme',
+        'requires-recent-login': 'yeniden giriş',
+        'permission-denied': 'iznin yok',
+        'not-found': 'Kayıt bulunamadı',
+      };
+      kodlar.forEach((kod, parca) {
+        expect(HesapServisi.hataMesaji(auth(kod)), contains(parca), reason: kod);
+      });
+    });
+
+    test('Firestore hataları da (FirebaseException) çevrilir', () {
+      expect(
+        HesapServisi.hataMesaji(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied')),
+        'Bu işlem için iznin yok.',
+      );
+    });
+
+    test('bilinmeyen kod ve başka hata türleri genel mesajı verir', () {
+      const genel = 'Bir şeyler ters gitti. Lütfen tekrar dene.';
+      expect(HesapServisi.hataMesaji(auth('bilinmeyen-kod')), genel);
+      expect(HesapServisi.hataMesaji(StateError('x')), genel);
+      expect(HesapServisi.hataMesaji('düz metin'), genel);
+    });
+  });
+
+  group('Firebase başlatılmamışken HesapServisi', () {
+    test('hazır değildir, uid ve e-posta yoktur', () {
+      expect(HesapServisi.hazir, isFalse);
+      expect(HesapServisi.uid, isNull);
+      expect(HesapServisi.eposta, isNull);
+    });
+
+    test('oturum akışı tek bir null yayınlar', () async {
+      expect(await HesapServisi.oturumuIzle().toList(), [null]);
+    });
+
+    test('hesap işlemleri çökmek yerine anlaşılır HesapHatasi atar', () async {
+      const mesaj = 'Hesap özellikleri bu platformda kullanılamıyor.';
+      final beklenen = throwsA(isA<HesapHatasi>().having((h) => h.mesaj, 'mesaj', mesaj));
+      await expectLater(HesapServisi.girisYap(eposta: 'a@b.c', sifre: '123456'), beklenen);
+      await expectLater(HesapServisi.kayitOl(ad: 'A', eposta: 'a@b.c', sifre: '123456'), beklenen);
+      await expectLater(HesapServisi.sifreSifirla('a@b.c'), beklenen);
+      await expectLater(HesapServisi.sifreDegistir(eskiSifre: 'x', yeniSifre: '123456'), beklenen);
+      await expectLater(HesapServisi.cikisYap(), beklenen);
+      expect(HesapServisi.profiliGarantile, beklenen);
+      expect(HesapServisi.profilimiIzle, beklenen);
+      expect(HesapServisi.egitmenleriIzle, beklenen);
+      expect(HesapServisi.ogrencilerimiIzle, beklenen);
+      expect(() => HesapServisi.kullaniciyiIzle('u'), beklenen);
+      await expectLater(HesapServisi.egitmenSec('e'), beklenen);
+    });
+  });
+}
