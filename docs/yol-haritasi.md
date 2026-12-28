@@ -51,8 +51,6 @@ kullanıcılara açılmadan önce çözülmelidir.
   kapsıyor.
 - Randevular Firestore'a taşınmalı; öğrenci randevusunu görebilmeli.
 - Reel adları içerikten üretilmiyor; kaynakta başlık yoksa "Reel 17" görünüyor.
-- CI yalnızca doküman değişen push'larda da APK derliyor ve dağıtıyor.
-- CI pull request'te çalışmıyor; analiz ve testler birleşmeden önce yalnızca yerelde koşuyor.
 - `lib/hesap` için hiç test yok.
 - Sürüm etiketi (`v1.0.0`, `v1.1.0`) hiç atılmamış.
 - iOS ve web için Firebase ayarı yok.

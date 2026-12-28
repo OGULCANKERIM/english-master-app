@@ -140,13 +140,18 @@ E-posta, şifre ve görünen ad burada durur.
 
 ```mermaid
 flowchart LR
-  P[push: main] --> K[Claude anahtarını dene]
+  P[push: main, doküman dışı değişiklik] --> K[Claude anahtarını dene]
   K --> A[flutter analyze + flutter test]
   A --> B[APK derle]
   B --> D[App Distribution: testerlar grubu]
+  PR[pull request] --> T[flutter analyze + flutter test]
 ```
 
-Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. CI pull request'te çalışmaz. GitHub →
+Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. Yalnızca doküman (`**.md`, `docs/**`)
+değişen push'ta bu iş akışı çalışmaz. Pull request'lerde ayrı bir iş akışı
+(`.github/workflows/pr_kontrol.yml`) yalnızca `flutter analyze` ve `flutter test` koşar; APK
+derlemez, anahtarı denemez, dağıtım yapmaz ve hiçbir secret kullanmaz. İki dosyadaki Flutter sürümü
+aynı tutulur. Derleme iş akışı GitHub →
 Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatılırsa APK derlenir ama
 testerlara dağıtılmaz. APK ayrıca çalışmanın "Artifacts" bölümüne yüklenir. Analiz ya da test başarısız olursa
 APK derlenmez. Anahtar tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse uyarı verip

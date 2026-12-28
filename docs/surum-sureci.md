@@ -15,9 +15,9 @@ alındığını anlatır.
 | DERLEME | Her sürümde bir artar; Android daha küçük sayılı APK'yı mevcut kurulumun üzerine kurmaz |
 
 Denenmesi istenen her sürüm yeni bir numara alır; hatası düzeltilen sürüm aynı numarayla yeniden
-çıkmaz. Bugün CI sürüm numarası değişmese de her push'ta APK dağıtır, bu yüzden App Tester'da
-aynı numaralı birden çok kayıt olabilir: geçerli olan en üstteki kayıttır. Bunu kapatacak iş
-[yol haritasındadır](yol-haritasi.md).
+çıkmaz. CI, sürüm numarası değişmese de `main`'e gelen her kod push'unda APK dağıtır, bu yüzden
+App Tester'da aynı numaralı birden çok kayıt olabilir: geçerli olan en üstteki kayıttır. Yalnızca
+doküman değişen push APK üretmez.
 
 ## Adımlar
 
@@ -26,8 +26,9 @@ aynı numaralı birden çok kayıt olabilir: geçerli olan en üstteki kayıttı
 2. **Değişiklik günlüğünü kapat.** `CHANGELOG.md` içindeki "Yayımlanmamış" başlığı sürüm
    numarasına ve tarihe çevrilir, üstüne yeni boş bir "Yayımlanmamış" başlığı açılır.
 3. **Gönder.** Değişiklik `main` dalına push edilir. CI
-   bu dala her push'ta çalışır (pull request'te çalışmaz): analiz ve testleri çalıştırır, APK'yı derler ve
-   `testerlar` grubuna dağıtır. GitHub → Actions sayfasında çalışmanın yeşil olduğuna
+   bu dala gelen, doküman dışında dosya değiştiren her push'ta çalışır: analiz ve testleri çalıştırır,
+   APK'yı derler ve `testerlar` grubuna dağıtır (pull request'te yalnızca analiz ve testler koşar).
+   Sürüm yükseltmesi `pubspec.yaml` dosyasını değiştirdiği için her zaman derlenir. GitHub → Actions sayfasında çalışmanın yeşil olduğuna
    bak.
 4. **Telefonda dene.** App Tester'dan yeni sürümü kur ve [test planını](test-plani.md) uygula.
    Kurulum "uygulama yüklenmedi" derse eski sürümü kaldırıp yeniden kur

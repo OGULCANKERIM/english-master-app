@@ -15,6 +15,13 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - Ayarlar ekranında "Nova's Language": Nova'nın tavsiyeleri Türkçe ya da İngilizce yazılır;
   varsayılan Türkçedir ve seçim telefonda saklanır.
 
+### Değişti
+
+- CI: pull request'lerde yalnızca `flutter analyze` ve `flutter test` koşar (APK derlenmez,
+  dağıtılmaz, secret kullanılmaz). Yalnızca doküman değişen `main` push'larında APK derlenmez ve
+  testerlara boş sürüm gitmez.
+- Kök `.gitignore` artık `.env`, `*.jks`, `*.keystore` ve `key.properties` dosyalarını yok sayar.
+
 ### Düzeltildi
 
 - Nova artık tek dilde cevap verir; İngilizce cümlelerin arasına Türkçe ünlemler karıştırmaz.
