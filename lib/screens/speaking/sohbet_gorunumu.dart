@@ -1,0 +1,232 @@
+part of '../speaking_modulu.dart';
+
+// ==========================================
+// VOICE STUDIO: sohbet ekranı (mesaj balonları, yazı ve ses çubuğu)
+// ==========================================
+extension _SohbetGorunumu on _KonusmaPratigiEkraniState {
+  Widget _buildSohbetEkrani(ThemeData theme, bool isDark) {
+    return Column(
+      children: [
+        Container(
+          padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 10, bottom: 15, left: 10, right: 20),
+          decoration: BoxDecoration(
+            color: theme.cardColor,
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05), blurRadius: 10, offset: const Offset(0, 5))]
+          ),
+          child: Row(
+            children: [
+              IconButton(icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.iconTheme.color), onPressed: _konuEkraninaDon),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text("Topic:", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.5)), Text(_seciliKonu, style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 18, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis)])),
+
+              PopupMenuButton<String>(
+                icon: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)), child: Text(_seciliSeviye, style: TextStyle(color: theme.primaryColor, fontWeight: FontWeight.bold))),
+                color: theme.cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), offset: const Offset(0, 50),
+                onSelected: (yeni) { _yenile(() => _seciliSeviye = yeni); _yeniSohbetBaslat(); },
+                itemBuilder: (context) => _seviyeler.map((s) => PopupMenuItem<String>(value: s, child: Text("Level $s", style: TextStyle(color: s == _seciliSeviye ? theme.primaryColor : theme.textTheme.bodyLarge?.color)))).toList(),
+              )
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20), itemCount: _mesajlar.length,
+            itemBuilder: (context, index) {
+              final mesaj = _mesajlar[index];
+              final isSen = mesaj["gonderen"] == "Sen";
+              final isHata = mesaj["gonderen"] == "Hata";
+              return Align(
+                alignment: isSen ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  margin: EdgeInsets.only(bottom: 20, left: isSen ? 50 : 0, right: isSen ? 0 : 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                  decoration: BoxDecoration(
+                    gradient: isSen ? LinearGradient(colors: [theme.primaryColor, theme.primaryColor.withValues(alpha: 0.8)]) : null,
+                    color: isSen ? null : theme.cardColor,
+                    boxShadow: [BoxShadow(color: isSen ? theme.primaryColor.withValues(alpha: 0.3) : Colors.black.withValues(alpha: isDark ? 0.2 : 0.05), blurRadius: 10, offset: const Offset(0, 5))],
+                    borderRadius: BorderRadius.only(topLeft: const Radius.circular(25), topRight: const Radius.circular(25), bottomLeft: Radius.circular(isSen ? 25 : 5), bottomRight: Radius.circular(isSen ? 5 : 25)),
+                    border: isSen ? null : Border.all(color: isHata ? Colors.orange.withValues(alpha: 0.7) : theme.dividerColor.withValues(alpha: isDark ? 0.1 : 0.4), width: 1)
+                  ),
+                  child: Column(
+                    crossAxisAlignment: isSen ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                    children: [
+                      Text(mesaj["metin"]!, style: GoogleFonts.poppins(color: isSen ? Colors.white : theme.textTheme.bodyLarge?.color, fontSize: 15)),
+                      if (!isSen && !isHata) ...[
+                        const SizedBox(height: 12),
+                        GestureDetector(onTap: () => _ceviriYap(index, mesaj["metin"]!), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: theme.primaryColor.withValues(alpha: 0.2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.g_translate_rounded, color: theme.primaryColor, size: 14), const SizedBox(width: 5), Text("Translate", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12))]))),
+                        if (mesaj["ceviriGoster"] == "yukleniyor") Padding(padding: const EdgeInsets.only(top: 10.0), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(color: theme.primaryColor, strokeWidth: 2))),
+                        if (mesaj["ceviriGoster"] == "true" && mesaj["ceviri"] != null) Padding(padding: const EdgeInsets.only(top: 10.0), child: Text(mesaj["ceviri"]!, style: GoogleFonts.poppins(color: isDark ? Colors.greenAccent : Colors.green.shade700, fontSize: 14, fontStyle: FontStyle.italic))),
+                      ]
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (_aiDusunuyor) Padding(padding: const EdgeInsets.all(8.0), child: CircularProgressIndicator(color: theme.primaryColor)),
+
+        _buildYaziCubugu(theme, isDark),
+      ],
+    );
+  }
+
+  // YAZI + SES ÇUBUĞU: söylenen yazı kutusuna düşer; kutuya elle de yazılabilir.
+  Widget _buildYaziCubugu(ThemeData theme, bool isDark) {
+    final Color yaziRengi = theme.textTheme.bodyLarge?.color ?? Colors.white;
+    final Color dinlemeRengi = isDark ? Colors.greenAccent : Colors.green.shade700;
+
+    Widget kucukDugme({required IconData ikon, required String ipucu, required VoidCallback onTap, Color? renk, bool dolu = false}) {
+      return Tooltip(
+        message: ipucu,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 26,
+          child: Container(
+            width: 44, height: 44,
+            decoration: BoxDecoration(color: (renk ?? yaziRengi).withValues(alpha: dolu ? 0.2 : 0.06), shape: BoxShape.circle),
+            child: Icon(ikon, color: renk ?? yaziRengi.withValues(alpha: 0.6), size: 22),
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 14, right: 14, bottom: 12, top: 4),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          decoration: BoxDecoration(
+            color: theme.cardColor.withValues(alpha: isDark ? 0.95 : 1.0),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.1), blurRadius: 25, offset: const Offset(0, 10))],
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: _isListening ? dinlemeRengi.withValues(alpha: 0.7) : Colors.white.withValues(alpha: isDark ? 0.05 : 0.5), width: _isListening ? 1.5 : 1),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isListening)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      _SesDalgasi(duzey: _sesDuzeyi, renk: dinlemeRengi),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text("Listening… take your time. Tap ■ when you finish.", style: GoogleFonts.poppins(color: dinlemeRengi, fontSize: 12, fontWeight: FontWeight.w600))),
+                    ],
+                  ),
+                ),
+              TextField(
+                controller: _yazi,
+                focusNode: _yaziOdak,
+                minLines: 1,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.newline,
+                style: GoogleFonts.poppins(color: yaziRengi, fontSize: 15),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: _isListening ? "Speak now…" : "Tap the mic and speak, or type here",
+                  hintStyle: GoogleFonts.poppins(color: yaziRengi.withValues(alpha: 0.4), fontSize: 14),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  kucukDugme(ikon: Icons.refresh_rounded, ipucu: "Yeni sohbet", onTap: _yeniSohbetBaslat),
+                  const SizedBox(width: 8),
+                  _ipucuBekleniyor
+                      ? const SizedBox(width: 44, height: 44, child: Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(color: Colors.amber, strokeWidth: 2)))
+                      : kucukDugme(ikon: Icons.lightbulb_rounded, ipucu: "Ne diyebilirim?", onTap: _ipucuIste, renk: Colors.amber, dolu: true),
+                  const SizedBox(width: 8),
+                  kucukDugme(
+                    ikon: _otomatikGonder ? Icons.bolt_rounded : Icons.edit_note_rounded,
+                    ipucu: _otomatikGonder ? "Otomatik gönder açık" : "Otomatik gönder kapalı",
+                    onTap: _otomatikGonderiDegistir,
+                    renk: _otomatikGonder ? theme.primaryColor : null,
+                    dolu: _otomatikGonder,
+                  ),
+                  const Spacer(),
+                  // Kutuda yazı varsa gönder düğmesi görünür.
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _yazi,
+                    builder: (context, deger, _) {
+                      if (deger.text.trim().isEmpty || _aiDusunuyor) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: Semantics(
+                          button: true,
+                          label: "Gönder",
+                          child: InkResponse(
+                            onTap: _yazilaniGonder,
+                            radius: 28,
+                            child: Container(
+                              width: 48, height: 48,
+                              decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.18), shape: BoxShape.circle, border: Border.all(color: theme.primaryColor.withValues(alpha: 0.6))),
+                              child: Icon(Icons.send_rounded, color: theme.primaryColor, size: 22),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  Semantics(
+                    button: true,
+                    label: _isListening ? "Dinlemeyi bitir" : "Konuşmaya başla",
+                    child: GestureDetector(
+                      onTap: _mikrofonuTetikle,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        width: _isListening ? 64 : 58, height: _isListening ? 64 : 58,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: _isListening ? (isDark ? [Colors.greenAccent.shade400, Colors.tealAccent.shade400] : [Colors.green.shade500, Colors.teal.shade500]) : [theme.primaryColor, theme.primaryColor.withValues(alpha: 0.8)]),
+                          shape: BoxShape.circle,
+                          boxShadow: [if (_isListening) BoxShadow(color: Colors.greenAccent.withValues(alpha: 0.5), blurRadius: 20, spreadRadius: 4) else BoxShadow(color: theme.primaryColor.withValues(alpha: 0.4), blurRadius: 12, offset: const Offset(0, 4))],
+                        ),
+                        child: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded, color: Colors.white, size: 30),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Mikrofonun duyduğu sese göre oynayan küçük dalga göstergesi.
+class _SesDalgasi extends StatelessWidget {
+  const _SesDalgasi({required this.duzey, required this.renk});
+
+  final ValueListenable<double> duzey;
+  final Color renk;
+
+  static const List<double> _agirliklar = [0.5, 0.85, 1.0, 0.7, 0.45];
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: ValueListenableBuilder<double>(
+        valueListenable: duzey,
+        builder: (context, deger, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (final agirlik in _agirliklar)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                width: 4,
+                height: 5 + 17 * deger * agirlik,
+                decoration: BoxDecoration(color: renk, borderRadius: BorderRadius.circular(3)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
