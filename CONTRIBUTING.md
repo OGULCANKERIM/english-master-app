@@ -16,9 +16,10 @@ adımlar izlenir; amaç her değişikliğin izinin kalması ve bozuk sürümün 
    - `duzeltme/kisa-ad` hata düzeltmesi
    - `bakim/kisa-ad` CI, bağımlılık, kodla birlikte giden doküman
 4. **Küçük adımlarla ilerle.** Her commit tek bir şeyi yapar ve kendi başına derlenir.
-5. **Yerelde kontrol et.** Aşağıdaki "Göndermeden önce" listesi temiz olmalı. CI pull request'te
-   çalışmaz; birleşmeden önceki tek kontrol budur.
-6. **Pull request aç ve birleştir.** Şablonu doldur, yerel kontrolün geçtiğini işaretle.
+5. **Yerelde kontrol et.** Aşağıdaki "Göndermeden önce" listesi temiz olmalı.
+6. **Pull request aç ve birleştir.** Şablonu doldur, yerel kontrolün geçtiğini işaretle. CI pull
+   request'te `flutter analyze` ve `flutter test` koşar (APK derlemez, dağıtmaz); kırmızıysa
+   birleştirme.
 7. **CI'yi izle.** Birleşen değişiklik `main`'e push olur; CI analiz ve testleri çalıştırır,
    APK'yı derler ve testerlara dağıtır. CI kırmızıysa testerlara sürüm gitmez; hemen düzelt.
 8. **Telefonda dene.** Kullanıcıya görünen her değişiklik [test planındaki](docs/test-plani.md)
@@ -35,16 +36,15 @@ flutter analyze
 flutter test
 ```
 
-- `flutter analyze` ve `flutter test` hatasız geçmeli. CI aynı iki komutu çalıştırır; hata varsa
-  APK derlenmez.
+- `flutter analyze` ve `flutter test` hatasız geçmeli. CI aynı iki komutu hem pull request'te hem
+  `main`'e push'ta çalıştırır; hata varsa APK derlenmez.
 - Yeni mantık (hesaplama, ayrıştırma, sıralama, kalıcılık) için `test/` altına birim testi ekle.
   Ekran kodundaki mantığı test edilebilsin diye `lib/core` altındaki saf fonksiyonlara taşı.
 - Kullanıcıya görünen bir şey değiştiyse `CHANGELOG.md` dosyasında "Yayımlanmamış" başlığına bir
   satır ekle.
 - Davranış, kurulum ya da komut değiştiyse ilgili dokümanı aynı pull request içinde güncelle.
-- Yalnızca doküman değişen bir işi tek başına gönderme; bir sonraki kod değişikliğiyle birlikte
-  gönder. CI her push'ta APK dağıttığı için testerlara aynı numaralı boş bir sürüm gider
-  ([yol haritası](docs/yol-haritasi.md)).
+- Yalnızca doküman (`**.md`, `docs/**`) değişen push `main`'de APK derletmez ve dağıtmaz; tek
+  başına gönderilebilir. Doküman dışında tek bir dosya bile değiştiyse derleme çalışır.
 
 ## Commit mesajları
 

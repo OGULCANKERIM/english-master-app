@@ -47,16 +47,11 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 - `lib/screens/speaking_modulu.dart` (yaklaşık 1100 satır) ve `kelime_modulu.dart` (yaklaşık 860
   satır) parçalara bölünmeli.
-- Ekran (widget) testi yok; testler yalnızca `lib/core` mantığını ve birkaç yardımcı fonksiyonu
-  kapsıyor.
+- Ekran (widget) testi yalnızca Ayarlar ekranı ve hesap ekranlarının ortak parçaları için var;
+  öğrenme modülleri ile Firebase'e bağlı ekranların (giriş, profil formu, eğitmen paneli, sohbet)
+  widget testi yok.
 - Randevular Firestore'a taşınmalı; öğrenci randevusunu görebilmeli.
 - Reel adları içerikten üretilmiyor; kaynakta başlık yoksa "Reel 17" görünüyor.
-- CI yalnızca doküman değişen push'larda da APK derliyor ve dağıtıyor.
-- Kök `.gitignore` içinde `.env` yok. İmza dosyaları (`*.jks`, `key.properties`) yalnızca
-  `android/` altında yok sayılıyor; kök klasöre konursa depoya girer.
-- CI pull request'te çalışmıyor; analiz ve testler birleşmeden önce yalnızca yerelde koşuyor.
-- `lib/hesap` için hiç test yok.
-- `fix/hata-duzeltmeleri` dalı `main`'e birleşmiş; silinmeli.
 - Sürüm etiketi (`v1.0.0`, `v1.1.0`) hiç atılmamış.
 - iOS ve web için Firebase ayarı yok.
 - Telefona bildirim yok (Blaze planı gerektirir).

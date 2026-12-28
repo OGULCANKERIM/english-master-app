@@ -31,7 +31,7 @@ flowchart LR
 | `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında |
 | `lib/services/` | Nova yapay zekâ koçu | |
 | `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
-| `test/` | `core`, `screens` ve `services` için birim testleri; `lib/hesap` için test yok | |
+| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar ekranı ve hesap ekranlarının ortak parçaları için widget testleri | Firebase ve ağ gerektiren ekranların testi yok |
 
 Firebase'i `lib/hesap` dışında üç dosya daha kullanır: `lib/main.dart` (başlatma),
 `lib/core/guncelleme.dart` (Remote Config) ve `lib/services/ai_coach_system.dart` (girişli
@@ -47,6 +47,7 @@ kullanıcının adı).
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
+| `nova_dili.dart` | Nova'nın yanıt dili (Türkçe ya da İngilizce) ve saklanması |
 | `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
 | `temalar.dart` | 5 tema ve seçili temanın saklanması |
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
@@ -74,7 +75,7 @@ kendisi kurmaz; böylece model, zaman aşımı ve hata mesajları tek yerden de�
 |---|---|---|
 | Voice Studio | Karakter olarak sohbet yanıtı, mesaj çevirisi, ipucu | `gonder`, `sor` |
 | Reading Lounge | Seviyeye uygun metin, okuma sonrası puan ve geri bildirim | `sor`, `jsonIste` |
-| Nova | Bulunulan ekrana göre kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
+| Nova | Bulunulan ekrana göre, Ayarlar'da seçilen tek dilde kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
 
 - Varsayılan model `claude-haiku-5-5`; derlemede `CLAUDE_MODEL` ile değiştirilir. CI bu değeri
   vermez, yani dağıtılan APK her zaman varsayılan modeli kullanır.
@@ -125,6 +126,7 @@ değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılama
 | `userLevel` | Seviye |
 | `app_theme_index` | Seçili tema |
 | `tts_perde`, `tts_hiz` | Sesli okuma ayarları |
+| `nova_dili` | Nova'nın yanıt dili: `tr` (varsayılan) ya da `en` |
 | `aiVoice`, `aiMode`, `speakingAutoSend` | Voice Studio tercihleri |
 
 Bu veriler uygulama silinince ya da telefon değişince kaybolur. İndirilen videolar uygulamanın
@@ -138,13 +140,18 @@ E-posta, şifre ve görünen ad burada durur.
 
 ```mermaid
 flowchart LR
-  P[push: main] --> K[Claude anahtarını dene]
+  P[push: main, doküman dışı değişiklik] --> K[Claude anahtarını dene]
   K --> A[flutter analyze + flutter test]
   A --> B[APK derle]
   B --> D[App Distribution: testerlar grubu]
+  PR[pull request] --> T[flutter analyze + flutter test]
 ```
 
-Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. CI pull request'te çalışmaz. GitHub →
+Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. Yalnızca doküman (`**.md`, `docs/**`)
+değişen push'ta bu iş akışı çalışmaz. Pull request'lerde ayrı bir iş akışı
+(`.github/workflows/pr_kontrol.yml`) yalnızca `flutter analyze` ve `flutter test` koşar; APK
+derlemez, anahtarı denemez, dağıtım yapmaz ve hiçbir secret kullanmaz. İki dosyadaki Flutter sürümü
+aynı tutulur. Derleme iş akışı GitHub →
 Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatılırsa APK derlenir ama
 testerlara dağıtılmaz. APK ayrıca çalışmanın "Artifacts" bölümüne yüklenir. Analiz ya da test başarısız olursa
 APK derlenmez. Anahtar tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse uyarı verip

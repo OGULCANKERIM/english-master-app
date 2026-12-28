@@ -4,10 +4,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/ayarlar.dart';
 import '../core/globals.dart';
+import '../core/nova_dili.dart';
 import '../core/temalar.dart';
 
 // ==========================================
-// AYARLAR (tema ve ses) — giriş gerektirmez
+// AYARLAR (tema, ses ve Nova'nın dili) — giriş gerektirmez
 // ==========================================
 class AyarlarEkrani extends StatefulWidget {
   const AyarlarEkrani({super.key});
@@ -21,6 +22,7 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
   double _perde = varsayilanTtsPerde;
   double _hiz = varsayilanTtsHiz;
   bool _yuklendi = false;
+  NovaDili _novaDili = varsayilanNovaDili;
 
   @override
   void initState() {
@@ -30,12 +32,19 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
 
   Future<void> _ayarlariYukle() async {
     final ayar = await ttsAyarlariniOku();
+    final novaDili = await novaDiliniOku();
     if (!mounted) return;
     setState(() {
+      _novaDili = novaDili;
       _perde = ayar.perde;
       _hiz = ayar.hiz;
       _yuklendi = true;
     });
+  }
+
+  Future<void> _novaDiliniSec(NovaDili dil) async {
+    setState(() => _novaDili = dil);
+    await novaDiliniKaydet(dil);
   }
 
   Future<void> _sesiKaydetVeDene() async {
@@ -141,6 +150,38 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
                       ),
                     ],
                   ),
+          ),
+          const SizedBox(height: 25),
+          _baslik("Nova's Language", yazi),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(20)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Nova writes her advice in one language only.",
+                    style: GoogleFonts.poppins(color: yazi.withValues(alpha: 0.6), fontSize: 12)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<NovaDili>(
+                    segments: [
+                      for (final dil in NovaDili.values)
+                        ButtonSegment<NovaDili>(value: dil, label: Text(dil.etiket, style: GoogleFonts.poppins())),
+                    ],
+                    selected: {_novaDili},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (secim) => _novaDiliniSec(secim.first),
+                    style: ButtonStyle(
+                      backgroundColor: WidgetStateProperty.resolveWith(
+                          (durumlar) => durumlar.contains(WidgetState.selected) ? theme.primaryColor : Colors.transparent),
+                      foregroundColor: WidgetStateProperty.resolveWith(
+                          (durumlar) => durumlar.contains(WidgetState.selected) ? Colors.white : yazi),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 24),
           // Hata bildirirken hangi sürümün kurulu olduğu buradan okunur.

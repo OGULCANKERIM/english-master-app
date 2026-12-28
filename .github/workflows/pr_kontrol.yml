@@ -1,0 +1,37 @@
+name: Pull Request Kontrolu
+
+# Pull request'lerde yalnizca analiz ve testler kosar. APK derlenmez, Claude anahtari denenmez,
+# Firebase'e dagitim yapilmaz; bu is akisi hicbir secret kullanmaz.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-kontrol-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  analiz_ve_test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodu Buluttan Cek
+        uses: actions/checkout@v3
+
+      - name: Flutter SDK Kurulumu
+        uses: subosito/flutter-action@v2
+        with:
+          # flutter_build.yml ile ayni surum olmali; birini degistirirsen otekini de degistir.
+          flutter-version: '3.47.7'
+          channel: 'stable'
+
+      - name: Paketleri ve Eklentileri Indir
+        run: flutter pub get
+
+      - name: Kod Analizi
+        run: flutter analyze
+
+      - name: Testler
+        run: flutter test

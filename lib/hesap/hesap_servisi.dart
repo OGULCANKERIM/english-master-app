@@ -18,6 +18,12 @@ const List<String> haftaGunleri = [
   'Pazar',
 ];
 
+/// Seçilen günleri [haftaGunleri] sırasına dizer; tanınmayan ve yinelenen günler atılır.
+List<String> musaitGunleriSirala(List<String> secilen) => [
+      for (final gun in haftaGunleri)
+        if (secilen.contains(gun)) gun,
+    ];
+
 const String rolOgrenci = 'ogrenci';
 const String rolEgitmen = 'egitmen';
 
@@ -256,10 +262,7 @@ class HesapServisi {
       'tanitim': tanitim.trim(),
       'uzmanliklar': uzmanliklar,
       'diller': diller.trim(),
-      'musaitGunler': [
-        for (final gun in haftaGunleri)
-          if (musaitGunler.contains(gun)) gun,
-      ],
+      'musaitGunler': musaitGunleriSirala(musaitGunler),
     });
   }
 
