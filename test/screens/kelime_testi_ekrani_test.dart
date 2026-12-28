@@ -1,0 +1,142 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/screens/kelime_modulu.dart';
+
+/// Word Vault içindeki quiz ekranı (TestEkrani) için koruyucu testler. Ekran ağ
+/// kullanmaz; kelime listesi dışarıdan verilir.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  List<Map<String, String>> kelimeler(int adet, {String lvl = 'A1'}) => [
+        for (var i = 0; i < adet; i++) {'ing': 'word$i', 'tr': 'anlam$i', 'type': 'n', 'lvl': lvl, 'sentence': ''},
+      ];
+
+  // Nova düğmesinin animasyonu hiç durmadığı için pumpAndSettle kullanılamaz.
+  Future<void> bekle(WidgetTester tester, [int ms = 600]) async {
+    for (var i = 0; i < ms ~/ 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> ekraniAc(WidgetTester tester, List<dynamic> liste) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[0], home: TestEkrani(tumKelimeler: liste)));
+    await bekle(tester);
+  }
+
+  /// Ekrandaki sorunun doğru cevabını döndürür ("word3" -> "anlam3").
+  String dogruCevap(WidgetTester tester) {
+    final soru = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? '').firstWhere((m) => m.startsWith('word'));
+    return soru.replaceFirst('word', 'anlam');
+  }
+
+  testWidgets('giriş ekranı: seviye seçimi ve başlat düğmesi', (tester) async {
+    await ekraniAc(tester, kelimeler(12));
+    expect(find.text('Vocabulary Test'), findsOneWidget);
+    expect(find.text('Select Level for Quiz'), findsOneWidget);
+    expect(find.text('Level A1'), findsOneWidget);
+    expect(find.text('START TEST'), findsOneWidget);
+  });
+
+  testWidgets('seçili seviyede dörtten az kelime varsa test başlamaz', (tester) async {
+    await ekraniAc(tester, kelimeler(3));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    expect(find.text('Yeterli kelime yok!'), findsOneWidget);
+    expect(find.text('Select Level for Quiz'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('başka seviyedeki kelimeler sayılmaz', (tester) async {
+    await ekraniAc(tester, kelimeler(12, lvl: 'B2'));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+    expect(find.text('Yeterli kelime yok!'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('soru ekranı: bir kelime, biri doğru dört seçenek, puan sıfır', (tester) async {
+    await ekraniAc(tester, kelimeler(12));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    expect(find.text('Question: 1 / 10'), findsOneWidget);
+    expect(find.text('Score: 0'), findsOneWidget);
+    expect(find.text('What does this mean?'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^anlam\d+$')), findsNWidgets(4));
+    expect(find.text(dogruCevap(tester)), findsOneWidget);
+  });
+
+  testWidgets('doğru cevap puanı artırır, 1,5 saniye sonra sıradaki soruya geçilir', (tester) async {
+    await ekraniAc(tester, kelimeler(12));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    await tester.tap(find.text(dogruCevap(tester)));
+    await tester.pump();
+    expect(find.text('Score: 1'), findsOneWidget);
+    expect(find.text('Question: 1 / 10'), findsOneWidget);
+
+    await bekle(tester, 1600);
+    expect(find.text('Question: 2 / 10'), findsOneWidget);
+    expect(find.text('Score: 1'), findsOneWidget);
+  });
+
+  testWidgets('yanlış cevap puan vermez; cevap verildikten sonra ikinci dokunuş sayılmaz', (tester) async {
+    await ekraniAc(tester, kelimeler(12));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    final dogru = dogruCevap(tester);
+    final yanlis = tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^anlam\d+$')))
+        .map((t) => t.data!)
+        .firstWhere((m) => m != dogru);
+    await tester.tap(find.text(yanlis));
+    await tester.pump();
+    expect(find.text('Score: 0'), findsOneWidget);
+
+    await tester.tap(find.text(dogru));
+    await tester.pump();
+    expect(find.text('Score: 0'), findsOneWidget);
+    await bekle(tester, 1600);
+    expect(find.text('Question: 2 / 10'), findsOneWidget);
+  });
+
+  testWidgets('on sorudan sonra sonuç penceresi çıkar, kapatınca giriş ekranına dönülür', (tester) async {
+    await ekraniAc(tester, kelimeler(15));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.text(dogruCevap(tester)));
+      await bekle(tester, 1700);
+    }
+
+    expect(find.text('Test Finished! 🎉'), findsOneWidget);
+    expect(find.text('Your Score: 10 / 10'), findsOneWidget);
+
+    await tester.tap(find.text('Close'));
+    await bekle(tester);
+    expect(find.text('Select Level for Quiz'), findsOneWidget);
+  });
+
+  testWidgets('ondan az kelime varsa test kelime sayısı kadar sürer', (tester) async {
+    await ekraniAc(tester, kelimeler(5));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+    expect(find.text('Question: 1 / 5'), findsOneWidget);
+
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text(dogruCevap(tester)));
+      await bekle(tester, 1700);
+    }
+    expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+  });
+}

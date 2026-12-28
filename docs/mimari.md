@@ -28,7 +28,7 @@ flowchart LR
 |---|---|---|
 | `lib/main.dart` | Firebase'i başlatır, temayı ve favorileri yükler, açılış ekranını açar | Mantık içermez |
 | `lib/core/` | Ekranlardan bağımsız mantık ve ortak servisler | Ekran içermez (tema tanımı, sayfa geçişi ve güncelleme penceresi buradadır); birim testi burada yoğunlaşır |
-| `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında |
+| `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün parçaları kendi alt klasöründe (`speaking/`, `kelime/`) |
 | `lib/services/` | Nova yapay zekâ koçu | |
 | `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
 | `test/` | `core`, `screens` ve `services` için birim testleri; `lib/hesap` için test yok | |
@@ -43,6 +43,7 @@ kullanıcının adı).
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
 | `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste` |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni ve ipucu için sohbet dökümü |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
@@ -58,12 +59,33 @@ kullanıcının adı).
 |---|---|---|
 | Cinematic Mode | `FilmKesitleriEkrani` | `lib/screens/reels_modulu.dart` |
 | Favorite Reels | `FavorilerEkrani` | `lib/screens/reels_modulu.dart` |
-| Voice Studio | `KonusmaPratigiEkrani` | `lib/screens/speaking_modulu.dart` |
-| Word Vault | `SeviyeliKelimeEkrani`, `TestEkrani` | `lib/screens/kelime_modulu.dart` |
+| Voice Studio | `KonusmaPratigiEkrani` | `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/` |
+| Word Vault | `SeviyeliKelimeEkrani`, `TestEkrani` | `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/` |
 | Reading Lounge | `OkumaPratigiEkrani` | `lib/screens/reading_modulu.dart` |
 | Word Match | `EslestirmeModulu` | `lib/screens/eslestirme_modulu.dart` |
 | My Tutor | `EgitmenimEkrani`, `EgitmenPaneliEkrani`, `SohbetEkrani` | `lib/hesap/` |
 | My Profile | `ProfilEkrani`, `GirisEkrani` | `lib/hesap/` |
+
+### Bölünmüş modüller
+
+Voice Studio ve Word Vault ekranlarının durumu ve mantığı modül dosyasında, çizimi ve yardımcıları
+alt klasördeki dosyalardadır. `part` ile bağlanan dosyalar aynı kütüphanedir: State sınıfının özel
+(`_` ile başlayan) alanlarına erişir ve ekranı `setState` yerine State'teki `_yenile` ile yeniler.
+
+| Dosya | İçerik |
+|---|---|
+| `lib/screens/speaking_modulu.dart` | `KonusmaPratigiEkrani`: durum, sohbet başlatma/yükleme/saklama, Claude'a gönderme, çeviri, ipucu, `build` |
+| `lib/screens/speaking/konusma_verisi.dart` (part) | Karakterler, ses profilleri, konu kataloğu |
+| `lib/screens/speaking/konusma_sesi.dart` (part) | Cihaz seslerini bulma, ses profilini uygulama, sesli okuma |
+| `lib/screens/speaking/konusma_dinleme.dart` (part) | Mikrofonla dinleme: parça parça dikte, bitirme, iptal |
+| `lib/screens/speaking/konusma_panelleri.dart` (part) | İpucu penceresi, karakter ve ses ayar paneli, kayıtlı sohbetler menüsü |
+| `lib/screens/speaking/konusma_vitrini.dart` (part) | Konu seçim ekranı |
+| `lib/screens/speaking/sohbet_gorunumu.dart` (part) | Mesaj balonları, yazı ve ses çubuğu, ses dalgası |
+| `lib/screens/kelime_modulu.dart` | `SeviyeliKelimeEkrani`: durum, kelimeleri getirme, deste, sesli okuma, `build`; alttaki iki bağımsız dosyayı dışa aktarır |
+| `lib/screens/kelime/kelime_verisi.dart` | Satırları düzenleme, filtreleme, türe göre dizme, Pixabay resmi (ekrandan bağımsız) |
+| `lib/screens/kelime/test_ekrani.dart` | `TestEkrani` (quiz) |
+| `lib/screens/kelime/kelime_kartlari.dart` (part) | Kartın ön ve arka yüzü, çevirme, arka plan kartları |
+| `lib/screens/kelime/kelime_panelleri.dart` (part) | İlerleme, kaydırma hedefleri, alt düğmeler, yan menü, filtre penceresi, istatistikler |
 
 ## Yapay zekâ
 
