@@ -45,6 +45,8 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 ## Teknik borç
 
+- `lib/screens/speaking_modulu.dart` (yaklaşık 1100 satır) ve `kelime_modulu.dart` (yaklaşık 860
+  satır) parçalara bölünmeli.
 - Ekran (widget) testi yok; testler yalnızca `lib/core` mantığını ve birkaç yardımcı fonksiyonu
   kapsıyor.
 - Randevular Firestore'a taşınmalı; öğrenci randevusunu görebilmeli.
