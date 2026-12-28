@@ -45,8 +45,6 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 ## Teknik borç
 
-- `lib/screens/speaking_modulu.dart` (yaklaşık 1100 satır) ve `kelime_modulu.dart` (yaklaşık 860
-  satır) parçalara bölünmeli.
 - Ekran (widget) testi yalnızca Ayarlar ekranı ve hesap ekranlarının ortak parçaları için var;
   öğrenme modülleri ile Firebase'e bağlı ekranların (giriş, profil formu, eğitmen paneli, sohbet)
   widget testi yok.
