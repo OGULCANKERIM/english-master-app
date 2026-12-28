@@ -47,6 +47,7 @@ kullanıcının adı).
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
+| `nova_dili.dart` | Nova'nın yanıt dili (Türkçe ya da İngilizce) ve saklanması |
 | `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
 | `temalar.dart` | 5 tema ve seçili temanın saklanması |
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
@@ -74,7 +75,7 @@ kendisi kurmaz; böylece model, zaman aşımı ve hata mesajları tek yerden de�
 |---|---|---|
 | Voice Studio | Karakter olarak sohbet yanıtı, mesaj çevirisi, ipucu | `gonder`, `sor` |
 | Reading Lounge | Seviyeye uygun metin, okuma sonrası puan ve geri bildirim | `sor`, `jsonIste` |
-| Nova | Bulunulan ekrana göre kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
+| Nova | Bulunulan ekrana göre, Ayarlar'da seçilen tek dilde kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
 
 - Varsayılan model `claude-haiku-5-5`; derlemede `CLAUDE_MODEL` ile değiştirilir. CI bu değeri
   vermez, yani dağıtılan APK her zaman varsayılan modeli kullanır.
@@ -125,6 +126,7 @@ değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılama
 | `userLevel` | Seviye |
 | `app_theme_index` | Seçili tema |
 | `tts_perde`, `tts_hiz` | Sesli okuma ayarları |
+| `nova_dili` | Nova'nın yanıt dili: `tr` (varsayılan) ya da `en` |
 | `aiVoice`, `aiMode`, `speakingAutoSend` | Voice Studio tercihleri |
 
 Bu veriler uygulama silinince ya da telefon değişince kaybolur. İndirilen videolar uygulamanın

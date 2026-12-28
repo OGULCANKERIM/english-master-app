@@ -10,6 +10,16 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 
 ## Yayımlanmamış
 
+### Eklendi
+
+- Ayarlar ekranında "Nova's Language": Nova'nın tavsiyeleri Türkçe ya da İngilizce yazılır;
+  varsayılan Türkçedir ve seçim telefonda saklanır.
+
+### Düzeltildi
+
+- Nova artık tek dilde cevap verir; İngilizce cümlelerin arasına Türkçe ünlemler karıştırmaz.
+  Bağlantı sorunu mesajları da seçili dildedir.
+
 ## 1.1.2 – 2026-12-28
 
 ### Eklendi
