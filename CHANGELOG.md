@@ -20,6 +20,8 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - CI: pull request'lerde yalnızca `flutter analyze` ve `flutter test` koşar (APK derlenmez,
   dağıtılmaz, secret kullanılmaz). Yalnızca doküman değişen `main` push'larında APK derlenmez ve
   testerlara boş sürüm gitmez.
+- Testler: `lib/hesap` mantığı için birim testleri, Ayarlar ekranı ve hesap ekranlarının ortak
+  parçaları için ilk widget testleri eklendi.
 - Kök `.gitignore` artık `.env`, `*.jks`, `*.keystore` ve `key.properties` dosyalarını yok sayar.
 
 ### Düzeltildi

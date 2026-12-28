@@ -31,7 +31,7 @@ flowchart LR
 | `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında |
 | `lib/services/` | Nova yapay zekâ koçu | |
 | `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
-| `test/` | `core`, `screens` ve `services` için birim testleri; `lib/hesap` için test yok | |
+| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar ekranı ve hesap ekranlarının ortak parçaları için widget testleri | Firebase ve ağ gerektiren ekranların testi yok |
 
 Firebase'i `lib/hesap` dışında üç dosya daha kullanır: `lib/main.dart` (başlatma),
 `lib/core/guncelleme.dart` (Remote Config) ve `lib/services/ai_coach_system.dart` (girişli
