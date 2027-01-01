@@ -51,10 +51,101 @@ jobs:
           flutter analyze
           flutter test
 
+      - name: Imza Anahtarini Hazirla
+        # Kalici imza: dort secret da doluysa keystore ve android/key.properties yazilir;
+        # android/app/build.gradle.kts bu dosyayi gorunce APK'yi o anahtarla imzalar. Ayni anahtarla
+        # imzalanan her surum bir oncekinin ustune kurulur.
+        # Secret eksikse: surum etiketi (v*) derlemesi durur, cunku sinifa debug imzali APK gitmez;
+        # oteki derlemeler uyari verip debug imzayla surer.
+        # Anahtarin nasil uretilecegi ve secret'larin adlari: docs/kurulum.md
+        id: imza
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          eksik=""
+          for ad in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!ad}" ]; then eksik="$eksik $ad"; fi
+          done
+          if [ -n "$eksik" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error title=Imza anahtari eksik::Eksik secret:$eksik. Surum etiketi derlemesi durduruldu: sinifa debug imzali APK gitmez. Kurulum: docs/kurulum.md"
+              exit 1
+            fi
+            echo "::warning title=Imza anahtari eksik::Eksik secret:$eksik. Bu APK debug anahtariyla imzalanir ve onceki surumun ustune kurulmaz (kaldirip kurmak gerekir). Kurulum: docs/kurulum.md"
+            exit 0
+          fi
+
+          # key.properties duz metin okunur: bosluk, ters bolu ya da Ingilizce disi harf parolayi bozar.
+          for ad in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            deger="${!ad}"
+            artik=$(printf '%s' "$deger" | LC_ALL=C tr -d '!-~' | wc -c)
+            if [ "$artik" -ne 0 ] || [[ "$deger" == *\\* ]]; then
+              echo "::error title=Imza secret'i kullanilamaz::$ad icinde bosluk, ters bolu ya da Ingilizce disi harf var. Yalnizca Ingilizce harf, rakam ve isaret kullanin (docs/kurulum.md)."
+              exit 1
+            fi
+          done
+
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > android/app/upload-keystore.jks; then
+            echo "::error title=Imza anahtari cozulemedi::ANDROID_KEYSTORE_BASE64 gecerli bir base64 metni degil. Secret'i docs/kurulum.md'deki komutla yeniden uretin."
+            exit 1
+          fi
+
+          # Parola ya da alias yanlissa Gradle'in anlasilmaz hatasini beklemeden burada dur.
+          if ! bilgi=$(keytool -list -keystore android/app/upload-keystore.jks -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1); then
+            echo "$bilgi"
+            echo "::error title=Imza anahtari acilamadi::Keystore bu parola ve alias ile acilamadi. ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD ve ANDROID_KEY_ALIAS degerlerini denetleyin."
+            exit 1
+          fi
+
+          {
+            printf '%s\n' "storeFile=upload-keystore.jks"
+            printf '%s\n' "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            printf '%s\n' "keyAlias=$ANDROID_KEY_ALIAS"
+            printf '%s\n' "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+
+          # Sertifikanin parmak izi gizli degildir; her derlemede ayni olmalidir.
+          sha256=$(printf '%s' "$bilgi" | grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f' || true)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Imza::APK kalici anahtarla imzalanacak. Sertifika SHA-256: ${sha256:-okunamadi}"
+
       - name: Android APK Derle
         # Anahtarlar kodda degil, GitHub > Settings > Secrets icinde durur.
         # PIXABAY_API_KEY istege baglidir; yoksa kelime kartlari resimsiz gosterilir.
         run: flutter build apk --release "--dart-define=ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}" "--dart-define=PIXABAY_API_KEY=${{ secrets.PIXABAY_API_KEY }}"
+
+      - name: Imzayi Dogrula
+        # build.gradle.kts key.properties'i gormeyip sessizce debug imzaya duserse burada yakalanir.
+        # Yalnizca kalici anahtar hazirlandiysa calisir.
+        if: steps.imza.outputs.sha256 != ''
+        shell: bash
+        env:
+          BEKLENEN: ${{ steps.imza.outputs.sha256 }}
+        run: |
+          apksigner=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$apksigner" ]; then
+            echo "::warning title=Imza denetlenemedi::apksigner bulunamadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
+            exit 0
+          fi
+          if ! cikti=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk 2>&1); then
+            echo "$cikti"
+            echo "::warning title=Imza denetlenemedi::apksigner calismadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
+            exit 0
+          fi
+          echo "$cikti"
+          bulunan=$(printf '%s' "$cikti" | tr -d ':' | tr 'A-F' 'a-f')
+          if printf '%s' "$bulunan" | grep -q "$BEKLENEN"; then
+            echo "::notice title=Imza::APK kalici anahtarla imzali."
+          elif printf '%s' "$bulunan" | grep -qi 'sha-256'; then
+            echo "::error title=Imza yanlis::APK beklenen anahtarla imzalanmamis (debug imzaya dusmus olabilir). Dagitim durduruldu."
+            exit 1
+          else
+            echo "::warning title=Imza denetlenemedi::apksigner ciktisi taninmadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
+          fi
 
       - name: APK Dosyasini Cantaya Koy (Artifact)
         uses: actions/upload-artifact@v4

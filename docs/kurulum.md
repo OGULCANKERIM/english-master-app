@@ -42,6 +42,61 @@ npm install -g firebase-tools
 firebase login:ci
 ```
 
+## İmza anahtarı
+
+Android bir güncellemeyi ancak önceki sürümle aynı anahtarla imzalanmışsa mevcut kurulumun üzerine
+kurar. Bu yüzden anahtar bir kez üretilir, GitHub Secrets'a konur ve bir daha değişmez. Anahtarı
+uygulama sahibi kendi bilgisayarında üretir; depoda ya da CI'da üretilmez.
+
+1. **Anahtarı üret.** Depo klasörünün dışında bir klasörde bir kez çalıştır (`keytool` JDK ile
+   gelir):
+
+   ```bash
+   keytool -genkeypair -v -keystore upload-keystore.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias english-master
+   ```
+
+   Komut bir parola ile ad ve kurum bilgisi sorar. Parolada yalnızca İngilizce harf ve rakam
+   kullan; boşluk, ters bölü ya da Türkçe harf varsa derleme durur.
+2. **Dosyayı base64 metnine çevir.**
+
+   Windows PowerShell (çıktıyı doğrudan panoya kopyalar):
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\upload-keystore.jks")) | Set-Clipboard
+   ```
+
+   bash (Linux, macOS, Git Bash):
+
+   ```bash
+   base64 < upload-keystore.jks | tr -d '\n'
+   ```
+
+3. **Dört secret'ı gir.** Depo → Settings → Secrets and variables → Actions → New repository secret:
+
+   | Ad | Değer |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | 2. adımın çıktısı |
+   | `ANDROID_KEYSTORE_PASSWORD` | 1. adımda verdiğin parola |
+   | `ANDROID_KEY_ALIAS` | `english-master` |
+   | `ANDROID_KEY_PASSWORD` | Aynı parola (PKCS12 dosyasında anahtarın ayrı parolası olmaz) |
+
+   Parolayı ve base64 metnini sohbete, issue'ya ya da depoya yazma; doğrudan Secrets ekranına gir.
+4. **Yedekle.** `upload-keystore.jks` dosyasını ve parolayı depo dışında en az iki ayrı yerde sakla
+   (ör. parola yöneticisi ve harici disk). GitHub bir secret'ı geri göstermez. Dosya ya da parola
+   kaybolursa aynı anahtarla bir daha imzalanamaz: yeni anahtarla çıkan sürüm eskisinin üzerine
+   kurulmaz, herkes uygulamayı kaldırıp yeniden kurar ve telefondaki verisini (favoriler, kayıtlı
+   sohbetler, randevular) kaybeder.
+5. **Denetle.** Sonraki derlemede GitHub → Actions → çalışmanın özetinde "APK kalici anahtarla
+   imzalanacak. Sertifika SHA-256: …" notu çıkar. Bu değer her derlemede aynı olmalıdır.
+
+Dört secret'tan biri eksikse derleme uyarı verip APK'yı eskisi gibi o derlemeye özel bir debug
+anahtarıyla imzalar; sürüm etiketi (`v*`) derlemesi ise durur. Yerelde `android/key.properties`
+dosyası olmadığı için yerel derleme de debug anahtarıyla imzalanır; bir şey yapmak gerekmez.
+
+Kalıcı anahtarla imzalanan ilk sürüm, debug anahtarıyla imzalanmış eski kurulumların üzerine
+kurulmaz: o sürümde herkes son bir kez uygulamayı kaldırıp yeniden kurar ve telefondaki veri
+silinir. Sonraki sürümler üzerine kurulur.
+
 ## Firebase
 
 [Firebase konsolu](https://console.firebase.google.com) → `english-master-devops` projesi:
