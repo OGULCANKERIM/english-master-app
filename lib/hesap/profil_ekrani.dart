@@ -23,22 +23,25 @@ class ProfilEkrani extends StatelessWidget {
       icerik: (context, kullanici) => HesapSayfasi(
         baslik: _baslik,
         // Rol konsoldan değişirse form yeni role göre baştan kurulur.
-        child: _ProfilFormu(key: ValueKey('${kullanici.uid}-${kullanici.rol}'), kullanici: kullanici),
+        child: ProfilFormu(key: ValueKey('${kullanici.uid}-${kullanici.rol}'), kullanici: kullanici),
       ),
     );
   }
 }
 
-class _ProfilFormu extends StatefulWidget {
-  const _ProfilFormu({super.key, required this.kullanici});
+/// Profil formu. Firebase'siz widget testinde doğrudan kurulabilsin diye dışarıya açıktır;
+/// uygulama onu yalnızca [ProfilEkrani] üzerinden gösterir.
+@visibleForTesting
+class ProfilFormu extends StatefulWidget {
+  const ProfilFormu({super.key, required this.kullanici});
 
   final Kullanici kullanici;
 
   @override
-  State<_ProfilFormu> createState() => _ProfilFormuState();
+  State<ProfilFormu> createState() => _ProfilFormuState();
 }
 
-class _ProfilFormuState extends State<_ProfilFormu> {
+class _ProfilFormuState extends State<ProfilFormu> {
   final _formAnahtari = GlobalKey<FormState>();
   late final TextEditingController _ad;
   late final TextEditingController _hedef;
