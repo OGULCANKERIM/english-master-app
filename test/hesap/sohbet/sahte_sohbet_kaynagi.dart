@@ -24,6 +24,9 @@ class SahteSohbetKaynagi implements SohbetKaynagi {
   /// (gerçek serviste oturum düşmüşken olan budur).
   Object? gonderEszamanliHata;
 
+  /// Verilirse [eskiMesajlariGetir] bu hatayla biter (ör. çevrimdışı).
+  Object? eskiHatasi;
+
   /// Verilirse [okunduIsaretle] bu hatayla biter.
   Object? okunduHatasi;
 
@@ -39,6 +42,8 @@ class SahteSohbetKaynagi implements SohbetKaynagi {
   @override
   Future<List<Mesaj>> eskiMesajlariGetir(DateTime onceki, int adet) async {
     eskiIstekleri.add(onceki);
+    final hata = eskiHatasi;
+    if (hata != null) throw hata;
     return eskiSayfa;
   }
 

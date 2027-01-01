@@ -185,6 +185,9 @@ class MesajServisi {
   /// Dinleyici açmaz: eski sayfalar değişmez (mesaj düzenlenemez, silinemez), kota
   /// yalnızca okunan mesaj kadar harcanır. Sıralama tek alanla (`zaman`) yapılır;
   /// bileşik dizin gerekmez.
+  ///
+  /// Yalnızca sunucudan okur: çevrimdışıyken önbellekteki eksik (çoğu zaman boş) sonuç
+  /// "geçmiş bitti" sanılmasın diye hata atar, ekran uyarı gösterip düğmeyi bırakır.
   static Future<List<Mesaj>> eskiMesajlariGetir(
     String ogrenciId,
     String egitmenId, {
@@ -197,7 +200,7 @@ class MesajServisi {
         .orderBy('zaman', descending: true)
         .startAfter(<Object?>[Timestamp.fromDate(onceki)])
         .limit(adet)
-        .get();
+        .get(const GetOptions(source: Source.server));
     return [for (final belge in sonuc.docs) _mesaj(belge)];
   }
 

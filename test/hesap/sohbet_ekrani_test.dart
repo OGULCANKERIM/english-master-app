@@ -259,6 +259,30 @@ void main() {
       expect(kaynak.eskiIstekleri, hasLength(1));
     });
 
+    testWidgets('eski sayfa okunamazsa (çevrimdışı) uyarı çıkar, düğme kalır ve yeniden denenebilir', (tester) async {
+      await ac(tester);
+      await mesajYayinla(tester, canliYuz());
+      kaynak.eskiHatasi = FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+
+      await tester.scrollUntilVisible(find.text('Daha eski mesajlar'), 600, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.text('Daha eski mesajlar'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining('Eski mesajlar yüklenemedi.'), findsOneWidget);
+      expect(find.text('Daha eski mesajlar'), findsOneWidget);
+
+      kaynak
+        ..eskiHatasi = null
+        ..eskiSayfa = [mesaj('e1', 'o1', 'çok eski mesaj', gun(-3))];
+      await tester.tap(find.text('Daha eski mesajlar'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(kaynak.eskiIstekleri, hasLength(2));
+      expect(find.text('Daha eski mesajlar'), findsNothing);
+    });
+
     testWidgets('dolu sayfa gelirse düğme kalır ve bir sonraki istek yeni en eskiden sürer', (tester) async {
       await ac(tester);
       await mesajYayinla(tester, canliYuz());
