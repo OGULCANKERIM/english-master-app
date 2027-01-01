@@ -147,26 +147,54 @@ class IcerikOnbellek {
 
   /// [sayfa] tablodaki sayfa adıdır ("WORD", "VIDEO"). [satirGecerli] en az bir satır için
   /// doğruysa yanıt başarılı sayılır ve saklanır; boş ya da bozuk yanıt önbelleğin üstüne yazılmaz.
+  ///
+  /// Taban adres dışarıdan değiştirilmişse ve o adres işe yarar liste vermezse (hata kodu,
+  /// çözülemeyen ya da boş yanıt, bağlantı hatası) önbellekten önce aynı sayfa
+  /// [varsayilanIcerikTabanAdresi] ile bir kez denenir. Oradan gelen liste gösterilir ama
+  /// saklanmaz: önbellek, ayarlanan adresin son başarılı listesi olarak kalır. İlk deneme zaman
+  /// aşımına uğradıysa yedek denenmez; iki denemenin toplam beklemesi [zamanAsimi]'nı geçmez.
   static Future<IcerikSonucu> getir(
     String sayfa, {
     required bool Function(dynamic satir) satirGecerli,
     Duration zamanAsimi = IcerikOnbellek.zamanAsimi,
   }) async {
-    bool sunucuYanitVerdi = false;
-    try {
-      final Uri adres = Uri.parse('$icerikTabanAdresi/$sayfa');
-      final http.Response yanit = await (istemci?.get(adres) ?? http.get(adres))
-          .timeout(zamanAsimi);
-      if (yanit.statusCode == 200) {
-        final List<dynamic> satirlar = jsonListeCoz(yanit);
-        sunucuYanitVerdi = true;
-        if (satirlar.any(satirGecerli)) {
-          await depo.yaz(sayfa, yanit.bodyBytes);
-          return IcerikSonucu(satirlar, IcerikDurumu.ag, sunucuYanitVerdi: true);
-        }
+    final String taban = icerikTabanAdresi;
+    final Stopwatch gecen = Stopwatch()..start();
+    final _AgDenemesi ilk = await _agdanDene(
+      taban,
+      sayfa,
+      satirGecerli,
+      zamanAsimi,
+    );
+    final List<dynamic>? ilkSatirlar = ilk.satirlar;
+    if (ilkSatirlar != null) {
+      try {
+        await depo.yaz(sayfa, ilk.baytlar);
+      } catch (e) {
+        debugPrint("İçerik önbelleğe yazılamadı ($sayfa): $e");
       }
-    } catch (e) {
-      debugPrint("İçerik indirilemedi ($sayfa): $e");
+      return IcerikSonucu(ilkSatirlar, IcerikDurumu.ag, sunucuYanitVerdi: true);
+    }
+    final bool sunucuYanitVerdi = ilk.yanitVerdi;
+
+    final Duration kalan = zamanAsimi - gecen.elapsed;
+    if (taban != varsayilanIcerikTabanAdresi &&
+        !ilk.zamanAsti &&
+        kalan > Duration.zero) {
+      final _AgDenemesi yedek = await _agdanDene(
+        varsayilanIcerikTabanAdresi,
+        sayfa,
+        satirGecerli,
+        kalan,
+      );
+      final List<dynamic>? yedekSatirlar = yedek.satirlar;
+      if (yedekSatirlar != null) {
+        return IcerikSonucu(
+          yedekSatirlar,
+          IcerikDurumu.ag,
+          sunucuYanitVerdi: true,
+        );
+      }
     }
 
     try {
@@ -192,6 +220,60 @@ class IcerikOnbellek {
       sunucuYanitVerdi: sunucuYanitVerdi,
     );
   }
+
+  /// [taban] adresinden [sayfa]'yı bir kez ister. Hata atmaz.
+  static Future<_AgDenemesi> _agdanDene(
+    String taban,
+    String sayfa,
+    bool Function(dynamic satir) satirGecerli,
+    Duration zamanAsimi,
+  ) async {
+    bool yanitVerdi = false;
+    try {
+      final Uri adres = Uri.parse('$taban/$sayfa');
+      final http.Response yanit = await (istemci?.get(adres) ?? http.get(adres))
+          .timeout(zamanAsimi);
+      if (yanit.statusCode == 200) {
+        final List<dynamic> satirlar = jsonListeCoz(yanit);
+        yanitVerdi = true;
+        if (satirlar.any(satirGecerli)) {
+          return _AgDenemesi(
+            satirlar: satirlar,
+            baytlar: yanit.bodyBytes,
+            yanitVerdi: true,
+          );
+        }
+      }
+    } on TimeoutException catch (e) {
+      debugPrint("İçerik indirilemedi ($sayfa): $e");
+      return const _AgDenemesi(zamanAsti: true);
+    } catch (e) {
+      debugPrint("İçerik indirilemedi ($sayfa): $e");
+    }
+    return _AgDenemesi(yanitVerdi: yanitVerdi);
+  }
+}
+
+/// Tek bir ağ denemesinin sonucu.
+class _AgDenemesi {
+  const _AgDenemesi({
+    this.satirlar,
+    this.baytlar = const [],
+    this.yanitVerdi = false,
+    this.zamanAsti = false,
+  });
+
+  /// En az bir geçerli satırı olan liste; yoksa null.
+  final List<dynamic>? satirlar;
+
+  /// [satirlar] doluysa yanıtın ham hâli.
+  final List<int> baytlar;
+
+  /// Sunucu 200 ile çözülebilir bir liste verdi mi.
+  final bool yanitVerdi;
+
+  /// Deneme zaman aşımıyla mı bitti.
+  final bool zamanAsti;
 }
 
 /// Sunucuya ulaşılamadığı için liste önbellekten gösterilirken çıkan kısa not.

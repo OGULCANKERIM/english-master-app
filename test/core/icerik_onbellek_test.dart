@@ -161,6 +161,101 @@ void main() {
     });
   });
 
+  group('yedek olarak varsayılan adres', () {
+    const ozel = 'https://ornek.test/tablo';
+    final varsayilanHost = Uri.parse(varsayilanIcerikTabanAdresi).host;
+
+    test('ayarlanan adres hata verirse varsayılan adresten gelen liste gösterilir ama saklanmaz', () async {
+      for (final bozuk in [_yanit({'error': 'x'}, 404), _yanit('<html>tablo</html>'), _yanit('[]')]) {
+        icerikTabanAdresiniAyarla(ozel);
+        depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+        final istenen = <String>[];
+        IcerikOnbellek.istemci = MockClient((istek) async {
+          istenen.add(istek.url.toString());
+          return istek.url.host == varsayilanHost ? _yanit([{'ing': 'yedek'}]) : bozuk;
+        });
+        final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+        expect(istenen, ['$ozel/WORD', '$varsayilanIcerikTabanAdresi/WORD']);
+        expect(sonuc.durum, IcerikDurumu.ag);
+        expect(sonuc.onbellekNotu, isNull);
+        expect(alan(sonuc.satirlar.single, 'ing'), 'yedek');
+        expect(utf8.decode(depo.kayit['WORD']!), '[{"ing":"eski"}]');
+      }
+    });
+
+    test('ayarlanan adrese bağlanılamazsa da varsayılan denenir', () async {
+      icerikTabanAdresiniAyarla(ozel);
+      IcerikOnbellek.istemci = MockClient((istek) async {
+        if (istek.url.host != varsayilanHost) throw const SocketException('yok');
+        return _yanit([{'ing': 'yedek'}]);
+      });
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.ag);
+      expect(depo.kayit, isEmpty);
+    });
+
+    test('ayarlanan adres zaman aşımına uğrarsa varsayılan denenmez, önbelleğe düşülür', () async {
+      icerikTabanAdresiniAyarla(ozel);
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      var istek = 0;
+      IcerikOnbellek.istemci = MockClient((_) {
+        istek++;
+        return Completer<http.Response>().future;
+      });
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu, zamanAsimi: const Duration(milliseconds: 50));
+      expect(istek, 1);
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+      expect(sonuc.onbellekNotu, icerikOnbellekNotu);
+    });
+
+    test('iki denemenin toplam beklemesi zaman aşımını geçmez', () async {
+      icerikTabanAdresiniAyarla(ozel);
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      IcerikOnbellek.istemci = MockClient((istek) async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        return istek.url.host == varsayilanHost ? _yanit([{'ing': 'yedek'}]) : _yanit('x', 500);
+      });
+      // Yedeğe tam süre verilseydi 250 ms'de yanıt alınır ve liste oradan gelirdi.
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu, zamanAsimi: const Duration(milliseconds: 400));
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+    });
+
+    test('varsayılan adres de işe yaramazsa önbelleğe düşülür; not ayarlanan adresin sonucuna göredir', () async {
+      icerikTabanAdresiniAyarla(ozel);
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      IcerikOnbellek.istemci = MockClient(
+        (istek) async => istek.url.host == varsayilanHost ? _yanit('[]') : _yanit('x', 500),
+      );
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+      expect(alan(sonuc.satirlar.single, 'ing'), 'eski');
+      expect(sonuc.onbellekNotu, icerikOnbellekNotu);
+    });
+
+    test('ayarlanan adres çalışıyorsa tek istek gider ve liste saklanır', () async {
+      icerikTabanAdresiniAyarla(ozel);
+      var istek = 0;
+      IcerikOnbellek.istemci = MockClient((_) async {
+        istek++;
+        return _yanit([{'ing': 'yeni'}]);
+      });
+      await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(istek, 1);
+      expect(utf8.decode(depo.kayit['WORD']!), contains('yeni'));
+    });
+
+    test('adres varsayılanken başarısız istek ikinci kez denenmez', () async {
+      var istek = 0;
+      IcerikOnbellek.istemci = MockClient((_) async {
+        istek++;
+        return _yanit('x', 500);
+      });
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(istek, 1);
+      expect(sonuc.durum, IcerikDurumu.ulasilamadi);
+    });
+  });
+
   group('dosya deposu', () {
     late Directory gecici;
 
