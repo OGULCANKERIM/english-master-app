@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/globals.dart';
 import '../core/guncelleme.dart';
 import '../core/temalar.dart';
+import '../core/uzak_ayar.dart';
 import '../hesap/egitmen_ekranlari.dart';
 import '../hesap/hesap_servisi.dart';
 import '../hesap/mesaj_rozeti.dart';
@@ -74,7 +76,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   void initState() {
     super.initState();
     _hesabiDinle();
-    // Yeni sürüm varsa (Remote Config) bir kez haber verilir.
+    // Uzak ayarlar (Remote Config) burada yüklenir; yeni sürüm varsa bir kez haber verilir.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) guncellemeKontrolEt(context);
     });
@@ -291,6 +293,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     ],
                   ),
                 ),
+
+                // Sahibinin duyurusu (Remote Config `duyuru`); boşsa yer kaplamaz.
+                const DuyuruSeridi(),
 
                 // Karşılama kendi satırında: düğmeler adı sıkıştırmasın.
                 Padding(
@@ -606,6 +611,98 @@ class _KarsilamaYazisi extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
+    );
+  }
+}
+
+/// Kapatılan son duyurunun metni burada saklanır; aynı duyuru yeniden gösterilmez.
+const String kapatilanDuyuruAnahtari = 'kapatilan_duyuru';
+
+/// Remote Config'teki `duyuru` boş değilse başlığın altında çıkan, kapatılabilir şerit.
+/// En çok iki satırdır. Kapatılan duyuru yeniden gösterilmez; metin değişirse yeniden çıkar.
+class DuyuruSeridi extends StatefulWidget {
+  const DuyuruSeridi({super.key});
+
+  @override
+  State<DuyuruSeridi> createState() => _DuyuruSeridiState();
+}
+
+class _DuyuruSeridiState extends State<DuyuruSeridi> {
+  // Kapatılan duyuru okunana kadar şerit çizilmez (kapatılmış duyuru bir an görünüp kaybolmasın).
+  bool _okundu = false;
+  String? _kapatilan;
+
+  @override
+  void initState() {
+    super.initState();
+    _kapatilaniOku();
+  }
+
+  Future<void> _kapatilaniOku() async {
+    String? kapatilan;
+    try {
+      kapatilan = (await SharedPreferences.getInstance()).getString(kapatilanDuyuruAnahtari);
+    } catch (e) {
+      if (kDebugMode) debugPrint("Kapatılan duyuru okunamadı: $e");
+    }
+    if (!mounted) return;
+    setState(() {
+      _kapatilan = kapatilan;
+      _okundu = true;
+    });
+  }
+
+  Future<void> _kapat(String duyuru) async {
+    setState(() => _kapatilan = duyuru);
+    try {
+      await (await SharedPreferences.getInstance()).setString(kapatilanDuyuruAnahtari, duyuru);
+    } catch (e) {
+      if (kDebugMode) debugPrint("Kapatılan duyuru kaydedilemedi: $e");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<UzakAyarlar>(
+      valueListenable: UzakAyar.degisim,
+      builder: (context, ayar, _) {
+        final String duyuru = ayar.duyuru;
+        if (!_okundu || duyuru.isEmpty || duyuru == _kapatilan) return const SizedBox.shrink();
+        final Color vurgu = theme.colorScheme.secondary;
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+          padding: const EdgeInsets.only(left: 14),
+          decoration: BoxDecoration(
+            color: vurgu.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: vurgu.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.campaign_rounded, color: vurgu, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    duyuru,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 13, height: 1.3),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: "Duyuruyu kapat",
+                icon: Icon(Icons.close_rounded, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6), size: 20),
+                onPressed: () => _kapat(duyuru),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
