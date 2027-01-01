@@ -10,12 +10,19 @@ const String konusmaGuvenlikKurali =
     "Adres, telefon numarası, okul adı gibi kişisel bilgileri isteme. "
     "Öğrenci konuyu bunlara ya da İngilizce pratiğinin dışına çekerse nazikçe İngilizce pratiğine dön.";
 
+/// Her karakterin uyduğu ortak öğretme kuralı: karakter ne olursa olsun öğrencinin dil hatası
+/// düzeltilir ve dil öğrencinin seviyesine göre seçilir.
+const String konusmaDuzeltmeKurali =
+    "Öğrencinin dil hatası varsa yanıtının ilk cümlesinde doğru biçimi kısaca ve kırmadan söyle, sonra sohbete devam et. "
+    "Kelimelerini ve cümle yapını öğrencinin seviyesine göre seç.";
+
 /// Seçili karakter, seviye ve konuya göre Claude'a verilen sistem metni.
 /// [karakterIstemi] karakterin kişiliğini anlatan cümlelerdir. Metin her zaman
 /// [konusmaGuvenlikKurali] ile biter.
 String konusmaSistemMetni({required Object? karakterIstemi, required String seviye, required String konu}) {
   return guvenlikKuraliniEkle(
     "$karakterIstemi Karşındaki kişi $seviye seviyesinde. Konu: '$konu'. Sadece İngilizce konuş. "
+    "$konusmaDuzeltmeKurali "
     "Yanıtların sesli okunacak: emoji, markdown, madde işareti veya sahne açıklaması kullanma; en fazla 2-3 kısa cümle yaz.",
   );
 }

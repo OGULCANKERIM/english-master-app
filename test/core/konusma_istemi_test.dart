@@ -16,6 +16,7 @@ void main() {
       expect(
         konusmaSistemMetni(karakterIstemi: 'P.', seviye: 'A2', konu: 'K'),
         "P. Karşındaki kişi A2 seviyesinde. Konu: 'K'. Sadece İngilizce konuş. "
+        "$konusmaDuzeltmeKurali "
         "Yanıtların sesli okunacak: emoji, markdown, madde işareti veya sahne açıklaması kullanma; en fazla 2-3 kısa cümle yaz. "
         "$konusmaGuvenlikKurali",
       );
@@ -27,6 +28,15 @@ void main() {
         expect(konusmaGuvenlikKurali.allMatches(metin).length, 1, reason: karakter);
       }
     });
+  });
+
+  test('konusmaDuzeltmeKurali hatayı ilk cümlede düzelttirir ve dili seviyeye bağlar', () {
+    expect(konusmaDuzeltmeKurali, contains('dil hatası varsa'));
+    expect(konusmaDuzeltmeKurali, contains('ilk cümlesinde doğru biçimi'));
+    expect(konusmaDuzeltmeKurali, contains('sohbete devam et'));
+    expect(konusmaDuzeltmeKurali, contains('seviyesine göre'));
+    // Kural hangi karakter seçilirse seçilsin sistem metnindedir.
+    expect(konusmaSistemMetni(karakterIstemi: 'Sen bir yaşam koçusun.', seviye: 'A1', konu: 'K'), contains(konusmaDuzeltmeKurali));
   });
 
   group('konusmaGuvenlikKurali', () {
