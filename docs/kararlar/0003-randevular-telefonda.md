@@ -28,3 +28,12 @@ Randevular `egitmen_ogrencileri_<uid>` anahtarıyla eğitmenin telefonunda sakla
 
 Kalıcı çözüm randevuları Firestore'a taşımaktır ([yol haritası](../yol-haritasi.md)). O gün bu
 kaydın yerini yeni bir kayıt alır.
+
+## Güncelleme (2027-01-01)
+
+- Liste artık örnek öğrenciyle dolmaz; hiç kayıt yoksa boş açılır ve "Henüz öğrenci eklemedin"
+  yazısı görünür. Yukarıdaki "Liste ilk açılışta iki örnek öğrenciyle dolar" cümlesi geçerli
+  değildir: uygulamayı teslim alan eğitmen ilk açtığı panelde tanımadığı iki öğrenci görüyordu.
+- Eski sürümlerin telefona yazdığı iki örnek kayıt, eğitmen onlara dokunmadıysa yüklenirken atılır
+  ve listedeki ilk değişiklikte telefondan da silinir. Eğitmenin düzenlediği örnek (adı, seviyesi,
+  günü, saati ya da konusu değişmiş) gerçek kayıt sayılır ve kalır.
