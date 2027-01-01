@@ -301,7 +301,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   Future<void> _ipucuIste() async {
     if (_aiDusunuyor || _ipucuBekleniyor || !gecmisGecerli(_sohbetGecmisi)) return;
     setState(() => _ipucuBekleniyor = true);
-    String ipuclari;
+    String? ipuclari;
+    String? hata;
     try {
       // Konuşmanın tamamı tek bir metin olarak verilir; böylece sohbetin kendi akışı bozulmaz.
       final String dokum = konusmaDokumu(_sohbetGecmisi);
@@ -311,13 +312,18 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
         maxTokens: 400,
       );
     } on ClaudeHatasi catch (e) {
-      ipuclari = e.kullaniciMesaji;
+      hata = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("İpucu hatası: $e");
-      ipuclari = "Bağlantı sorunu oluştu.";
+      hata = ClaudeServisi.genelHataMesaji;
     }
     if (!mounted) return;
     setState(() => _ipucuBekleniyor = false);
+    // İpucu alınamadıysa hata, "You can say:" penceresinde ipucu gibi gösterilmez.
+    if (ipuclari == null) {
+      _uyar(hata ?? ClaudeServisi.genelHataMesaji);
+      return;
+    }
     _ipucuPenceresiniGoster(ipuclari);
   }
 
@@ -377,7 +383,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       hata = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("AI hatası: $e");
-      hata = "Error: Connection problem. Please check your internet.";
+      hata = ClaudeServisi.genelHataMesaji;
     }
     if (!guncel()) return;
     if (hata != null) {

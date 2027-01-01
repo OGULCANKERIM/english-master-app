@@ -360,6 +360,82 @@ void main() {
     });
   });
 
+  group('yapay zekâ hataları', () {
+    http.Response metinYaniti(String yazi) => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'content': [
+              {'type': 'text', 'text': yazi}
+            ]
+          })),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+
+    Future<void> sohbetiAc(WidgetTester tester, ClaudeServisi claude) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: claude)));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+    }
+
+    ClaudeServisi tekYanit(http.Response yanit) =>
+        ClaudeServisi(anahtar: 'test-anahtar', model: 'claude-haiku-5-5', istemci: MockClient((_) async => yanit));
+
+    testWidgets('ipucu gelince "You can say:" penceresi açılır', (tester) async {
+      await sohbetiAc(tester, tekYanit(metinYaniti('• I am fine.\n• Not bad.\n• Great, thanks.')));
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      expect(find.text('You can say:'), findsOneWidget);
+      expect(find.textContaining('• I am fine.'), findsOneWidget);
+    });
+
+    testWidgets('ipucu alınamazsa pencere açılmaz, Türkçe uyarı çıkar', (tester) async {
+      await sohbetiAc(
+        tester,
+        tekYanit(http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529)),
+      );
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      expect(find.text('You can say:'), findsNothing);
+      expect(find.text('Got it!'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.textContaining('Overloaded'), findsNothing);
+      // Düğme yeniden kullanılabilir.
+      expect(find.byIcon(Icons.lightbulb_rounded), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('beklenmeyen hatada İngilizce metin yerine Türkçe genel mesaj çıkar', (tester) async {
+      await sohbetiAc(tester, _BozukClaude());
+
+      // İpucu: pencere yerine uyarı.
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+      expect(find.text('You can say:'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.genelHataMesaji), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await bekle(tester);
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsNothing);
+
+      // Mesaj: hata balonu Türkçe; seslendirilmez.
+      final int okunan = okunanlar().length;
+      await tester.enterText(find.byType(TextField), 'Hello.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsOneWidget);
+      expect(find.textContaining('Connection problem'), findsNothing);
+      expect(okunanlar().length, okunan);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
+
   testWidgets('yan menü: kayıtlı sohbet yokken boş durum ve Topic Library', (tester) async {
     await ekraniAc(tester);
 
@@ -442,4 +518,18 @@ void main() {
       await bekle(tester);
     }
   });
+}
+
+/// Claude servisinin kendi hatası ([ClaudeHatasi]) dışında bir şey fırlatan servis.
+class _BozukClaude extends ClaudeServisi {
+  _BozukClaude() : super(anahtar: 'test-anahtar', model: 'claude-haiku-5-5');
+
+  @override
+  Future<ClaudeYaniti> gonder({
+    required String sistem,
+    required List<Map<String, dynamic>> mesajlar,
+    int maxTokens = 4096,
+  }) async {
+    throw StateError('beklenmeyen');
+  }
 }
