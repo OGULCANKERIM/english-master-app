@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart' show StringCharacters;
 
+import '../core/ilerleme.dart';
 import '../core/seviye.dart';
 
 /// Eğitmenin müsait gün olarak işaretleyebileceği günler.
@@ -27,6 +28,9 @@ List<String> musaitGunleriSirala(List<String> secilen) => [
 
 const String rolOgrenci = 'ogrenci';
 const String rolEgitmen = 'egitmen';
+
+/// `users/{uid}` belgesinde ilerleme özetinin durduğu tek harita alanı.
+const String ilerlemeAlani = 'ilerleme';
 
 /// Kayıt formundan gelen seviye listedeyse kendisi, değilse [varsayilanSeviye].
 @visibleForTesting
@@ -67,6 +71,7 @@ class Kullanici {
     required this.uzmanliklar,
     required this.diller,
     required this.musaitGunler,
+    this.ilerleme = Ilerleme.bos,
   });
 
   factory Kullanici.belgeden(String uid, Map<String, dynamic> veri) {
@@ -82,6 +87,7 @@ class Kullanici {
       uzmanliklar: _liste(veri['uzmanliklar']),
       diller: _metin(veri['diller']),
       musaitGunler: _liste(veri['musaitGunler']),
+      ilerleme: Ilerleme.haritadan(veri[ilerlemeAlani]),
     );
   }
 
@@ -95,6 +101,10 @@ class Kullanici {
   final List<String> uzmanliklar;
   final String diller;
   final List<String> musaitGunler;
+
+  /// Öğrencinin ilerleme özeti (`ilerleme` alanı); alan yoksa ya da bozuksa boş özet.
+  /// Eğitmen belgesinde bu alan tutulmaz (eğitmen belgesini giriş yapan herkes okur).
+  final Ilerleme ilerleme;
 
   bool get egitmenMi => rol == rolEgitmen;
 
@@ -341,6 +351,30 @@ class HesapServisi {
         // Görünen ad yalnızca yedek; asıl ad Firestore belgesinde durur.
       }
     }
+  }
+
+  // ---------------------------------------------------------------- İlerleme özeti
+
+  /// Girişli kullanıcının kendi belgesini bir kez okur: rol, ilerleme özeti ve belgede
+  /// `ilerleme` alanının bulunup bulunmadığı. Belge henüz yoksa null döner.
+  /// Kural: kullanıcı kendi `users/{uid}` belgesini okuyabilir.
+  static Future<({String rol, Ilerleme ilerleme, bool alanVar})?> ilerlemeBelgesiniOku() async {
+    final id = _gerekliUid();
+    final belge = await _users.doc(id).get().timeout(_yazmaSuresi);
+    final veri = belge.data();
+    if (veri == null) return null;
+    return (
+      rol: veri['rol'] == rolEgitmen ? rolEgitmen : rolOgrenci,
+      ilerleme: Ilerleme.haritadan(veri[ilerlemeAlani]),
+      alanVar: veri.containsKey(ilerlemeAlani),
+    );
+  }
+
+  /// Kendi belgesindeki `ilerleme` alanını [ilerleme] ile değiştirir; null verilirse alanı siler.
+  /// Başka hiçbir alana dokunmaz (`update`); belge yoksa oluşturmaz, hata verir.
+  /// Kimin belgesine yazılacağına (yalnızca öğrenci) [IlerlemeServisi] karar verir.
+  static Future<void> ilerlemeyiYaz(Map<String, Object?>? ilerleme) {
+    return _guncelle(<String, Object?>{ilerlemeAlani: ilerleme ?? FieldValue.delete()});
   }
 
   // ---------------------------------------------------------------- Diğer kullanıcılar
