@@ -16,17 +16,27 @@ const String _seviyeAnahtari = 'userLevel';
 String? kullanilacakProfilSeviyesi(Kullanici? profil) =>
     profil == null || profil.egitmenMi ? null : profil.seviye;
 
-/// Giriş yapılmışsa Firestore profilindeki seviyeyi okur; yapılmamışsa null döner.
-Future<String?> _profildenSeviye() async {
+/// Giriş yapılmışsa Firestore profilini okur; yapılmamışsa null döner.
+Future<Kullanici?> _girisliProfil() async {
   if (HesapServisi.uid == null) return null;
-  final profil = await HesapServisi.profilimiIzle().first.timeout(const Duration(seconds: 5));
+  return HesapServisi.profilimiIzle().first.timeout(const Duration(seconds: 5));
+}
+
+/// [profilOku]'nun verdiği profilden modüllerde kullanılacak seviyeyi çıkarır.
+Future<String?> _profildenSeviye(Future<Kullanici?> Function() profilOku) async {
+  final profil = await profilOku();
   return kullanilacakProfilSeviyesi(profil);
 }
 
 /// Kullanıcının seviyesi: önce profil (giriş yapmış öğrencide), sonra cihazdaki kayıt, o da yoksa A2.
-Future<String> mevcutSeviye({Future<String?> Function()? profilSeviyesi}) async {
+/// Uygulama parametresiz çağırır. Testte [profilOku] profili dışarıdan verir (eğitmen süzgeci
+/// yine buradan geçer); [profilSeviyesi] ise profilden çıkan seviyeyi doğrudan verir.
+Future<String> mevcutSeviye({
+  Future<String?> Function()? profilSeviyesi,
+  Future<Kullanici?> Function()? profilOku,
+}) async {
   try {
-    final profil = await (profilSeviyesi ?? _profildenSeviye)();
+    final profil = await (profilSeviyesi ?? () => _profildenSeviye(profilOku ?? _girisliProfil))();
     if (profil != null && seviyeler.contains(profil)) return profil;
   } catch (e) {
     debugPrint("Profil seviyesi okunamadı: $e");
