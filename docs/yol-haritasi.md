@@ -5,11 +5,29 @@ dosya büyük resmi ve sırayı gösterir. Buradaki bir madde işe dönüşünce
 
 ## Şimdi
 
-- 1.1.2 sürümünde mikrofonun, hesap ve eğitmen ekranlarının telefonda denenmesi
-  ([test planı](test-plani.md) 3., 7. ve 8. bölüm). Yapay zekâlı bölümler denendi ve geçti.
-- Remote Config'te `current_version` değerinin 1.1.2 yapılması.
-- Claude anahtarının süresi 27 Ocak 2027'de doluyor; öncesinde yenilenip secret değiştirilmeli.
-- Eski projeden kalan anahtarların iptali (GitHub token, Gemini, Pixabay).
+Uygulama bir eğitmene ve öğrencilerine teslim edilecek; mağazada yayımlanmayacak. Teslimden önce
+kapanması gerekenler:
+
+- 1.2.0 sürümünün telefonda baştan sona denenmesi ([test planı](test-plani.md)). Bu sürümdeki
+  değişikliklerin hiçbiri telefonda denenmedi: Reading'in yeni dinleme akışı, kayıtta seviye,
+  okunmamış mesaj rozeti, Voice Studio karakterleri. Hesap, eğitmen ve mesaj akışı iki telefonla
+  uçtan uca hiç denenmedi (7. ve 8. bölüm).
+- Kalıcı imza anahtarının üretilip dört `ANDROID_` secret'ının girilmesi
+  ([kurulum](kurulum.md#kalıcı-imza-anahtarı)). Eğitmene ilk APK gitmeden önce yapılmalı: kalıcı
+  imzaya geçilen ilk sürümde herkes uygulamayı bir kez kaldırıp kurar ve telefondaki veri silinir.
+- App Distribution'da `sinif` grubunun açılması ([kurulum](kurulum.md#sınıfı-eklemek)). Grup ilk
+  sürüm etiketinden önce açılmış olmalı.
+- Claude anahtarının yenilenmesi: süresi 27 Ocak 2027'de doluyor ve eski derlemelerin herkese açık
+  Actions artifact'larında duruyor. Anahtar dolarsa öğrenci "Uygulamanın yeni sürümünü kur"
+  mesajını görür ve yapay zekâ yeni anahtarlı APK kurulana kadar çalışmaz; derlemedeki anahtar
+  denemesi de o günden sonra derlemeyi durdurur. Pixabay anahtarı da aynı APK'larda.
+- Eski Actions çalışmalarındaki APK artifact'larının silinmesi (yeni derlemeler artifact
+  yüklemiyor, eskileri duruyor).
+- Eski projeden kalan anahtarların iptali (GitHub token, Gemini).
+- Konsoldaki Firestore kurallarının depodaki `firestore.rules` ile karşılaştırılması.
+- Teslimden önce açılmış hesapların seviyesi A1 kaldı; her öğrenci Profilim'den seviyesini bir kez
+  seçmeli.
+- Remote Config'te `current_version` değerinin, sınıfa dağıtılan sürüm numarası yapılması.
 
 ## Sıradaki özellikler
 
@@ -34,7 +52,7 @@ kullanıcılara açılmadan önce çözülmelidir.
 | Eksik | Neden önemli |
 |---|---|
 | Uygulama kimliği `com.example.yeni_english` | Google Play `com.example` ile başlayan kimliği kabul etmez; sonradan değiştirmek yeni uygulama demektir |
-| Yayın imzası yok, APK debug anahtarıyla imzalanıyor | Mağaza kabul etmez. CI her derlemede farklı bir debug anahtarı kullanıyor olabilir; öyleyse yeni sürüm eskisinin üzerine kurulmaz ve tester kaldırıp kurarken telefondaki verisini kaybeder (telefonda doğrulanmadı) |
+| Play uygulama imzalaması yok | APK, sahibinin GitHub Secrets'taki kalıcı anahtarıyla imzalanıyor ([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)); mağaza için Play uygulama imzalamasına kayıt ve `com.example` kimliğinin değişmesi gerekir |
 | Claude anahtarı APK'nın içinde | APK'yı indiren herkes anahtarı çıkarıp harcama yapabilir; çağrılar bir sunucudan geçmeli |
 | Gizlilik politikası ve kullanım koşulları yok | Hesap açılıyor, mesaj saklanıyor, metin yapay zekâya gidiyor; mağaza ve KVKK ister |
 | Hesap ve veri silme yolu yok | Mağaza kuralı; Firestore kuralları silmeye hiç izin vermiyor |
@@ -45,11 +63,23 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 ## Teknik borç
 
-- Ekran (widget) testi yalnızca Ayarlar ekranı ve hesap ekranlarının ortak parçaları için var;
-  öğrenme modülleri ile Firebase'e bağlı ekranların (giriş, profil formu, eğitmen paneli, sohbet)
-  widget testi yok.
+- Ekran (widget) testleri Ayarlar, ana menü, giriş ve randevu formu, Reading ile Voice Studio'nun
+  dinleme akışı için var; kelime modülleri, Cinematic Mode ve Firebase'e bağlı ekranların (profil
+  formu, eğitmen paneli, sohbet) widget testi yok. Ana menünün gerçek oturum ve profil yolu da
+  testsiz.
+- Reading ve Voice Studio'nun dinleme mantığı iki ekranda benzer kodla duruyor; ekrandan bağımsız
+  ortak bir yardımcıya çıkarılmalı.
+- Seviye listesi dört öğrenme ekranında hâlâ kopya; `lib/core/seviye.dart` içindeki ortak listeye
+  bağlanmalı.
+- Eğitmen kendi deneme seviyesini seçemiyor: telefonda kayıtlı son seviye, o da yoksa A2 kullanılır.
+- Yapay zekâ hata mesajları role bakmıyor; eğitmene de "eğitmenine haber ver" deniyor.
+- Ana menüde "My Profile" kartı küçük ekranlarda içeriğini alttan birkaç piksel taşırıyor.
+- Yapay zekâ yoğunken (429, 529) istek kendiliğinden yeniden denenmiyor.
 - Randevular Firestore'a taşınmalı; öğrenci randevusunu görebilmeli.
 - Reel adları içerikten üretilmiyor; kaynakta başlık yoksa "Reel 17" görünüyor.
-- Sürüm etiketi (`v1.0.0`, `v1.1.0`) hiç atılmamış.
+- Sürüm etiketi artık sınıfa dağıtım tetikleyicisi ([sürüm süreci](surum-sureci.md)); eski sürümler
+  (`v1.0.0`, `v1.1.0`) için geriye dönük etiket atılmaz.
+- Actions'taki `actions/checkout` ve `actions/setup-java` eski ana sürümde; dağıtım `FIREBASE_TOKEN`
+  ile yapılıyor, servis hesabına geçilmeli.
 - iOS ve web için Firebase ayarı yok.
 - Telefona bildirim yok (Blaze planı gerektirir).

@@ -10,24 +10,73 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 
 ## Yayımlanmamış
 
+Bu bölüm 1.2.0 sürümünde çıkacak; sürüm numarası 1.2.0 olarak ayarlandı, başlık sınıfa dağıtım
+sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
+
 ### Eklendi
 
+- Kayıt formu seviyeyi sorar (A2 seçili gelir); seçilen seviye profile yazılır ve sonradan
+  Profilim'den değiştirilebilir. Kayıt, profil ve randevu formlarında C2 de seçilebilir.
+- Ana menünün başlığına mesaj düğmesi eklendi; okunmamış mesaj varsa üstünde sayısı yazar ve
+  dokununca "My Tutor" kartının açtığı ekran açılır.
+- Voice Studio'daki bütün karakterler sabit bir güvenlik kuralına uyar: romantik ya da cinsel
+  içerik, aşağılama ve hakaret yok; kişisel bilgi istenmez; konu dışına çıkılırsa İngilizce
+  pratiğine dönülür.
+- Voice Studio'da öğretmen, hangi karakter seçilirse seçilsin, dil hatasını yanıtının ilk
+  cümlesinde kısaca düzeltir ve dilini öğrencinin seviyesine göre seçer (yeni başlayan sohbetlerde).
 - Ayarlar ekranında "Nova's Language": Nova'nın tavsiyeleri Türkçe ya da İngilizce yazılır;
   varsayılan Türkçedir ve seçim telefonda saklanır.
 
 ### Değişti
 
+- Reading'de okuma parça parça dinlenir: nefes almak için durmak okumayı yarıda kesmez;
+  değerlendirme aynı mikrofona ikinci kez dokununca ya da bir süre susunca yapılır. Mikrofon izni
+  ekran açılırken değil ilk mikrofon dokunuşunda istenir; izin yoksa ne yapılacağını söyleyen
+  açıklama ekranda kalır.
+- Voice Studio "Classic Tutor" ile açılır; "Toxic Teacher" ve "Charming Partner" karakterleri ile
+  "Modern Dating" konusu kaldırıldı, "Soft & Sexy (US)" sesinin adı "Soft (US)" oldu.
+- "My Tutor" kartı ana menüde en üste ve tam genişliğe taşındı; eğitmen hesabında "My Students"
+  yazar. Başlıktaki "ENGLISH MASTER" yazısı düğmelerin yanına sığsın diye iki satırdır.
+- Eğitmen hesabında konuşma, okuma ve Nova profil belgesindeki seviye yerine telefonda kayıtlı
+  seviyeyi, o da yoksa A2'yi kullanır.
+- Uygulama kalıcı bir anahtarla imzalanır: yeni sürüm eskisinin üzerine kurulur; telefondaki
+  favoriler, kayıtlı sohbetler ve randevular silinmez (kalıcı imzaya geçilen ilk sürümde herkes
+  son bir kez kaldırıp yeniden kurar).
+- Dağıtım: sürümler eğitmene ve öğrencilere yalnızca `v*` sürüm etiketi atılınca, App
+  Distribution'daki `sinif` grubuna sürüm notuyla gider; `main` push'ları yalnızca `testerlar`
+  grubuna dağıtılır. Derleme elle başlatılırken Claude anahtarı denemesi atlanabilir. Dağıtım
+  eylemi doğrulanmış bir sürüme sabitlendi.
 - CI: pull request'lerde yalnızca `flutter analyze` ve `flutter test` koşar (APK derlenmez,
   dağıtılmaz, secret kullanılmaz). Yalnızca doküman değişen `main` push'larında APK derlenmez ve
   testerlara boş sürüm gitmez.
-- Testler: `lib/hesap` mantığı için birim testleri, Ayarlar ekranı ve hesap ekranlarının ortak
-  parçaları için ilk widget testleri eklendi.
+- Yapay zekâ hatalarının teknik ayrıntısı yayın sürümünde telefon günlüğüne yazılmaz.
+- Testler: hesap mantığı, ana menü, giriş ve randevu formları, Reading ve Voice Studio'nun dinleme
+  akışı için birim ve widget testleri eklendi.
 - Kök `.gitignore` artık `.env`, `*.jks`, `*.keystore` ve `key.properties` dosyalarını yok sayar.
 
 ### Düzeltildi
 
-- Nova artık tek dilde cevap verir; İngilizce cümlelerin arasına Türkçe ünlemler karıştırmaz.
-  Bağlantı sorunu mesajları da seçili dildedir.
+- Reading ve Voice Studio'ya ikinci kez girildiğinde (ya da birinden ötekine geçildiğinde) okuma
+  puanlaması, sessizlikte otomatik bitirme ve mikrofon hata uyarıları artık çalışır.
+- Reading'de mikrofon hataları (internet yok, ses duyulmadı, izin yok) Türkçe uyarıyla gösterilir;
+  konuşma tanıma dili telefonda yüklü İngilizceden seçilir.
+- Yapay zekâ yanıt veremediğinde Reading, Voice Studio ve Nova İngilizce teknik metin ya da
+  sunucunun ham mesajı yerine ne yapılacağını söyleyen kısa bir Türkçe mesaj gösterir. Voice
+  Studio'da ipucu alınamadığında hata, ipucu penceresinde değil kısa bir uyarı olarak çıkar.
+- Yeni hesaplar sorulmadan A1 olmaz; eğitmen öğrencisinin kayıtta seçtiği seviyeyi görür.
+- Eğitmen Paneli'ndeki randevu listesi "Elif Kaya" ve "Can Demir" adlı örnek öğrencilerle dolmaz;
+  eski sürümden kalan, dokunulmamış örnek kayıtlar da listeden kalkar.
+- Adı emojiyle başlayan kullanıcının avatarı hata vermeden çizilir; bir öğrencinin adı eğitmenin
+  listesini bozamaz.
+- Kayıt, profil ve randevu formlarındaki seviye ve gün seçenekleri açık temalarda da okunur.
+- Eğitmen hesabında ana menü kartı "Chat with your tutor" yerine "Message your students" yazar.
+- Nova tek dilde cevap verir; İngilizce cümlelerin arasına Türkçe ünlemler karıştırmaz. Bağlantı
+  sorunu mesajları da seçili dildedir.
+
+### Kaldırıldı
+
+- APK artık GitHub Actions artifact'ı olarak yüklenmez (depo herkese açık ve APK'nın içinde Claude
+  anahtarı var); kurulum yalnızca App Distribution'dan yapılır.
 
 ## 1.1.2 – 2026-12-28
 
