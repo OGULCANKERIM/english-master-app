@@ -159,10 +159,20 @@ jobs:
             exit 1
           fi
 
-          # Parola ya da alias yanlissa Gradle'in anlasilmaz hatasini beklemeden burada dur.
+          # Depo parolasi ya da alias yanlissa Gradle'in anlasilmaz hatasini beklemeden burada dur.
+          # keytool -list anahtar parolasini (ANDROID_KEY_PASSWORD) kullanmaz; o asagida denetlenir.
           if ! bilgi=$(keytool -list -keystore android/app/upload-keystore.jks -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1); then
             echo "$bilgi"
             echo "::error title=Imza anahtari acilamadi::Keystore bu parola ve alias ile acilamadi. ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD ve ANDROID_KEY_ALIAS degerlerini denetleyin."
+            exit 1
+          fi
+
+          # PKCS12 dosyasinda anahtarin ayri parolasi olmaz: ANDROID_KEY_PASSWORD farkliysa hata ancak
+          # Gradle'in imzalama gorevinde, anlasilmaz bicimde cikar. Eski JKS bicimi ayri anahtar
+          # parolasina izin verdigi icin denetim yalnizca PKCS12'de yapilir. Parolalar yazdirilmaz.
+          tur=$(keytool -list -keystore android/app/upload-keystore.jks -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1 || true)
+          if grep -qi 'Keystore type: *PKCS12' <<<"$tur" && [ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error title=Imza parolalari farkli::PKCS12 dosyasinda ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_PASSWORD ile ayni olmali. ANDROID_KEY_PASSWORD secret'ina depo parolasini girin (docs/kurulum.md)."
             exit 1
           fi
 

@@ -84,7 +84,7 @@ uygulama sahibi kendi bilgisayarında üretir; depoda ya da CI'da üretilmez.
    | `ANDROID_KEYSTORE_BASE64` | 2. adımın çıktısı |
    | `ANDROID_KEYSTORE_PASSWORD` | 1. adımda verdiğin parola |
    | `ANDROID_KEY_ALIAS` | `english-master` |
-   | `ANDROID_KEY_PASSWORD` | Aynı parola (PKCS12 dosyasında anahtarın ayrı parolası olmaz) |
+   | `ANDROID_KEY_PASSWORD` | Aynı parola (PKCS12 dosyasında anahtarın ayrı parolası olmaz; farklı girilirse derleme imza adımında durur) |
 
    Parolayı ve base64 metnini sohbete, issue'ya ya da depoya yazma; doğrudan Secrets ekranına gir.
 4. **Yedekle.** `upload-keystore.jks` dosyasını ve parolayı depo dışında en az iki ayrı yerde sakla
