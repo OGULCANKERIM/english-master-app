@@ -1,9 +1,8 @@
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'ayarlar.dart';
+import 'uzak_ayar.dart';
 
 /// [uzak] sürümü [yerel] sürümden yeniyse true döner ("1.10.0" > "1.9.2").
 /// Boş ya da sayı olmayan sürümlerde false döner; böylece yanlış yazılmış bir
@@ -37,27 +36,30 @@ bool _kontrolEdildi = false;
 bool _kontrolSuruyor = false;
 
 /// Remote Config'teki `current_version` uygulamadan yeniyse güncelleme penceresi gösterir.
-/// Başarılı bir kontrolden sonra bu oturumda yeniden çalışmaz; hata olursa sessizce geçer.
+/// Değerleri [UzakAyar] yükler (tek istek; öteki uzak ayarlar da aynı istekle gelir).
+/// Başarılı bir kontrolden sonra pencere bu oturumda yeniden açılmaz; hata olursa sessizce geçer.
 Future<void> guncellemeKontrolEt(BuildContext context) async {
-  if (_kontrolEdildi || _kontrolSuruyor || Firebase.apps.isEmpty) return;
+  if (_kontrolSuruyor) return;
   _kontrolSuruyor = true;
   try {
-    final remoteConfig = FirebaseRemoteConfig.instance;
-    await remoteConfig.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(minutes: 1),
-      minimumFetchInterval: const Duration(minutes: 15),
-    ));
-    await remoteConfig.fetchAndActivate();
-    final String yeniSurum = remoteConfig.getString('current_version');
-    // Yalnızca başarılı kontrolden sonra işaretlenir: internet yokken yapılan
+    // Yalnızca başarılı yüklemeden sonra işaretlenir: internet yokken yapılan
     // kontrol sayılmaz, bir sonraki çağrıda yeniden denenir.
+    final bool yuklendi = await UzakAyar.yukle();
+    if (!yuklendi || _kontrolEdildi) return;
     _kontrolEdildi = true;
-    if (context.mounted && surumYeniMi(yeniSurum, uygulamaSurumu)) _guncellemePenceresi(context);
+    if (context.mounted && surumYeniMi(UzakAyar.deger.guncelSurum, uygulamaSurumu)) _guncellemePenceresi(context);
   } catch (e) {
     debugPrint("Güncelleme Hatası: $e");
   } finally {
     _kontrolSuruyor = false;
   }
+}
+
+/// Testler arasında "bu oturumda kontrol edildi" işaretini sıfırlar.
+@visibleForTesting
+void guncellemeDurumunuSifirla() {
+  _kontrolEdildi = false;
+  _kontrolSuruyor = false;
 }
 
 void _guncellemePenceresi(BuildContext context) {
