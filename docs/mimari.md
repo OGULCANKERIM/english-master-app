@@ -183,9 +183,10 @@ Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatıl
 dağıtılmaz ve hiçbir yerden indirilemez: APK Actions artifact'ı olarak yüklenmez
 ([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)). Aynı dal ya da etiket için
 derlemeler sırayla çalışır. Analiz ya da test başarısız olursa
-APK derlenmez. Claude anahtarı tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse uyarı verip
-devam eder. Elle başlatırken `anahtar_denemesini_atla` seçilirse anahtar denenmeden derlenir; o
-APK'da yapay zekâ çalışmayabilir.
+APK derlenmez. Claude anahtarı tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse `main`
+derlemesi uyarı verip devam eder, sürüm etiketi derlemesi durur. Elle başlatırken
+`anahtar_denemesini_atla` seçilirse anahtar denenmeden derlenir; o APK'da yapay zekâ çalışmayabilir.
+Sürüm etiketinde bu seçenek geçersizdir: anahtar her zaman denenir.
 
 APK, GitHub Secrets'taki kalıcı anahtarla imzalanır ve imza derlemeden sonra denetlenir
 ([kurulum](kurulum.md#kalıcı-imza-anahtarı)). İmza secret'larından biri eksikse `main` derlemesi

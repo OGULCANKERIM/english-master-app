@@ -26,7 +26,7 @@ Depo → Settings → Secrets and variables → Actions:
 
 | Ad | Zorunlu | Nereden alınır |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Yapay zekâ için evet | Anthropic Console → API Keys |
+| `ANTHROPIC_API_KEY` | Yapay zekâ ve sınıfa dağıtım için evet | Anthropic Console → API Keys |
 | `FIREBASE_APP_ID` | Evet | Firebase konsolu → Project settings → Android uygulaması → App ID |
 | `FIREBASE_TOKEN` | Evet | `firebase login:ci` komutunun çıktısı |
 | `PIXABAY_API_KEY` | Hayır | pixabay.com/api/docs |
@@ -35,8 +35,9 @@ Depo → Settings → Secrets and variables → Actions:
 | `ANDROID_KEY_ALIAS` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 1. adım |
 | `ANDROID_KEY_PASSWORD` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 1. adım |
 
-`ANTHROPIC_API_KEY` eksikse derleme uyarı verip devam eder ve yapay zekâ özellikleri telefonda
-"Yapay zekâ bu sürümde bağlı değil" mesajı gösterir. `FIREBASE_APP_ID` ya da `FIREBASE_TOKEN`
+`ANTHROPIC_API_KEY` eksikse `main` derlemesi uyarı verip devam eder ve yapay zekâ özellikleri
+telefonda "Yapay zekâ bu sürümde bağlı değil" mesajı gösterir; sürüm etiketi (`v*`) derlemesi ise
+durur ve sınıfa APK gitmez. `FIREBASE_APP_ID` ya da `FIREBASE_TOKEN`
 eksikse APK derlenir ama dağıtılamaz. Dört `ANDROID_` secret'ı eksikken ne olduğu
 [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı) bölümündedir.
 

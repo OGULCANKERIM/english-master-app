@@ -65,8 +65,14 @@ kayıttır. Sınıf yalnızca etiketlenen sürümleri görür. Yalnızca doküma
 
    Etiket push'u ayrı bir derleme başlatır: aynı kod yeniden derlenir, aynı anahtarla imzalanır ve
    `testerlar` ile `sinif` gruplarına sürüm notuyla dağıtılır. Actions sayfasında bu çalışmanın da
-   yeşil olduğuna bak. İmza secret'larından biri eksikse etiket derlemesi durur ve sınıfa APK
-   gitmez. Dağıtılan sürüm etiketi silmekle geri alınmaz; [geri alma](#geri-alma) adımlarını izle.
+   yeşil olduğuna bak. Etiket derlemesi `main` derlemesinden katıdır; şu durumlarda durur ve sınıfa
+   APK gitmez:
+
+   - İmza secret'larından biri eksik.
+   - `ANTHROPIC_API_KEY` secret'ı tanımlı değil ya da anahtar çalışmıyor. Elle başlatırken
+     `anahtar_denemesini_atla` seçeneği etikette geçersizdir; anahtar her zaman denenir.
+
+   Dağıtılan sürüm etiketi silmekle geri alınmaz; [geri alma](#geri-alma) adımlarını izle.
 7. **Güncelleme penceresini aç.** Etiket derlemesi yeşil olduktan sonra Firebase konsolu → Remote
    Config → `current_version` değerini yeni sürüm numarası yap → Publish. Eski sürümü kullananlara
    güncelleme penceresi çıkar. Uzak sürüm uygulamadakinden yeni değilse pencere çıkmaz.
