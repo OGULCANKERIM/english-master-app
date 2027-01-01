@@ -33,18 +33,22 @@ class _TestEkraniState extends State<TestEkrani> {
   }
 
   void yeniSoruHazirla() {
-    if (soruIndex >= 10 || soruIndex >= testKelimeleri.length) {
-      showDialog(context: context, barrierDismissible: false, builder: (ctx) {
-          return AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
-            content: Text("Your Score: $puan / ${min(10, testKelimeleri.length)}", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
-            actions: [ TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () { Navigator.of(ctx).pop(); setState(() => testDevamEdiyor = false); }) ]
-          );
-        }); return;
-    }
+    if (soruIndex >= 10 || soruIndex >= testKelimeleri.length) { _sonucuGoster(); return; }
     cevapSecildi = false; secilenCevap = ""; dogruKelime = testKelimeleri[soruIndex];
     List<String> havuz = widget.tumKelimeler.where((k) => alan(k, "tr").isNotEmpty && alan(k, "tr") != alan(dogruKelime, "tr")).map((k) => alan(k, "tr")).toSet().toList();
     havuz.shuffle(); secenekler = [alan(dogruKelime, "tr")]; secenekler.addAll(havuz.take(3)); secenekler.shuffle(); setState(() {});
+  }
+
+  Future<void> _sonucuGoster() async {
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (ctx) {
+          return AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
+            content: Text("Your Score: $puan / ${min(10, testKelimeleri.length)}", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
+            actions: [ TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop()) ]
+          );
+        });
+    // Pencere telefonun geri tuşuyla kapansa da giriş ekranına dönülür.
+    if (mounted) setState(() => testDevamEdiyor = false);
   }
 
   void cevapKontrol(String cevap) {
@@ -80,7 +84,7 @@ class _TestEkraniState extends State<TestEkrani> {
         padding: EdgeInsets.all(kisa ? 16.0 : 25.0),
         child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text("Question: ${soruIndex + 1} / $toplam", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.7), fontSize: 16, fontWeight: FontWeight.w600)))),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text("Question: ${min(soruIndex + 1, toplam)} / $toplam", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.7), fontSize: 16, fontWeight: FontWeight.w600)))),
             const SizedBox(width: 10),
             Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20), border: Border.all(color: theme.primaryColor.withValues(alpha: 0.3))), child: Text("Score: $puan", style: TextStyle(color: theme.primaryColor, fontSize: 16, fontWeight: FontWeight.bold))),
           ]),

@@ -127,6 +127,26 @@ void main() {
     expect(find.text('Select Level for Quiz'), findsOneWidget);
   });
 
+  testWidgets('sonuç penceresi geri tuşuyla kapanınca da giriş ekranına dönülür', (tester) async {
+    await ekraniAc(tester, kelimeler(5));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text(dogruCevap(tester)));
+      await bekle(tester, 1700);
+    }
+    expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+    // Pencerenin arkasında olmayan bir soru numarası görünmez.
+    expect(find.text('Question: 6 / 5'), findsNothing);
+
+    // Telefonun geri tuşu.
+    await tester.binding.handlePopRoute();
+    await bekle(tester);
+    expect(find.text('Test Finished! 🎉'), findsNothing);
+    expect(find.text('Select Level for Quiz'), findsOneWidget);
+    expect(find.textContaining('Question:'), findsNothing);
+  });
+
   testWidgets('ondan az kelime varsa test kelime sayısı kadar sürer', (tester) async {
     await ekraniAc(tester, kelimeler(5));
     await tester.tap(find.text('START TEST'));
