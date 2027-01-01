@@ -133,19 +133,21 @@ Oradaki her değeri uygulamayı kuran herkes okuyabilir.**
 
 | Parametre | Tür | Varsayılan | Ne işe yarar |
 |---|---|---|---|
-| `current_version` | String | boş | Sınıfa dağıtılan son sürüm numarası. Telefondaki sürümden yeniyse açılışta güncelleme penceresi çıkar; boşsa çıkmaz |
+| `current_version` | String | boş | Sınıfa dağıtılan son sürüm numarası. Telefondaki sürümden yeniyse ana menüde güncelleme penceresi çıkar; boşsa çıkmaz |
 | `ai_acik` | Boolean | `true` | `false` yapılırsa uygulama yapay zekâya hiç istek atmaz; Reading, Voice Studio ve Nova "geçici olarak kapalı" der. Boş ya da tanınmayan değer açık sayılır |
 | `claude_model` | String | boş | Doluysa yapay zekâ istekleri bu modelle gider; boşsa APK'ya derlenen model kullanılır |
 | `duyuru` | String | boş | Doluysa ana menüde başlığın altında şerit olarak görünür; boşsa şerit çıkmaz |
-| `icerik_adresi` | String | boş | Doluysa kelime ve video listesi bu adresten okunur; boşsa koddaki varsayılan adres kullanılır. Yalnızca `https://` ile başlayan adres kabul edilir |
+| `icerik_adresi` | String | boş | Doluysa kelime ve video listesi bu adresten okunur; boşsa koddaki varsayılan adres kullanılır. Yalnızca `https://` ile başlayan adres kabul edilir. Adres yanlışsa ya da liste vermiyorsa uygulama koddaki varsayılan adresi dener; alan boşaltılınca telefonlar uygulama kapatılmadan varsayılana döner |
 
 Parametre hiç eklenmemişse ya da telefon Remote Config'e ulaşamıyorsa tablodaki varsayılan (telefon
 daha önce değer indirdiyse son indirdiği değer) geçerlidir; uygulama bu yüzden açılmamazlık etmez.
 
-**Değişiklik anında etkili olmaz.** Telefon değerleri en sık 15 dakikada bir, uygulama açılırken ya
-da bir yapay zekâ isteği atılırken indirir. Yayımlanan değişiklik çoğunlukla 15 dakika içinde, en
-kötü durumda yaklaşık 30 dakika içinde telefona iner; uygulamayı o süre içinde hiç açmayan telefon
-bir sonraki açılışında öğrenir ([nasıl çalışır](mimari.md#uzaktan-yönetim)).
+**Değişiklik anında etkili olmaz.** Telefon değerleri en sık 15 dakikada bir; uygulama açılırken,
+arka plandan öne gelince, ana menüye dönülünce ya da bir yapay zekâ isteği atılırken indirir.
+Yayımlanan değişiklik çoğunlukla 15 dakika içinde, en kötü durumda yaklaşık 30 dakika içinde
+telefona iner; uygulamayı kapatmak gerekmez. Uygulamayı o süre içinde hiç açmayan telefon bir
+sonraki açılışında öğrenir ([nasıl çalışır](mimari.md#uzaktan-yönetim)). Telefonun o an hangi
+değerleri gördüğü Ayarlar → Destek bilgisi'ndeki "Uzak ayar" satırında yazar.
 
 ### Ne zaman ne yapılır
 
@@ -153,9 +155,9 @@ bir sonraki açılışında öğrenir ([nasıl çalışır](mimari.md#uzaktan-y�
 |---|---|
 | Claude anahtarı sızdı ya da harcama beklenmedik biçimde arttı | `ai_acik` = `false` yap ve yayımla. Bu yalnızca ilk adımdır, telefonlara yayılması 30 dakikayı bulabilir ve eski APK'daki anahtarı geçersiz kılmaz: anahtarı iptal et ([bir anahtar sızarsa](../SECURITY.md#bir-anahtar-sızarsa)). Sorun çözülünce `true` yap |
 | Öğrenciler "Yapay zekâ şu an kullanılamıyor. Uygulamanın yeni sürümünü kur" mesajını görüyor ve anahtar geçerli (APK'ya derlenen model kullanımdan kalkmış olabilir) | `claude_model` alanına geçerli bir model adı yaz. Yanlış yazılan ad yapay zekâyı durdurmaz (sunucu modeli bulamazsa istek APK'daki modelle yinelenir) ama her isteği bir kez boşa gönderir; adı düzelt ya da alanı boşalt. Sunucu adı tanıyıp isteği başka bir nedenle reddederse herkes hata görür; o durumda alanı boşalt |
-| Sınıfa kısa bir haber verilecek | `duyuru` alanına tek cümle yaz. Metin ekranda en çok iki satır yer tutar, 200 karakterden uzunu kırpılır. Öğrenci şeridi kapatırsa aynı metni bir daha görmez; yeni duyuru için metni değiştir, kaldırmak için alanı boşalt |
-| Kelime ve video listesini veren köprü (`opensheet.elk.sh`) kapandı ya da tablo taşındı | `icerik_adresi` alanına, sonuna `/WORD` ve `/VIDEO` eklendiğinde bugünkü biçimde liste döndüren yeni taban adresi yaz (`https://`, sonunda sayfa adı olmadan). Telefonlar yeni adrese geçene kadar son indirdikleri listeyi gösterir |
-| Sınıfa yeni sürüm dağıtıldı | `current_version` değerini o sürüm numarası yap ([sürüm süreci](surum-sureci.md)) |
+| Sınıfa kısa bir haber verilecek | `duyuru` alanına tek cümle yaz. Metin şeritte en çok iki satır yer tutar, 200 karakterden uzunu kırpılır; öğrenci şeride dokununca (kırpılmış) metnin tamamını bir pencerede okur. Yine de önemli bilgiyi başa yaz. Öğrenci şeridi kapatırsa aynı metni bir daha görmez; yeni duyuru için metni değiştir, kaldırmak için alanı boşalt |
+| Kelime ve video listesini veren köprü (`opensheet.elk.sh`) kapandı ya da tablo taşındı | `icerik_adresi` alanına, sonuna `/WORD` ve `/VIDEO` eklendiğinde bugünkü biçimde liste döndüren yeni taban adresi yaz (`https://`, sonunda sayfa adı olmadan). Telefonlar yeni adresi bir sonraki tazelemede uygulama kapatılmadan alır; o zamana kadar eski adresi dener, o yanıt vermezse son indirdikleri listeyi gösterir. Yeni adres çalışmazsa koddaki varsayılan adres denenir |
+| Sınıfa yeni sürüm dağıtıldı | `current_version` değerini o sürüm numarası yap ([sürüm süreci](surum-sureci.md)). Güncelleme penceresi yalnızca ana menü ekrandayken açılır; öğrenci bir alıştırmanın içindeyse menüye dönünce çıkar. "SONRA" diyen öğrenciye uygulamayı kapatıp açana kadar yeniden sorulmaz |
 
 Tablodaki bir sayfayı boşaltmak telefonlardaki listeyi silmez: telefon boş yanıtı saklamaz, son
 indirdiği listeyi göstermeye devam eder. Değişikliklerin telefonda nasıl deneneceği

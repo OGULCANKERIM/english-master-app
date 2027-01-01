@@ -76,8 +76,12 @@ bir metin üretir.
 
 - **İçerir:** sürüm, derleme türü, hesap durumu (e-posta `o***@g***.com` biçiminde maskeli, rol),
   Claude anahtarının derlemede olup olmadığı (yalnızca "var" ya da "yok"), Firebase'in başlayıp
-  başlamadığı, telefonun dili, platform ve yakalanan son hatanın özeti.
-- **İçermez:** anahtarın kendisi, şifre, açık e-posta, ad, mesajlar, sohbet içeriği.
+  başlamadığı, telefonun dili, platform, yakalanan son hatanın özeti, son yapay zekâ hatası (zaman
+  ve kısa teknik ayrıntı) ve telefonun o an gördüğü uzak ayarların özeti (yapay zekâ açık ya da
+  kapalı, uzaktan yazılan model adı ya da "derlemedeki", içerik adresi "varsayılan" ya da "özel",
+  duyuru "var" ya da "yok").
+- **İçermez:** anahtarın kendisi, şifre, açık e-posta, ad, mesajlar, sohbet içeriği, duyurunun
+  metni, içerik adresinin kendisi.
 - **Dışarı gönderilmez.** Uygulama bu bilgiyi hiçbir sunucuya yollamaz; uzaktan çökme bildirimi
   yoktur. Metin yalnızca kullanıcı "Kopyala"ya basıp kendisi gönderirse paylaşılır ve göndermeden
   önce ekranda görünür.
@@ -85,6 +89,14 @@ bir metin üretir.
   e-postalar, 24 karakter ve üstü diziler ve derlemedeki anahtarlar örtülür. Bu tam bir kişisel
   veri süzgeci değildir: hata mesajı kullanıcının yazdığı kısa bir metni içeriyorsa o parça özete
   girebilir.
+- Son yapay zekâ hatası satırı sunucunun ya da bağlantının teknik ayrıntısını (ör. "HTTP 400 -
+  ...") en çok 160 karakterle taşır; aynı örtme kuralları uygulanır. Tek istisna derlemedeki ve
+  uzak ayardaki model adıdır: yalnızca tek başına bir sözcük olarak geçtiğinde açık yazılır, çünkü
+  "model bulunamadı" hatasında gereken bilgi odur. Sunucunun hata metni kullanıcının yazdığından
+  kısa bir alıntı taşırsa o parça satıra girebilir. Bu kayıt telefona yazılmaz, yalnızca uygulama
+  açıkken bellekte durur: hata olunca uygulama kapatılmadan Ayarlar açılıp "Kopyala"ya basılmalıdır.
+- "Uzak ayar" satırı telefonun o an gördüğü değerdir; konsoldaki değer telefona gecikmeyle iner
+  ([uzaktan yönetim](docs/mimari.md#uzaktan-yönetim)).
 
 Kim neyi okuyabilir: giriş yapmış her kullanıcı kendi belgesini ve bütün eğitmen profillerini
 okur. Eğitmen, kendisini seçen öğrencilerin belgesini (ad, seviye, hedef) okur. Mesajları yalnızca

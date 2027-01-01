@@ -42,21 +42,22 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 | Dosya | Görev |
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
-| `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste`; yanıt sınırları, yeniden deneme, uzaktan kapatma ve model seçimi |
-| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil), Claude'a giden geçmişin sınırı ve ipucu için sohbet dökümü |
+| `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste`; yanıt sınırları, yeniden deneme, uzaktan kapatma, model seçimi ve kullanıcıya dönen son hatanın bellekteki kaydı |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil), Claude'a giden geçmişin sınırı, yarıda kesilen yanıtı son tam cümlesinde kesme ve ipucu için sohbet dökümü |
 | `konusma_tanima.dart` | Konuşma tanıma dinleyicilerini ekrana bağlama ve bırakma, dinleme dilini seçme (zaman aşımı, yedek `en_US`), sessizlik ve hata bekleme süreleri; Reading ve Voice Studio ortak kullanır |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
+| `ekran_acik.dart` | Android penceresinin ekranı açık tutma bayrağını açıp kapatan ince kanal sarmalayıcısı (`yeni_english/ekran`); Voice Studio sohbeti kullanır |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
 | `icerik_onbellek.dart` | Kelime ve video listesini indirme, son başarılı yanıtı telefonda saklama, taban adres ve liste yokken çıkan "Tekrar dene" görünümü |
 | `uzak_ayar.dart` | Remote Config'in tek okuma noktası: değerleri indirme, doğrulama ve dinleyenlere duyurma |
-| `destek_bilgisi.dart` | Yakalanmamış hataları kısa özetle telefona yazma, yayın derlemesinde çöken ekranın yerine çıkan kutu, Ayarlar'daki "Destek bilgisi" metni |
+| `destek_bilgisi.dart` | Yakalanmamış hataları kısa özetle telefona yazma, yayın derlemesinde çöken ekranın yerine çıkan kutu, Ayarlar'daki "Destek bilgisi" metni (son yapay zekâ hatası ve uzak ayar özeti dahil) |
 | `nova_dili.dart` | Nova'nın yanıt dili (Türkçe ya da İngilizce) ve saklanması |
 | `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
 | `temalar.dart` | 5 tema ve seçili temanın saklanması |
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
-| `guncelleme.dart` | `uzak_ayar.dart` üzerinden gelen `current_version` ile karşılaştırıp güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
+| `guncelleme.dart` | `uzak_ayar.dart` üzerinden gelen `current_version` ile karşılaştırıp, ana menü en üstteyken güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
 
 ### Ekranlar
 
@@ -130,7 +131,10 @@ Her yanıt ücretlidir; yanıtın en çok kaç token olacağı (`max_tokens`) ç
 
 Yanıt sınıra takılıp yarıda kesilirse (`stop_reason: max_tokens`) `ClaudeYaniti.kesildi` true olur.
 Reading metninde ve `jsonIste` çağrılarında bu, "Yapay zekânın yanıtı yarıda kesildi. Tekrar dene."
-hatasına çevrilir. Voice Studio sohbetinde yarım metin olduğu gibi gösterilir.
+hatasına çevrilir. Voice Studio sohbetinde yanıt son tam cümlesinde kesilir (`konusma_istemi.dart`,
+`tamCumleyeKirp`); yarım kalan son cümle gösterilmez, okunmaz, saklanmaz ve sonraki isteklere
+gitmez. Hiç tam cümle yoksa aynı hataya çevrilir. Çeviri ve ipucu istekleri `kesilirseHata: true`
+ile gider; yarıda kesilirlerse aynı hata çıkar.
 
 Voice Studio her istekte sohbetin yalnızca son 20 mesajını gönderir (`konusma_istemi.dart`,
 `gonderilenGecmisSiniri`); pencere öğretmen mesajıyla başlıyorsa o mesaj da atılır, böylece ilk
@@ -172,8 +176,14 @@ kendisi kurmaz.
   dene" düğmesi.
 - **Taban adres** `varsayilanIcerikTabanAdresi` sabitidir. Remote Config'teki `icerik_adresi`
   doluysa `icerikTabanAdresiniAyarla` ile değişir; yalnızca `https` adres kabul edilir, geçersiz
-  değer varsayılana döndürür. Önbellek adrese göre değil sayfa adına göre tutulur: yeni adres yanıt
-  vermezse eski adresten inen son liste gösterilir.
+  değer varsayılana döndürür. Önbellek adrese göre değil sayfa adına göre tutulur.
+- **Ayarlanan adres çalışmazsa.** Taban adres varsayılandan farklıysa ve işe yarar liste vermezse
+  (hata kodu, çözülemeyen ya da boş yanıt, bağlantı hatası) önbellekten önce aynı sayfa varsayılan
+  adresle bir kez denenir. Oradan gelen liste notsuz gösterilir ama önbelleğe yazılmaz: önbellek,
+  ayarlanan adresin son başarılı listesi olarak kalır. İlk deneme zaman aşımına uğradıysa
+  varsayılan denenmez; iki denemenin toplam beklemesi 12 saniyeyi geçmez. Varsayılan adres de
+  liste vermezse telefondaki son liste gösterilir; nottaki neden ayarlanan adresin sonucuna göre
+  seçilir.
 
 Önbellekten gelen video listesindeki videoların kendisi yine internet ister; yalnızca daha önce
 inmiş videolar (`video_onbellek.dart`) oynar.
@@ -193,20 +203,26 @@ durmaz ([karar 0006](kararlar/0006-uzaktan-yonetim-remote-config.md)).
 | `duyuru` | Ana menüdeki `DuyuruSeridi` | Tek satıra indirilir, 200 karakterde kırpılır |
 | `icerik_adresi` | `main.dart` içindeki `uzakAyarlariBagla` → `icerikTabanAdresiniAyarla` | Yalnızca `https` ve alan adı olan adres |
 
-- **Ne zaman indirilir.** Yükleme ana menü açılırken (güncelleme denetimiyle birlikte) başlar;
-  ayrıca her yapay zekâ isteği arka planda tazeleme başlatır, isteği bekletmez. Önce telefonda
-  saklı son değerler, sonra sunucudaki değerler okunur; aynı anda gelen çağrılar tek isteği
-  paylaşır.
+- **Ne zaman indirilir.** Ana menü yüklemeyi güncelleme denetimiyle birlikte (`guncellemeKontrolEt`)
+  üç yerde başlatır: açılırken, uygulama arka plandan öne gelince (`AppLifecycleListener`) ve
+  başka bir ekrandan ana menüye dönülünce. Ayrıca her yapay zekâ isteği arka planda tazeleme
+  başlatır, isteği bekletmez. Önce telefonda saklı son değerler, sonra sunucudaki değerler okunur;
+  aynı anda gelen çağrılar tek isteği paylaşır.
 - **Geçerlilik süresi.** Sunucuya en sık 15 dakikada bir gidilir (`uzakAyarTazelemeAraligi`,
   Remote Config'in `minimumFetchInterval` değeri). Konsoldaki değişiklik çoğunlukla bu süre
-  dolduktan sonraki ilk açılışta ya da ilk yapay zekâ isteğinde telefona iner; en kötü durumda
-  yaklaşık 30 dakika sürer, çünkü Remote Config'in sayacı telefonda kalıcıdır ama koddaki sayaç
-  uygulama her açıldığında yeniden başlar.
+  dolduktan sonraki ilk tazelemede (öne geliş, ana menüye dönüş, yapay zekâ isteği ya da açılış)
+  telefona iner; en kötü durumda yaklaşık 30 dakika sürer, çünkü Remote Config'in sayacı telefonda
+  kalıcıdır ama koddaki sayaç uygulama her açıldığında yeniden başlar.
+- **Güncelleme penceresi** yalnızca ana menü en üstteyken açılır. Üstte başka bir ekran ya da
+  pencere varsa (alıştırmanın ortası) açılmaz; ana menüye dönülünce yeniden bakılır. Aynı sürüm
+  için pencere oturumda bir kez açılır: "SONRA" denirse uygulama kapatılıp açılana ya da
+  `current_version` yeniden yükseltilene kadar tekrar sorulmaz.
 - **İndirilemezse** telefonda saklı son değerler, o da yoksa koddaki varsayılanlar
   (`uzakAyarVarsayilanlari`) geçerlidir. `UzakAyar` hiçbir durumda hata atmaz; Firebase
   başlatılamamışsa varsayılanlarla sürer.
-- **`icerik_adresi`** oturumda bir kez, ilk yükleme bitince uygulanır; sonradan değişen adres
-  uygulamanın bir sonraki açılışında geçerli olur.
+- **`icerik_adresi`** telefonda saklı değer okunur okunmaz, sonra da her çekimde değiştiyse
+  uygulanır. Dolu bir adresten sonra alan boşaltılırsa varsayılan adrese dönülür. Uygulamayı
+  yeniden başlatmak gerekmez; yeni adres bir sonraki liste isteğinde kullanılır.
 - **Duyuru** kapatılınca metni telefonda saklanır; aynı metin yeniden gösterilmez.
 
 ## Açılış sırası
@@ -228,6 +244,14 @@ dosya:satır konumunu taşır; içindeki adres, e-posta, uzun diziler ve derleme
 örtülür. Yalnızca son hata saklanır. Hiçbir şey dışarı gönderilmez
 ([güvenlik](../SECURITY.md#destek-bilgisi)).
 
+Yapay zekâ hataları için ayrı bir kayıt vardır: `claude_servisi.dart` kullanıcıya dönen son hatayı
+bellekte tutar (`sonClaudeHatasi`: zaman
+ve teknik ayrıntı); telefona yazılmaz, uygulama kapanınca silinir. Geçici bir hata (internet yok,
+zaman aşımı, 429, 5xx) kalıcı bir arızanın (anahtar, bakiye, model) kaydını ezmez.
+`destek_bilgisi.dart` bu kaydı ve `UzakAyar.deger` özetini okuyup Destek bilgisi'ne iki satır
+olarak ekler; bağımlılık tek yönlüdür (`destek_bilgisi` → `claude_servisi`, `uzak_ayar`). Satırlarda
+neyin yazılıp neyin örtüldüğü [güvenlik](../SECURITY.md#destek-bilgisi) dosyasındadır.
+
 ## Voice Studio: saklama ve yaşam döngüsü
 
 - **Saklama.** Açık sohbet her öğretmen yanıtından sonra, uygulama arka plana geçerken, başka
@@ -235,12 +259,20 @@ dosya:satır konumunu taşır; içindeki adres, e-posta, uzun diziler ve derleme
   tutulur. Açık sohbetin kaydı yerinde güncellenir, yeni yanıt yoksa yeniden yazılmaz. Açılan
   kayıtlı sohbet listeden silinmez, listenin sonuna taşınır. Yanıtı alınamayan mesaj ve hata
   balonları kayda girmez.
-- **Yaşam döngüsü.** Ekran `WidgetsBindingObserver` ile uygulamanın durumunu izler. `resumed`
-  dışındaki her durumda (başka uygulama, ekran kilidi, üstüne açılan sistem penceresi) dinleme
-  iptal edilir, sesli okuma durur ve konuşma saklanır. Söylenen yazı kutusunda kalır ama
-  gönderilmez; geri gelince dinleme kendiliğinden başlamaz.
+- **Yaşam döngüsü.** Ekran `WidgetsBindingObserver` ile uygulamanın durumunu izler. `hidden`,
+  `paused` ve `detached` durumlarında (başka uygulama, ana ekran, ekran kilidi) dinleme iptal
+  edilir, sesli okuma durur ve konuşma saklanır. Söylenen yazı kutusunda kalır ama gönderilmez;
+  geri gelince dinleme kendiliğinden başlamaz. `inactive` (bildirim perdesi, izin penceresi, ses
+  paneli gibi kısa odak kaybı) hiçbir şeyi kesmez.
 - **Seslendirme.** Uygulama arka plandayken ya da kullanıcı konu ekranına döndükten sonra gelen
-  yanıt sohbete yazılır ve saklanır ama okunmaz.
+  yanıt sohbete yazılır ve saklanır ama okunmaz. `inactive` arka plan sayılmaz; o sırada gelen
+  yanıt okunur.
+- **Ekran.** Sohbet açıkken (yeni konu seçilince ya da kayıtlı sohbet açılınca) ekran açık tutulur:
+  `lib/core/ekran_acik.dart` içindeki `ekraniAcikTut`, `yeni_english/ekran` kanalının `acikTut`
+  yöntemiyle `MainActivity.kt` içinde pencereye `FLAG_KEEP_SCREEN_ON` ekler; konu ekranına dönünce
+  ve ekrandan çıkınca kaldırır. Kanalın karşılığı yoksa (web, test) çağrı sessizce yok sayılır.
+  Bu kanal projedeki elle yazılmış tek Android kodudur; pull request kontrolü APK derlemediği için
+  Kotlin tarafı ancak `main` derlemesinde ve telefonda doğrulanır.
 - **Kaydırma.** Liste yeni mesajda, yazma göstergesi çıkınca ve klavye açılınca en alta kayar.
   Kullanıcı listeyi elle yukarı kaydırdıysa gelen yanıt listeyi çekmez; kendi mesajını gönderince
   ya da elle en alta dönünce izleme yeniden başlar.
@@ -362,10 +394,13 @@ yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürü
 - **Uzaktan yönetim anında etkili değildir**; değişikliğin telefona inmesi 30 dakikayı bulabilir
   ([uzaktan yönetim](#uzaktan-yönetim)).
 - **Hata kaydı yalnızca telefonda durur.** Uzaktan çökme bildirimi yoktur; kullanıcı Destek
-  bilgisi'ni kopyalayıp göndermezse sahibi hatayı görmez. Yalnızca son hata saklanır.
+  bilgisi'ni kopyalayıp göndermezse sahibi hatayı görmez. Yalnızca son hata saklanır. Son yapay
+  zekâ hatası telefona da yazılmaz; uygulama kapanınca silinir.
 - **Yalnızca dikey kullanım.** Yön kilidi Dart tarafındadır; tablette ve bölünmüş ekranda Android
   bunu yok sayabilir, telefon yan tutulurken açılışta ekran kısa süre yatay görünebilir.
-- **Voice Studio sohbet yanıtı 800 token'da kesilirse** yarım cümle gösterilir ve seslendirilir.
+- **Voice Studio sohbet yanıtı 800 token'da kesilirse** son tam cümlesinde biter; yanıt kısalır.
+- **Voice Studio sohbeti açık bırakılırsa ekran kapanmaz** ve telefon pil tüketir; ekran ancak
+  konu ekranına dönünce ya da Voice Studio'dan çıkınca telefonun kendi süresiyle kapanır.
 - **Videolar listedeki adreslerden doğrudan indirilir.** Adresler kodda değil tablodadır; o
   sunucu kapanırsa ya da adres değişirse video açılmaz.
 - **Konuşma tanıma telefonun kendi servisidir** (`speech_to_text`); telefonun ayarına göre ses

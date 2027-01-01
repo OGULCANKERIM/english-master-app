@@ -116,9 +116,11 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 3.25 Öğretmen konuşurken ana ekran tuşuna bas. Ses hemen kesilir; geri gelince kendiliğinden
   devam etmez.
 - 3.26 Öğretmen konuşurken telefonun ses düğmesiyle sesi değiştir ve bildirim perdesini indirip
-  kaldır. Konuşmanın kesilip kesilmediğini not et (kesiliyorsa bildir; bilinen risk).
+  kaldır. Ses kesilmez, cümle sonuna kadar okunur. Mikrofon dinlerken perdeyi indirip kaldır:
+  uygulama dinlemeyi kesmez (telefon kendisi kesiyorsa bildir).
 - 3.27 Uygulamanın yeni kurulduğu telefonda mikrofona ilk kez bas ve izin ver. İzin penceresi
-  kapanınca dinleme başlar; mikrofon açılır açılmaz kendiliğinden kapanmaz.
+  kapanınca dinleme başlar; mikrofon açılır açılmaz kendiliğinden kapanmaz. İzin penceresi açılıp
+  kapanırken öğretmenin sesi kesilmez.
 - 3.28 Mesaj gönder ve yanıt gelmeden geri okuna bas. Konu ekranında öğretmenin sesi duyulmaz;
   sohbet kayıtlı sohbetler listesinde yanıtla birlikte durur.
 - 3.29 Sohbet açıkken yan menüyü aç, "Topic Library"ye dokun. Öğretmen susar, mikrofon kapanır.
@@ -127,7 +129,16 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 3.31 25'ten fazla mesajlık bir sohbette konuşmaya devam et. Öğretmen son konuşulanları hatırlar,
   yanıt süresi kısa sohbettekiyle aynı kalır, hata balonu çıkmaz.
 - 3.32 Yanıt beklenirken yazı kutusuna yaz. Gönder düğmesi görünmez; yanıt gelince görünür.
-- 3.33 5–6 tur sohbet et. Yanıtlar tam cümleyle biter; cümle ortasında kesilen yanıt olursa bildir.
+- 3.33 5–6 tur sohbet et. Yanıtlar tam cümleyle biter. Cümle ortasında biten yanıt, "Yapay zekânın
+  yanıtı yarıda kesildi" balonu ya da beklenenden kısa kalan yanıt olursa bildir (yanıt sınırı dar
+  kalmış olabilir).
+- 3.34 Telefonun ekran zaman aşımını 15 saniyeye al, bir sohbet aç ve ekrana dokunmadan bir tur
+  konuş (mikrofon, bekleme, yanıtın okunması). Ekran kapanmaz, ses ve mikrofon kesilmez. Aynısını
+  kayıtlı bir sohbeti açarak dene.
+- 3.35 Konu ekranına dön ve ekrana dokunmadan bekle: ekran telefonun ayarındaki sürede kapanır.
+  Voice Studio'dan çıkıp ana menüde de aynı şeyi dene.
+- 3.36 Sohbet açıkken güç tuşuyla ekranı kilitle. Öğretmen susar, mikrofon kapanır; kilidi açınca
+  sohbet yerinde durur.
 
 ## 4. Cinematic Mode
 
@@ -229,16 +240,22 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   olup olmadığını not et.
 - 9.7 Giriş yapmadan Ayarlar'ı aç. "Destek bilgisi" bölümünde Sürüm denenen sürümle aynıdır;
   Derleme "yayın", Hesap "giriş yok", Yapay zekâ anahtarı "var", Firebase "başlatıldı", Son hata
-  "yok" yazar; Telefon dili ve Platform doludur. Platform satırında ne yazdığını not et (Android
-  sürümü anlaşılıyor mu).
+  "yok", Son yapay zekâ hatası "yok" yazar; Telefon dili ve Platform doludur. Uzak ayar satırı,
+  Remote Config'te hiçbir değer değiştirilmemişken "yapay zekâ açık | model: derlemedeki | içerik
+  adresi: varsayılan | duyuru: yok" yazar. Platform satırında ne yazdığını not et (Android sürümü
+  anlaşılıyor mu).
 - 9.8 Öğrenci hesabıyla girip Ayarlar'ı aç. Hesap satırı "o***@g***.com (öğrenci)" biçimindedir;
   e-postanın tamamı görünmez. Eğitmen hesabında "(eğitmen)" yazar. Uçak modunda aç: satır en geç
   3 saniyede "(rol okunamadı)" ile gelir, ekran donmaz.
 - 9.9 "Kopyala"ya bas, bir mesajlaşma uygulamasına yapıştır. "English Master destek bilgisi"
-  başlığı ve sekiz satır gelir; içinde anahtar, şifre ya da açık e-posta yoktur.
+  başlığı ve on satır gelir; içinde anahtar, şifre, açık e-posta ya da duyuru metni yoktur.
 - 9.10 Bir hata yakalandıktan sonra Ayarlar → Destek bilgisi → Son hata satırında tarih, saat ve
   kısa özet görünür; uygulama kapatılıp açılınca da durur. Bir ekranda "Bu bölüm açılamadı" kutusu
   görürsen hangi ekranda çıktığını ve Destek bilgisi metnini bildir.
+- 9.11 Uçak modunda Reading'de "Generate New Text"e dokun ve hata mesajını bekle. Uygulamayı
+  kapatmadan Ayarlar → Destek bilgisi'ni aç: "Son yapay zekâ hatası" satırında tarih, saat ve kısa
+  bir teknik ayrıntı görünür; anahtar ya da sohbet metni yoktur. Uygulamayı kapatıp aç: satır
+  yeniden "yok" yazar (kayıt yalnızca uygulama açıkken tutulur).
 
 ## 10. Derleme ve dağıtım
 
@@ -263,20 +280,27 @@ Bu bölümü uygulamayı derleyip dağıtan kişi dener; adımların kurulumu [k
   ("English Master v<sürüm>" ve CHANGELOG bölümünün ilk 4000 karakteri) görür; sürüm önceki kalıcı imzalı sürümün
   üzerine kurulur.
 - 10.7 Herhangi bir yeni çalışmanın sayfasında "Artifacts" bölümünde APK yoktur.
+- 10.8 `MainActivity.kt` değişen bir değişiklik `main`'e alındıktan sonraki çalışmada "Android APK
+  Derle" adımı yeşildir. Pull request kontrolü APK derlemez; Kotlin kodundaki bir derleme hatası
+  ilk kez burada görünür ve testerlara APK gitmez.
 
 ## 11. Uzaktan yönetim
 
 Bu bölümü Firebase konsoluna erişimi olan kişi dener; parametreler ve ne işe yaradıkları
 [kurulum](kurulum.md#uzaktan-yönetim-remote-config) dosyasındadır. Her değişiklikten sonra konsolda
-"Publish changes"e bas. Değişiklik telefona hemen inmez: 15 dakika bekle, uygulamayı tamamen
-kapatıp aç; görünmediyse 30 dakikaya kadar yeniden dene. 30 dakikada inmediyse hata sayılır.
-Denemeler bitince bütün değerleri eski hâline getir.
+"Publish changes"e bas. Değişiklik telefona hemen inmez: 15 dakika bekle, uygulamayı arka
+plana alıp geri getir (kapatıp açmak da olur); görünmediyse 30 dakikaya kadar yeniden dene. 30
+dakikada inmediyse hata sayılır. Telefonun o an gördüğü değerler Ayarlar → Destek bilgisi'ndeki
+"Uzak ayar" satırında yazar (Ayarlar'ı her bakışta yeniden aç). Denemeler bitince bütün değerleri
+eski hâline getir.
 
 - 11.1 `duyuru` alanına "Cuma günü ders yok." yaz. Ana menüde başlığın altında şerit çıkar. Kapatma
   düğmesine dokun: şerit kalkar. Uygulamayı kapatıp aç: şerit yeniden çıkmaz.
 - 11.2 Duyuru metnini değiştir: yeni duyuru şeritte çıkar. Alanı boşalt: şerit hiç çıkmaz.
 - 11.3 300 karakterden uzun bir duyuru yaz. Şerit en çok iki satır yer tutar, metin "…" ile biter,
-  ana menüde taşma olmaz. 5 temada da bak.
+  ana menüde taşma olmaz. 5 temada da bak. Metne dokun: "Duyuru" penceresinde metnin ilk 200
+  karakteri okunur, "TAMAM" kapatır. Kapatma düğmesi pencere açmadan şeridi kapatır. İki satıra
+  kaç karakter sığdığını not et.
 - 11.4 `ai_acik` değerini `false` yap. Reading'de "Yapay zekâ şu an geçici olarak kapalı. Daha
   sonra tekrar dene." çıkar; Voice Studio'da gönderilen mesajın yanıtı aynı cümleyle hata balonunda
   gelir. Nova Türkçe seçiliyken aynı cümleyi, İngilizce seçiliyken "AI is temporarily turned off
@@ -285,35 +309,54 @@ Denemeler bitince bütün değerleri eski hâline getir.
 - 11.6 `claude_model` alanına geçerli başka bir model adı yaz. Reading metni, değerlendirme, Voice
   Studio ve Nova çalışmaya devam eder. Alanı bilerek yanlış yaz ("yok-boyle-model"): yapay zekâ
   yine çalışır. Alanı boşalt.
-- 11.7 `current_version` değerini telefondaki sürümden yeni bir numara yap. Açılışta "Yeni Sürüm
-  Hazır!" penceresi bir kez çıkar. Eski ya da boş değerde pencere çıkmaz.
+- 11.7 `current_version` değerini telefondaki sürümden yeni bir numara yap. Ana menüde "Yeni Sürüm
+  Hazır!" penceresi bir kez çıkar. "SONRA" de, uygulamayı arka plana alıp dön: pencere yeniden
+  açılmaz. Uygulamayı kapatıp aç: yeniden çıkar. Eski ya da boş değerde pencere çıkmaz.
 - 11.8 Uçak modunda uygulamayı aç. Ana menü hatasız ve beklemeden açılır; kapatılmamış son duyuru
   yerinde durur.
 - 11.9 `icerik_adresi` alanına `http://` ile başlayan bir adres yaz. Değer yok sayılır; Word Vault,
   Word Match ve Cinematic Mode eskisi gibi açılır. Alanı boşalt.
-- 11.10 İnternet açıkken `icerik_adresi` alanına boş liste döndüren bir `https://` adresi yaz (ya
-  da tablodaki WORD sayfasını geçici olarak boşalt) ve Word Vault'u aç. Eski kelimeler görünür,
-  "Sunucudan kullanılabilir liste gelmedi. Son indirilen liste gösteriliyor." notu çıkar. Değeri
-  geri al.
+- 11.10 İnternet açıkken tablodaki WORD sayfasını geçici olarak boşalt ve Word Vault'u aç. Eski
+  kelimeler görünür, "Sunucudan kullanılabilir liste gelmedi. Son indirilen liste gösteriliyor."
+  notu çıkar. Sayfayı geri al.
+- 11.11 `icerik_adresi` alanına liste vermeyen bir `https://` adresi yaz (boş liste döndüren ya da
+  var olmayan bir adres). Destek bilgisi'nde "içerik adresi: özel" yazınca Word Vault, Word Match
+  ve Cinematic Mode'u aç: üçü de güncel listeyle ve notsuz açılır (liste varsayılan adresten
+  gelir).
+- 11.12 11.11'den sonra alanı boşalt. Uygulamayı kapatmadan, arka plana alıp dönerek bekle: Destek
+  bilgisi'nde satır "içerik adresi: varsayılan"a döner, üç ekran eskisi gibi açılır.
+- 11.13 `duyuru` metnini değiştir, 16 dakika bekle, uygulamayı kapatmadan arka plana alıp dön.
+  Şerit yeni metni gösterir.
+- 11.14 `current_version` değerini yükselt, 16 dakika sonra Voice Studio'da bir sohbet açıkken
+  uygulamayı arka plana alıp dön. Pencere sohbetin üstünde açılmaz; ana menüye dönünce açılır.
+- 11.15 Uçak modunda uygulamayı aç, interneti aç, uygulamayı arka plana alıp dön. Duyuru (ve
+  yeni sürüm varsa güncelleme penceresi) uygulama kapatılmadan gelir.
+- 11.16 `ai_acik` değerini `false` yap; telefona inince Reading'de "Generate New Text"e dokun ve
+  uygulamayı kapatmadan Ayarlar → Destek bilgisi'ni aç. "Son yapay zekâ hatası" satırında zaman ve
+  "Remote Config: ai_acik kapalı" yazar; "Uzak ayar" satırı "yapay zekâ kapalı" ile başlar. Değeri
+  `true` yap.
+- 11.17 Voice Studio'da mikrofon izni penceresinden ve bildirim perdesinden dönüşte beklenmedik bir
+  pencere açılmadığına, ana menünün takılmadığına bak.
 
 ## Hangi değişiklikte hangi bölüm
 
 | Değişen yer | Denenecek bölümler |
 |---|---|
-| `lib/core/claude_servisi.dart` | 1, 2, 3, 11.4–11.6 |
+| `lib/core/claude_servisi.dart` | 1, 2, 3, 9.11, 11.4–11.6, 11.16 |
 | `lib/core/konusma_tanima.dart`, `lib/core/dikte.dart` | 1, 3 |
 | `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/`, `lib/core/konusma_istemi.dart`, `lib/core/konusma_kaydi.dart` | 3 |
 | `lib/screens/reading_modulu.dart` | 1 |
 | `lib/services/ai_coach_system.dart` | 2 |
 | `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/`, `lib/screens/eslestirme_modulu.dart` | 6 |
 | `lib/screens/reels_modulu.dart`, `lib/core/video_onbellek.dart` | 4, 5 |
-| `lib/core/icerik_onbellek.dart` | 4.4, 4.5, 6.4–6.6, 11.9, 11.10 |
+| `lib/core/icerik_onbellek.dart` | 4.4, 4.5, 6.4–6.6, 11.9–11.12 |
 | `lib/core/uzak_ayar.dart`, `lib/core/guncelleme.dart` | 11 |
-| `lib/core/destek_bilgisi.dart`, `lib/screens/ayarlar_ekrani.dart` | 2.4, 9.7–9.10 |
-| `lib/main.dart` | 9.2, 9.5–9.7, 11.9 |
+| `lib/core/destek_bilgisi.dart`, `lib/screens/ayarlar_ekrani.dart` | 2.4, 9.7–9.11, 11.16 |
+| `lib/main.dart` | 9.2, 9.5–9.7, 11.9, 11.11, 11.12 |
 | `lib/hesap/`, `firestore.rules` | 7, 8 |
 | `lib/core/seviye.dart` | 1.1, 3.1, 7 |
 | `lib/core/randevu.dart` | 8 |
 | `android/app/build.gradle.kts`, `.github/workflows/flutter_build.yml` | 0.1, 10 |
-| `lib/core/temalar.dart`, `lib/screens/ana_menu.dart` | 9 ve her modülün ilk maddesi |
+| `android/app/src/main/kotlin/com/example/yeni_english/MainActivity.kt`, `lib/core/ekran_acik.dart` | 3.34–3.36, 10.8 |
+| `lib/core/temalar.dart`, `lib/screens/ana_menu.dart` | 9 ve her modülün ilk maddesi; ana menü için ayrıca 11.1–11.3, 11.7, 11.13–11.15, 11.17 |
 | Sürüm çıkarken | Tamamı |
