@@ -20,6 +20,15 @@ const String varsayilanDinlemeDili = 'en_US';
 /// soruya hiç yanıt vermez; süre dolunca [varsayilanDinlemeDili] ile devam edilir.
 const Duration dilListesiSuresi = Duration(seconds: 2);
 
+/// Bir dinleme parçasında bu kadar süre hiçbir sonuç gelmezse parça kapatılır; kapanan parça
+/// boşsa kullanıcı susmuş sayılır.
+///
+/// Süreyi ekranlar kendi sayaçlarıyla izler; speech_to_text paketinin `listen` çağrısına
+/// `pauseFor` / `listenFor` VERİLMEZ. Paket (7.3.0) bu zamanlayıcıları, telefon parçayı
+/// kendiliğinden bitirdiğinde iptal etmiyor; parça parça dinlemede birikip kullanıcı konuşurken
+/// dinlemeyi durduruyorlar. İkisi de verilmezse paket hiç zamanlayıcı kurmaz.
+const Duration sessizlikSuresi = Duration(seconds: 3);
+
 /// Sonuçsuz biten bir dinleme parçasından sonra, dinlemeyi kapatmadan önce hata bildiriminin
 /// beklendiği süre.
 ///

@@ -33,6 +33,10 @@ class SahteKonusmaKanali {
   /// tanıma yoksa ya da destek sorgusu hata verirse bu çağrıyı yanıtsız bırakır.
   bool yerellerDonmez = false;
 
+  /// true ise `listen` çağrısı reddedilir: eklenti false döner ve hiçbir bildirim yollamaz
+  /// (kurulum tamamlanmamışsa ya da eklenti kendini hâlâ dinliyor sanıyorsa böyle olur).
+  bool dinlemeReddedilir = false;
+
   // Eklentinin iki bayrağı: mikrofon açık mı, bu parçada uygulamaya söz yollandı mı.
   bool _dinliyor = false;
   bool _sozYollandi = false;
@@ -53,7 +57,7 @@ class SahteKonusmaKanali {
           return kurulumSonucu;
         case 'listen':
           // Zaten dinliyorken gelen ikinci istek reddedilir.
-          if (_dinliyor) return false;
+          if (_dinliyor || dinlemeReddedilir) return false;
           _sozYollandi = false;
           await _dinlemeyiBildir(true);
           return true;

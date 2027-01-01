@@ -71,6 +71,7 @@ void main() {
     kanal
       ..kurulumSonucu = true
       ..yerellerDonmez = false
+      ..dinlemeReddedilir = false
       ..kur();
   });
 
@@ -98,11 +99,10 @@ void main() {
 
   Future<void> ekraniKapat(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
-    // Eklentinin kendi zamanlayıcıları bitsin: her dinleme parçası bir "sessizlik" zamanlayıcısı
-    // (3 sn) kurar, o da dolunca bir "son sonuç" zamanlayıcısı (2 sn) başlatır.
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(seconds: 3));
-    }
+    // Ekran kapanırken kendi sessizlik sayacını durdurur ve dinlemeyi iptal eder; eklentiye süre
+    // verilmediği için onun dinleme zamanlayıcısı da kalmaz (kalan zamanlayıcı testi düşürür).
+    // Yalnızca ekranın yarıda kalmış kısa beklemeleri (en çok 2,5 sn) bitsin.
+    await tester.pump(const Duration(seconds: 3));
   }
 
   // Kartlar: tam metin (0), sonra cümleler (1, 2, ...).
@@ -223,6 +223,91 @@ void main() {
     expect(dinlemeSayisi(), 3);
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
     expect(find.text('90%'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('duraklayarak okunan uzun metin yarıda kesilmez: kırk saniyelik okuma sonunda bir kez değerlendirilir',
+      (tester) async {
+    const List<String> cumleler = [
+      'the sun is warm today',
+      'birds sing in the tall trees',
+      'we walk to the small park',
+      'my friend brings a red ball',
+      'we play until the evening',
+      'then we go home happy',
+    ];
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+    await tester.tap(mikrofon(0));
+    await bekle(tester);
+
+    for (final String cumle in cumleler) {
+      // Cümle 4 sn sürer; telefon yarım saniyede bir o ana kadar tanıdığını yollar.
+      final List<String> kelimeler = cumle.split(' ');
+      for (var adim = 1; adim <= 8; adim++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(kanal.dinliyor, isTrue, reason: 'öğrenci "$cumle" derken mikrofon kapanmamalı');
+        await kanal.soz(kelimeler.take((kelimeler.length * adim / 8).ceil()).join(' '));
+      }
+      // 2,5 sn nefes arası: telefon 1,5 sn sessizlikte parçayı kendiliğinden bitirir.
+      await tester.pump(const Duration(milliseconds: 1500));
+      await kanal.parcayiBitir(cumle);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(degerlendirilenler, isEmpty, reason: '"$cumle" sonrasında okuma sürüyor, değerlendirilmemeli');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    }
+    expect(kanal.sayi('stop'), 0, reason: 'okuma sırasında dinleme hiç durdurulmamalı');
+    expect(dinlemeSayisi(), cumleler.length + 1);
+
+    // Öğrenci bitirdi: son parçada 3 sn hiçbir şey duyulmayınca okuma değerlendirilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(degerlendirilenler, ['The${cumleler.join(' ').substring(3)}']);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('90%'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('konuşma tanımaya süre verilmez: sessizliği ekran kendi sayacıyla izler', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.soz('hello there');
+
+    // Telefon parçayı kendisi bitirmese de 3 sn yeni söz gelmeyince ekran parçayı kapatır.
+    await tester.pump(const Duration(milliseconds: 2900));
+    expect(kanal.sayi('stop'), 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(kanal.sayi('stop'), 1);
+    expect(degerlendirilenler, isEmpty);
+    // Parçada söz vardı: son sonuç gelince dinleme yeni parçayla sürer (nefes arası olabilir).
+    await kanal.soz('hello there', son: true);
+    await bekle(tester);
+    expect(dinlemeSayisi(), 2);
+    expect(degerlendirilenler, isEmpty);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    // Yeni parçada da 3 sn hiçbir şey duyulmaz: öğrenci susmuştur, okuma değerlendirilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('telefon dinlemeyi başlatmazsa mikrofon açık görünüp kalmaz, öğrenci uyarılır', (tester) async {
+    kanal.dinlemeReddedilir = true;
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    // Hiç bildirim gelmez: sayaç önce parçayı kapatmayı dener, yine ses çıkmazsa kaydı bitirir.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsOneWidget);
+    expect(degerlendirilenler, isEmpty);
     await ekraniKapat(tester);
   });
 

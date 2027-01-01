@@ -82,6 +82,11 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   bool _parcaAcik = false;
   // Süren parçada telefondan en az bir sonuç geldi mi.
   bool _parcadaSonucVar = false;
+  // Süren parçada sessizliği izler: parça başlayınca ve her sonuçta yeniden kurulur
+  // (bkz. core/konusma_tanima.dart, sessizlikSuresi).
+  Timer? _sessizlikSayaci;
+  // Sessizlik dolduğu için parça kapatıldı, telefonun "bitti" demesi bekleniyor.
+  bool _parcaKapatiliyor = false;
   // Kayıt durduruldu, son sonuç bekleniyor.
   bool _sonlandiriliyor = false;
   Completer<void>? _bitisBekleyen;
@@ -350,6 +355,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       debugPrint("Mikrofon dinleyemedi: $e");
       if (!mounted || buDinleme != _dinlemeNo) return;
       _parcaAcik = false;
+      _sessizlikSayaci?.cancel();
       setState(() {
         _aktifDinlemeIndex = null;
         _kullaniciVerileri.remove(index);
@@ -365,6 +371,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     final int? index = _aktifDinlemeIndex;
     _parcaAcik = true;
     _parcadaSonucVar = false;
+    _parcaKapatiliyor = false;
     await _speechToText.listen(
       onResult: (sonuc) {
         // Başka kayda geçildiyse ya da değerlendirme başladıysa geç gelen sonuç yok sayılır.
@@ -373,20 +380,45 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
         final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
         if (kayit == null) return;
         _parcadaSonucVar = true;
+        // Söz geliyor: sessizlik süresi baştan başlar.
+        if (_parcaAcik && !_sonlandiriliyor) _sessizligiIzle(buDinleme);
         _dikte.parcaGuncelle(sonuc.recognizedWords);
         if (_dikte.metin.isNotEmpty) setState(() => kayit['okuma'] = _dikte.metin);
         // Durdurulan kaydın beklenen son sonucu geldi.
         if (_sonlandiriliyor && sonuc.finalResult) _bitisiHaberVer();
       },
       localeId: _yerelKimlik,
-      pauseFor: const Duration(seconds: 3),
-      listenFor: const Duration(minutes: 2),
+      // pauseFor / listenFor bilerek verilmez: eklentinin bu zamanlayıcıları parçalar arasında
+      // birikip okumayı yarıda kesiyor. Sessizliği aşağıdaki sayaç izler.
       listenOptions: stt.SpeechListenOptions(
         partialResults: true,
         listenMode: stt.ListenMode.dictation,
         cancelOnError: false,
       ),
     );
+    // Beklerken kayıt bitmediyse ve parça hâlâ açıksa sessizlik izlenmeye başlar.
+    if (mounted && buDinleme == _dinlemeNo && _aktifDinlemeIndex != null && _parcaAcik) _sessizligiIzle(buDinleme);
+  }
+
+  void _sessizligiIzle(int buDinleme) {
+    _sessizlikSayaci?.cancel();
+    _sessizlikSayaci = Timer(sessizlikSuresi, () => _sessizlikDoldu(buDinleme));
+  }
+
+  /// Süren parçada [sessizlikSuresi] boyunca hiçbir sonuç gelmedi: parça kapatılır. Telefon
+  /// "bitti" deyince _parcaBitti karar verir: parçada söz varsa dinleme yeni parçayla sürer,
+  /// parça boşsa öğrenci susmuştur ve okuma değerlendirilir.
+  void _sessizlikDoldu(int buDinleme) {
+    if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null || !_parcaAcik) return;
+    if (_parcaKapatiliyor) {
+      // Parça kapatıldı ama telefon "bitti" demedi (ya da dinlemeyi hiç başlatmadı):
+      // mikrofon açık görünüp kalmasın diye kayıt burada bitirilir.
+      _dinlemeyiBitir();
+      return;
+    }
+    _parcaKapatiliyor = true;
+    _sessizligiIzle(buDinleme);
+    _speechToText.stop().catchError((Object e) { debugPrint("Parça kapatılamadı: $e"); });
   }
 
   /// Telefon bir parçayı bitirdiğinde çağrılır: söz varsa dinleme yeni parçayla sürer; parça
@@ -394,6 +426,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   Future<void> _parcaBitti() async {
     if (_aktifDinlemeIndex == null || !_parcaAcik) return;
     _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
     final int buDinleme = _dinlemeNo;
     if (_dikte.parcayiBitir()) {
       // Biten parçanın gecikmeli bildirimleri yeni parçayla karışmasın diye kısa bir ara verilir.
@@ -430,6 +463,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     final int buDinleme = _dinlemeNo;
     final bool parcaSuruyordu = _parcaAcik;
     _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
     _sonlandiriliyor = true;
     final Completer<void> bitis = _bitisBekleyen = Completer<void>();
     if (mounted) {
@@ -477,6 +511,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   void _dinlemeyiIptalEt() {
     _dinlemeNo++;
     _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
     _sonlandiriliyor = false;
     final Completer<void>? bekleyen = _bitisBekleyen;
     _bitisBekleyen = null;
@@ -545,6 +580,7 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
   void dispose() {
     _flutterTts.stop();
     // Ekrandan çıkınca mikrofon dinlemeye devam etmez; yarım okuma değerlendirilmez.
+    // Sessizlik sayacı da burada durur.
     _dinlemeyiIptalEt();
     _dinleyiciler.birak(_speechToText);
     super.dispose();
