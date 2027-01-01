@@ -559,6 +559,63 @@ void main() {
     await ekraniKapat(tester);
   });
 
+  testWidgets('başka kart kaydedilirken gelen geri bildirim seslendirilmez (mikrofon onu yazardı)', (tester) async {
+    final yanitBekleyen = Completer<void>();
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: bekletenClaude(yanitBekleyen));
+
+    // İlk cümle okunur ve değerlendirmeye gider; yanıt henüz gelmemiştir.
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.soz('hello there');
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+    await sessizlik();
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+
+    // Öğrenci beklemeden ikinci cümleyi kaydetmeye başlar.
+    await tester.tap(mikrofon(2));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    yanitBekleyen.complete();
+    await bekle(tester);
+    expect(find.text('Great reading.'), findsOneWidget);
+    expect(seslendirilenler(), isEmpty);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: 'ikinci kartın kaydı sürmeli');
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('öğretmen okurken mikrofona basılıp hemen yeni metin istenirse mikrofon açılmaz', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    // Öğretmen ilk cümleyi okumaya başlar (sesli okuma eklentisi "başladı" der).
+    await tester.tap(find.byIcon(Icons.volume_up_rounded).at(1));
+    await tester.pump();
+    await mesajci.handlePlatformMessage(
+      ttsKanali.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('speak.onStart')),
+      (_) {},
+    );
+    await tester.pump();
+    final int oncekiSusturma = ttsCagrilari.where((c) => c.method == 'stop').length;
+
+    // Mikrofona basılır: öğretmen susturulur, mikrofon 300 ms sonra açılacaktır.
+    await tester.tap(mikrofon(1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(ttsCagrilari.where((c) => c.method == 'stop').length, oncekiSusturma + 1);
+    expect(dinlemeSayisi(), 0);
+
+    // O 300 ms içinde yeni metin istenir: eski metnin kartı için mikrofon açılmamalı.
+    await tester.tap(find.text('Generate New Text'));
+    await bekle(tester);
+    expect(dinlemeSayisi(), 0);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('You said:'), findsNothing);
+    await ekraniKapat(tester);
+  });
+
   testWidgets('kayıt sürerken yeni metin istenirse yarım okuma değerlendirilmez', (tester) async {
     await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
 
