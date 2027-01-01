@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../core/seviye.dart';
@@ -26,6 +27,23 @@ List<String> musaitGunleriSirala(List<String> secilen) => [
 
 const String rolOgrenci = 'ogrenci';
 const String rolEgitmen = 'egitmen';
+
+/// Kayıt formundan gelen seviye listedeyse kendisi, değilse [varsayilanSeviye].
+@visibleForTesting
+String kayitSeviyesi(String seviye) => seviyeler.contains(seviye) ? seviye : varsayilanSeviye;
+
+/// Yeni `users/{uid}` belgesine yazılan alanlar. `olusturma` damgasını belgeyi yazan yer ekler.
+@visibleForTesting
+Map<String, Object?> yeniProfilVerisi({required String ad, required String seviye}) => <String, Object?>{
+      'ad': ad,
+      'rol': rolOgrenci,
+      'seviye': seviye,
+      'hedef': '',
+      'tanitim': '',
+      'uzmanliklar': <String>[],
+      'diller': '',
+      'musaitGunler': <String>[],
+    };
 
 /// Kullanıcıya gösterilecek Türkçe mesajı taşıyan hata.
 class HesapHatasi implements Exception {
@@ -150,13 +168,36 @@ class HesapServisi {
     required String seviye,
   }) async {
     _hazirOlmali();
+    UserCredential? sonuc;
+    await kayitAdimlari(
+      ad: ad,
+      seviye: seviye,
+      hesapAc: () async {
+        sonuc = await _auth.createUserWithEmailAndPassword(email: eposta.trim(), password: sifre);
+      },
+      gorunenAdiYaz: (temizAd) async {
+        await sonuc?.user?.updateDisplayName(temizAd);
+      },
+      profilYaz: profiliGarantile,
+    );
+  }
+
+  /// [kayitOl]'un sırası. Firebase'e dokunan üç adım dışarıdan verilir; böylece seçilen
+  /// seviyenin telefona ve profile gidişi Firebase olmadan sınanabilir.
+  @visibleForTesting
+  static Future<void> kayitAdimlari({
+    required String ad,
+    required String seviye,
+    required Future<void> Function() hesapAc,
+    required Future<void> Function(String temizAd) gorunenAdiYaz,
+    required Future<void> Function() profilYaz,
+  }) async {
     final temizAd = ad.trim();
-    final secilenSeviye = seviyeler.contains(seviye) ? seviye : varsayilanSeviye;
+    final secilenSeviye = kayitSeviyesi(seviye);
     _bekleyenAd = temizAd;
     _bekleyenSeviye = secilenSeviye;
-    final UserCredential sonuc;
     try {
-      sonuc = await _auth.createUserWithEmailAndPassword(email: eposta.trim(), password: sifre);
+      await hesapAc();
     } catch (_) {
       _bekleyenAd = null;
       _bekleyenSeviye = null;
@@ -166,12 +207,12 @@ class HesapServisi {
     // modüller çıkış yapıldığında da bu seviyeyle açılsın.
     await yerelSeviyeyiKaydet(secilenSeviye);
     try {
-      await sonuc.user?.updateDisplayName(temizAd);
+      await gorunenAdiYaz(temizAd);
     } catch (_) {
       // Görünen ad yalnızca yedek; asıl ad Firestore belgesinde durur.
     }
     try {
-      await profiliGarantile();
+      await profilYaz();
     } catch (_) {
       // Veritabanı henüz açılmamış olabilir. Hesap oluştu; profil belgesi
       // kullanıcı hesap ekranlarına girdiğinde yeniden denenir.
@@ -221,27 +262,24 @@ class HesapServisi {
     return yeni;
   }
 
+  /// Yeni profil belgesine yazılacak alanlar. Ad: kayıt formundaki, yoksa [gorunenAd].
+  /// Seviye: kayıt formunda seçilen; belge sonradan oluşturuluyorsa telefondaki kayıt, o da yoksa A2.
+  @visibleForTesting
+  static Future<Map<String, Object?>> olusturulacakProfil({String? gorunenAd}) async {
+    final ad = _bekleyenAd ?? gorunenAd?.trim() ?? '';
+    final seviye = _bekleyenSeviye ?? await yerelSeviye();
+    return yeniProfilVerisi(ad: ad, seviye: seviye);
+  }
+
   static Future<void> _profilOlustur(String id) async {
     final belge = _users.doc(id);
-    final ad = _bekleyenAd ?? _auth.currentUser?.displayName?.trim() ?? '';
-    // Kayıt formunda seçilen seviye; belge sonradan oluşturuluyorsa telefondaki kayıt, o da yoksa A2.
-    final seviye = _bekleyenSeviye ?? await yerelSeviye();
+    final veri = await olusturulacakProfil(gorunenAd: _auth.currentUser?.displayName);
     // Transaction çevrimdışıyken çalışmaz; böylece önbellekteki "belge yok"
     // bilgisine güvenip var olan bir profilin üzerine yazılmaz.
     return FirebaseFirestore.instance.runTransaction<void>((islem) async {
       final mevcut = await islem.get(belge);
       if (mevcut.exists) return;
-      islem.set(belge, <String, Object?>{
-        'ad': ad,
-        'rol': rolOgrenci,
-        'seviye': seviye,
-        'hedef': '',
-        'tanitim': '',
-        'uzmanliklar': <String>[],
-        'diller': '',
-        'musaitGunler': <String>[],
-        'olusturma': FieldValue.serverTimestamp(),
-      });
+      islem.set(belge, <String, Object?>{...veri, 'olusturma': FieldValue.serverTimestamp()});
     }).timeout(_yazmaSuresi);
   }
 
