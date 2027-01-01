@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/globals.dart';
 import '../../services/ai_coach_system.dart';
+import 'kelime_basligi.dart';
 
 // ==========================================
 // TEST / QUIZ EKRANI
@@ -91,7 +92,7 @@ class _TestEkraniState extends State<TestEkrani> {
             child: Column(children: [
               Text("What does this mean?", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.5), fontSize: 16, fontWeight: FontWeight.w500)),
               SizedBox(height: kisa ? 4 : 15),
-              Text(alan(dogruKelime, "ing"), style: GoogleFonts.poppins(fontSize: kisa ? 30 : 42, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color), textAlign: TextAlign.center),
+              KelimeBasligi(alan(dogruKelime, "ing"), stil: GoogleFonts.poppins(fontSize: kisa ? 30 : 42, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color)),
             ]),
           ),
           SizedBox(height: kisa ? 14 : 40),

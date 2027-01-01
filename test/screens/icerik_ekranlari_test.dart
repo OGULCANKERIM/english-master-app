@@ -108,6 +108,19 @@ void main() {
     });
   });
 
+  testWidgets('Word Vault kartındaki uzun kelime harf ortasından bölünmez', (tester) async {
+    agVar = true;
+    govde = json.encode([
+      {'ing': 'internationalization', 'tr': 'uluslararasılaştırma', 'type': 'n', 'lvl': 'A1', 'sentence': ''},
+    ]);
+    await ac(tester, const SeviyeliKelimeEkrani());
+
+    final boyut = tester.getSize(find.byType(KelimeBasligi));
+    // Kartın iç genişliği 540 - 48 - 70 = 422; iki satıra bölünseydi yükseklik 100'ü geçerdi.
+    expect(boyut.width, lessThanOrEqualTo(422));
+    expect(boyut.height, lessThan(80));
+  });
+
   group('Word Match', () {
     testWidgets('liste gelmezse "Tekrar dene" çıkar; düğme oyunu kurar', (tester) async {
       await ac(tester, const EslestirmeModulu());

@@ -5,10 +5,12 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
 import '../core/icerik_onbellek.dart';
 import '../services/ai_coach_system.dart';
+import 'kelime/kelime_basligi.dart';
 import 'kelime/kelime_verisi.dart';
 import 'kelime/test_ekrani.dart';
 
 // Bu dosyayı içe aktaranlar veri yardımcılarına ve quiz ekranına da buradan ulaşır.
+export 'kelime/kelime_basligi.dart';
 export 'kelime/kelime_verisi.dart';
 export 'kelime/test_ekrani.dart';
 
