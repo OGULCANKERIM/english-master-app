@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:yeni_english/core/seviye.dart';
+import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/hesap/giris_ekrani.dart';
+
+import 'cizim_olcumu.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -14,8 +17,9 @@ void main() {
   ChoiceChip cip(WidgetTester tester, String etiket) =>
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, etiket));
 
-  Future<void> kayitFormunuAc(WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: GirisEkrani()));
+  // [tema] verilirse uygulamanın tema listesindeki o sıradaki tema kullanılır.
+  Future<void> kayitFormunuAc(WidgetTester tester, {int? tema}) async {
+    await tester.pumpWidget(MaterialApp(theme: tema == null ? null : AppThemes.themes[tema], home: const GirisEkrani()));
     await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
     await tester.pump();
   }
@@ -63,6 +67,15 @@ void main() {
         expect(cip(tester, seviye).selected, seviye == varsayilanSeviye, reason: seviye);
       }
     });
+
+    // Varsayılan tema açıktır; çipin kendi Material'i tema zeminini boyarsa beyaz yazı okunmaz.
+    for (var tema = 0; tema < temaAdlari.length; tema++) {
+      testWidgets('${temaAdlari[tema]} temasında seviye çiplerinin yazısı çizilen zeminde okunur', (tester) async {
+        await kayitFormunuAc(tester, tema: tema);
+
+        cipleriDenetle(tester, beklenenSayi: seviyeler.length, ortam: temaAdlari[tema]);
+      });
+    }
 
     testWidgets('dokunulan seviye seçilir, öteki seçimler kalkar', (tester) async {
       await kayitFormunuAc(tester);
