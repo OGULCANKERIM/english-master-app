@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:yeni_english/hesap/giris_ekrani.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
 import 'package:yeni_english/hesap/profil_ekrani.dart';
 
 void main() {
@@ -46,6 +47,16 @@ void main() {
     await goster(tester, const HesapAvatari(harf: 'D', boyut: 80));
     expect(find.text('D'), findsOneWidget);
     expect(tester.getSize(find.byType(Container).first), const Size(80, 80));
+  });
+
+  testWidgets('HesapAvatari emojiyle başlayan adın baş harfini hatasız çizer', (tester) async {
+    // Yarım emoji (bozuk UTF-16) metin çiziminde "string is not well-formed UTF-16" hatası verir.
+    for (final ad in ['🌸Ayşe', '🌸', '🇹🇷 Deniz']) {
+      final harf = Kullanici.belgeden('u', {'ad': ad}).basHarf;
+      await goster(tester, HesapAvatari(key: ValueKey(ad), harf: harf));
+      expect(tester.takeException(), isNull, reason: ad);
+      expect(find.text(harf), findsOneWidget);
+    }
   });
 
   testWidgets('HesapBilgi mesajı, simgeyi ve düğmeleri gösterir', (tester) async {

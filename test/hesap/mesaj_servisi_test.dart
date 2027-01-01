@@ -116,6 +116,21 @@ void main() {
       final ozet = sonMesajOzeti('${'a' * 100}bcd');
       expect(ozet, 'a' * 100);
     });
+
+    test('100. karakter emojiyse emoji ortasından kesilmez', () {
+      final ozet = sonMesajOzeti('${'a' * 99}🌸bcd');
+      expect(ozet, '${'a' * 99}🌸');
+      // Eski kesim 100. UTF-16 biriminde durup emojinin yalnızca ilk yarısını bırakıyordu.
+      expect(ozet.codeUnitAt(ozet.length - 1), inInclusiveRange(0xDC00, 0xDFFF));
+      expect(ozet.runes.length, 100);
+    });
+
+    test('özet ekranda görünen karakterleri sayar', () {
+      expect(sonMesajOzeti('🌸' * 150), '🌸' * 100);
+      expect(sonMesajOzeti('🇹🇷' * 101), '🇹🇷' * 100);
+      expect(sonMesajOzeti('👍🏽 tamam'), '👍🏽 tamam');
+      expect(sonMesajOzeti(''), '');
+    });
   });
 
   test('sohbetKimligi öğrenci ve eğitmen kimliğini alt çizgiyle birleştirir', () {

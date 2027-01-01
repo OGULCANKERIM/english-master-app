@@ -4,8 +4,32 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 
+/// Metinde eşi olmayan bir vekil birim (bozuk UTF-16) varsa true döner; Flutter böyle
+/// bir metni çizerken hata verir.
+bool yarimVekilVar(String metin) {
+  for (var i = 0; i < metin.length; i++) {
+    final int birim = metin.codeUnitAt(i);
+    final bool yuksek = birim >= 0xD800 && birim <= 0xDBFF;
+    final bool dusuk = birim >= 0xDC00 && birim <= 0xDFFF;
+    if (dusuk) return true;
+    if (!yuksek) continue;
+    if (i + 1 >= metin.length) return true;
+    final int sonraki = metin.codeUnitAt(i + 1);
+    if (sonraki < 0xDC00 || sonraki > 0xDFFF) return true;
+    i++;
+  }
+  return false;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('yarimVekilVar bozuk metni tanır', () {
+    expect(yarimVekilVar('🌸'.substring(0, 1)), isTrue);
+    expect(yarimVekilVar('🌸'.substring(1)), isTrue);
+    expect(yarimVekilVar('a🌸b'), isFalse);
+    expect(yarimVekilVar(''), isFalse);
+  });
 
   group('Kullanici.belgeden', () {
     test('tam bir öğrenci belgesini çevirir', () {
@@ -106,6 +130,21 @@ void main() {
       expect(adli('').gorunenAd, 'İsimsiz');
       expect(adli('').basHarf, '?');
       expect(adli('   ').gorunenAd, 'İsimsiz');
+      expect(adli('   ').basHarf, '?');
+    });
+
+    test('emojiyle başlayan adın baş harfi emojinin tamamıdır', () {
+      expect(adli('🌸Ayşe').basHarf, '🌸');
+      expect(adli('🌸').basHarf, '🌸');
+      // Bayrak ve aile emojisi birden çok kod noktasıdır; yine tek karakter sayılır.
+      expect(adli('🇹🇷 Deniz').basHarf, '🇹🇷');
+      expect(adli('👨‍👩‍👧 Aile').basHarf, '👨‍👩‍👧');
+    });
+
+    test('baş harf yarım vekil çift (bozuk UTF-16) içermez', () {
+      for (final ad in ['🌸Ayşe', '🌸', '🇹🇷', '👍🏽 Can', 'deniz', '']) {
+        expect(yarimVekilVar(adli(ad).basHarf), isFalse, reason: ad);
+      }
     });
   });
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 /// Öğrencinin seçebileceği seviyeler.
 const List<String> seviyeler = ['A1', 'A2', 'B1', 'B2', 'C1'];
@@ -83,8 +84,9 @@ class Kullanici {
   /// Ad boşsa gösterilecek yedek metinle birlikte ad.
   String get gorunenAd => ad.isEmpty ? 'İsimsiz' : ad;
 
-  /// Avatar yerine gösterilen baş harf.
-  String get basHarf => ad.isEmpty ? '?' : ad.substring(0, 1).toUpperCase();
+  /// Avatar yerine gösterilen baş harf. Emoji gibi birden çok kod biriminden oluşan ilk
+  /// karakter bölünmeden alınır; yarım karakter metin çizimini bozar.
+  String get basHarf => ad.isEmpty ? '?' : ad.characters.first.toUpperCase();
 
   static String _metin(Object? deger) => deger is String ? deger.trim() : '';
 

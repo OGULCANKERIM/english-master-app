@@ -33,6 +33,23 @@ void main() {
     });
   });
 
+  group('basHarf', () {
+    test('adın ilk harfi büyük yazılır', () {
+      expect(kayit(ad: 'elif').basHarf, 'E');
+      expect(kayit(ad: 'Ömer').basHarf, 'Ö');
+    });
+
+    test('boş adda soru işareti', () => expect(kayit(ad: '').basHarf, '?'));
+
+    test('emojiyle başlayan ya da yalnızca emoji olan adda emoji bölünmez', () {
+      expect(kayit(ad: '🌸Ayşe').basHarf, '🌸');
+      expect(kayit(ad: '🌸').basHarf, '🌸');
+      expect(kayit(ad: '🇹🇷 Deniz').basHarf, '🇹🇷');
+      // Eski kod yalnızca ilk UTF-16 birimini alıyor, yarım karakter bırakıyordu.
+      expect(kayit(ad: '🌸Ayşe').basHarf, isNot('🌸'.substring(0, 1)));
+    });
+  });
+
   test('neZaman bugün, yarın ve ileriki günü anlatır', () {
     expect(kayit(gun: 5, saat: 19).neZaman(cuma), 'Bugün 19:00');
     expect(kayit(gun: 6, saat: 8, dakika: 5).neZaman(cuma), 'Yarın 08:05');

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Haftanın günleri; sıra `DateTime.weekday` ile aynıdır (Pazartesi = 1).
@@ -36,7 +37,10 @@ class OgrenciKaydi {
 
   String get gunAdi => randevuGunleri[gun - 1];
   String get saatMetni => '${saat.toString().padLeft(2, '0')}:${dakika.toString().padLeft(2, '0')}';
-  String get basHarf => ad.isEmpty ? '?' : ad.substring(0, 1).toUpperCase();
+
+  /// Avatar yerine gösterilen baş harf. Emoji gibi birden çok kod biriminden oluşan ilk
+  /// karakter bölünmeden alınır; yarım karakter metin çizimini bozar.
+  String get basHarf => ad.isEmpty ? '?' : ad.characters.first.toUpperCase();
 
   /// [simdi]'den sonraki ilk randevu zamanı (şu an süren dakika da sayılır).
   DateTime sonrakiZaman(DateTime simdi) {
