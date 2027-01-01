@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/randevu.dart';
+import '../core/seviye.dart';
 import 'giris_ekrani.dart';
 
 // ==========================================
@@ -222,7 +223,7 @@ class _OgrenciFormuState extends State<_OgrenciFormu> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _ad = TextEditingController(text: widget.mevcut?.ad ?? '');
   late final TextEditingController _konu = TextEditingController(text: widget.mevcut?.konu ?? '');
-  late String _seviye = widget.mevcut?.seviye ?? 'A2';
+  late String _seviye = widget.mevcut?.seviye ?? varsayilanSeviye;
   late int _gun = widget.mevcut?.gun ?? DateTime.now().weekday;
   late TimeOfDay _saat = TimeOfDay(hour: widget.mevcut?.saat ?? 19, minute: widget.mevcut?.dakika ?? 0);
 
@@ -291,8 +292,9 @@ class _OgrenciFormuState extends State<_OgrenciFormu> {
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
+                runSpacing: 4,
                 children: [
-                  for (final seviye in randevuSeviyeleri)
+                  for (final seviye in seviyeler)
                     HesapSecimCipi(
                       etiket: seviye,
                       secili: _seviye == seviye,

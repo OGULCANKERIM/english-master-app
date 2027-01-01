@@ -83,6 +83,11 @@ void main() {
       expect(cozulen.length, 1);
       expect(cozulen.single.seviye, 'A1');
     });
+
+    test('C2 seviyesi korunur', () {
+      final cozulen = ogrencileriCoz('[{"id":"1","ad":"Ali","seviye":"C2","gun":3,"saat":18,"dakika":0}]');
+      expect(cozulen.single.seviye, 'C2');
+    });
   });
 
   // Eski sürümlerin ilk açılışta telefona yazdığı iki örnek kayıt, yazıldığı biçimde.

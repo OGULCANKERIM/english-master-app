@@ -4,10 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'seviye.dart';
+
 /// Haftanın günleri; sıra `DateTime.weekday` ile aynıdır (Pazartesi = 1).
 const List<String> randevuGunleri = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
-
-const List<String> randevuSeviyeleri = ['A1', 'A2', 'B1', 'B2', 'C1'];
 
 /// Eğitmenin kendi eklediği öğrenci ve onun haftalık speaking randevusu.
 /// Kayıtlar eğitmenin cihazında saklanır; öğrencinin uygulamada hesabı olması gerekmez.
@@ -87,7 +87,7 @@ class OgrenciKaydi {
     return OgrenciKaydi(
       id: id,
       ad: ad,
-      seviye: randevuSeviyeleri.contains(seviye) ? seviye : randevuSeviyeleri.first,
+      seviye: seviyeler.contains(seviye) ? seviye : seviyeler.first,
       gun: gun,
       saat: saat,
       dakika: dakika,

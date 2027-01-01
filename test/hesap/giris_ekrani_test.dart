@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:yeni_english/core/seviye.dart';
+import 'package:yeni_english/hesap/giris_ekrani.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Testte internet yok; yazı tipi indirmeye çalışılmasın.
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  const aciklama = "Emin değilsen A2 seç, sonra Profilim'den değiştirebilirsin.";
+
+  ChoiceChip cip(WidgetTester tester, String etiket) =>
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, etiket));
+
+  Future<void> kayitFormunuAc(WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: GirisEkrani()));
+    await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
+    await tester.pump();
+  }
+
+  group('HesapSeviyeSecici', () {
+    testWidgets('bütün seviyeleri gösterir, seçileni işaretler ve dokunulanı bildirir', (tester) async {
+      String? secilen;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: HesapSeviyeSecici(secili: 'B1', onDegisti: (seviye) => secilen = seviye)),
+      ));
+
+      expect(find.text('Seviye'), findsOneWidget);
+      for (final seviye in seviyeler) {
+        expect(cip(tester, seviye).selected, seviye == 'B1', reason: seviye);
+      }
+      await tester.tap(find.widgetWithText(ChoiceChip, 'C2'));
+      expect(secilen, 'C2');
+    });
+
+    testWidgets('açıklama verilmişse gösterilir', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: HesapSeviyeSecici(secili: 'A2', onDegisti: (_) {}, aciklama: 'not')),
+      ));
+      expect(find.text('not'), findsOneWidget);
+    });
+  });
+
+  group('kayıt formu', () {
+    testWidgets('giriş ve şifre sıfırlama formunda seviye sorulmaz', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: GirisEkrani()));
+      expect(find.byType(ChoiceChip), findsNothing);
+
+      await tester.tap(find.text('Şifremi unuttum'));
+      await tester.pump();
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('seviye sorulur; A2 seçili gelir ve açıklama görünür', (tester) async {
+      await kayitFormunuAc(tester);
+
+      expect(find.byType(ChoiceChip), findsNWidgets(seviyeler.length));
+      expect(find.text('C2'), findsOneWidget);
+      expect(find.text(aciklama), findsOneWidget);
+      for (final seviye in seviyeler) {
+        expect(cip(tester, seviye).selected, seviye == varsayilanSeviye, reason: seviye);
+      }
+    });
+
+    testWidgets('dokunulan seviye seçilir, öteki seçimler kalkar', (tester) async {
+      await kayitFormunuAc(tester);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'B2'));
+      await tester.pump();
+      for (final seviye in seviyeler) {
+        expect(cip(tester, seviye).selected, seviye == 'B2', reason: seviye);
+      }
+    });
+
+    testWidgets('seçim, girişe dönüp yeniden kayıt formu açılınca korunur', (tester) async {
+      await kayitFormunuAc(tester);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'C1'));
+      await tester.pump();
+
+      await tester.tap(find.text('Zaten hesabın var mı? Giriş yap'));
+      await tester.pump();
+      await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
+      await tester.pump();
+      expect(cip(tester, 'C1').selected, isTrue);
+    });
+
+    testWidgets('ad alanında klavyenin "ileri" tuşu seviye çiplerini atlayıp e-postaya geçer', (tester) async {
+      await kayitFormunuAc(tester);
+
+      await tester.tap(find.widgetWithText(TextFormField, 'Adın'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Adın'), 'Deniz');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+
+      final eposta = tester.widget<EditableText>(
+        find.descendant(of: find.widgetWithText(TextFormField, 'E-posta'), matching: find.byType(EditableText)),
+      );
+      expect(eposta.focusNode.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('küçük ekranda (320x568) altı seviye çipi taşmadan sığar', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await kayitFormunuAc(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ChoiceChip), findsNWidgets(seviyeler.length));
+    });
+
+    testWidgets('Firebase yokken gönderince çökmeden hata mesajı gösterir', (tester) async {
+      await kayitFormunuAc(tester);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Adın'), 'Deniz');
+      await tester.enterText(find.widgetWithText(TextFormField, 'E-posta'), 'deniz@ornek.com');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Şifre'), '123456');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'B1'));
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Hesap oluştur'));
+      await tester.tap(find.text('Hesap oluştur'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsOneWidget);
+      expect(cip(tester, 'B1').selected, isTrue);
+    });
+  });
+}

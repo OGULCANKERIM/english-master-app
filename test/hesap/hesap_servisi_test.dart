@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yeni_english/core/seviye.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 
 /// Metinde eşi olmayan bir vekil birim (bozuk UTF-16) varsa true döner; Flutter böyle
@@ -86,12 +87,16 @@ void main() {
     });
 
     test('geçersiz seviye ilk seviyeye düşer', () {
-      expect(Kullanici.belgeden('u', {'seviye': 'C2'}).seviye, 'A1');
+      expect(Kullanici.belgeden('u', {'seviye': 'C3'}).seviye, 'A1');
       expect(Kullanici.belgeden('u', {'seviye': 3}).seviye, 'A1');
       expect(Kullanici.belgeden('u', {'seviye': 'b1'}).seviye, 'A1');
       for (final seviye in seviyeler) {
         expect(Kullanici.belgeden('u', {'seviye': seviye}).seviye, seviye);
       }
+    });
+
+    test('C2 geçerli bir seviyedir', () {
+      expect(Kullanici.belgeden('u', {'seviye': 'C2'}).seviye, 'C2');
     });
 
     test('yanlış türdeki alanlar çökme yapmaz', () {
@@ -237,7 +242,7 @@ void main() {
       const mesaj = 'Hesap özellikleri bu platformda kullanılamıyor.';
       final beklenen = throwsA(isA<HesapHatasi>().having((h) => h.mesaj, 'mesaj', mesaj));
       await expectLater(HesapServisi.girisYap(eposta: 'a@b.c', sifre: '123456'), beklenen);
-      await expectLater(HesapServisi.kayitOl(ad: 'A', eposta: 'a@b.c', sifre: '123456'), beklenen);
+      await expectLater(HesapServisi.kayitOl(ad: 'A', eposta: 'a@b.c', sifre: '123456', seviye: 'B1'), beklenen);
       await expectLater(HesapServisi.sifreSifirla('a@b.c'), beklenen);
       await expectLater(HesapServisi.sifreDegistir(eskiSifre: 'x', yeniSifre: '123456'), beklenen);
       await expectLater(HesapServisi.cikisYap(), beklenen);

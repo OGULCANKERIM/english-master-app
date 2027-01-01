@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/randevu.dart';
+import 'package:yeni_english/core/seviye.dart';
 import 'package:yeni_english/hesap/giris_ekrani.dart';
 import 'package:yeni_english/hesap/randevu_bolumu.dart';
 
@@ -67,7 +68,7 @@ void main() {
     final Color zemin = tester.widget<BottomSheet>(find.byType(BottomSheet)).backgroundColor!;
     expect(zemin.computeLuminance(), lessThan(0.05), reason: 'form zemini koyu olmalı');
 
-    for (final etiket in [...randevuSeviyeleri, ...randevuGunleri]) {
+    for (final etiket in [...seviyeler, ...randevuGunleri]) {
       final cip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, etiket));
       final Color cipZemini = cip.selected ? cip.selectedColor! : Color.alphaBlend(cip.backgroundColor!, zemin);
       // WCAG AA: normal boyutlu yazı için en az 4,5:1.

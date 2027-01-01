@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/seviye.dart';
 import 'hesap_servisi.dart';
 
 // ==========================================
@@ -228,6 +229,40 @@ class HesapSecimCipi extends StatelessWidget {
   }
 }
 
+/// "Seviye" başlığı, [seviyeler] için tek seçimlik çipler ve isteğe bağlı açıklama.
+/// Kayıt ve profil formları aynı görünümü kullanır.
+class HesapSeviyeSecici extends StatelessWidget {
+  const HesapSeviyeSecici({super.key, required this.secili, required this.onDegisti, this.aciklama});
+
+  final String secili;
+  final ValueChanged<String> onDegisti;
+  final String? aciklama;
+
+  @override
+  Widget build(BuildContext context) {
+    final aciklama = this.aciklama;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Seviye', style: hesapYazi(renk: Colors.white70)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final seviye in seviyeler)
+              HesapSecimCipi(etiket: seviye, secili: secili == seviye, onSecildi: () => onDegisti(seviye)),
+          ],
+        ),
+        if (aciklama != null) ...[
+          const SizedBox(height: 6),
+          Text(aciklama, style: hesapYazi(boyut: 12, renk: Colors.white54)),
+        ],
+      ],
+    );
+  }
+}
+
 /// Boş durum / hata / bilgi gösterimi; isteğe bağlı düğmelerle.
 class HesapBilgi extends StatelessWidget {
   const HesapBilgi({super.key, required this.ikon, required this.mesaj, this.dugmeler = const []});
@@ -427,8 +462,10 @@ class _GirisEkraniState extends State<GirisEkrani> {
   final _ad = TextEditingController();
   final _eposta = TextEditingController();
   final _sifre = TextEditingController();
+  final _epostaOdagi = FocusNode();
 
   _GirisModu _mod = _GirisModu.giris;
+  String _seviye = varsayilanSeviye;
   bool _mesgul = false;
   bool _sifreGizli = true;
   String? _hata;
@@ -439,6 +476,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
     _ad.dispose();
     _eposta.dispose();
     _sifre.dispose();
+    _epostaOdagi.dispose();
     super.dispose();
   }
 
@@ -466,7 +504,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
         case _GirisModu.giris:
           await HesapServisi.girisYap(eposta: _eposta.text, sifre: _sifre.text);
         case _GirisModu.kayit:
-          await HesapServisi.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text);
+          await HesapServisi.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text, seviye: _seviye);
         case _GirisModu.sifirla:
           await HesapServisi.sifreSifirla(_eposta.text);
           bilgi = 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. '
@@ -539,11 +577,20 @@ class _GirisEkraniState extends State<GirisEkrani> {
                         maxLength: 40,
                         decoration: hesapAlanDekoru('Adın', ikon: Icons.person_rounded).copyWith(counterText: ''),
                         validator: (deger) => (deger ?? '').trim().isEmpty ? 'Adını yaz.' : null,
+                        // Klavyedeki "ileri" seviye çiplerine değil e-posta alanına geçsin.
+                        onFieldSubmitted: (_) => _epostaOdagi.requestFocus(),
                       ),
                       const SizedBox(height: 14),
+                      HesapSeviyeSecici(
+                        secili: _seviye,
+                        onDegisti: (seviye) => setState(() => _seviye = seviye),
+                        aciklama: "Emin değilsen A2 seç, sonra Profilim'den değiştirebilirsin.",
+                      ),
+                      const SizedBox(height: 16),
                     ],
                     TextFormField(
                       controller: _eposta,
+                      focusNode: _epostaOdagi,
                       style: hesapYazi(boyut: 15),
                       keyboardType: TextInputType.emailAddress,
                       autocorrect: false,

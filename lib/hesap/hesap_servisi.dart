@@ -5,8 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
-/// Öğrencinin seçebileceği seviyeler.
-const List<String> seviyeler = ['A1', 'A2', 'B1', 'B2', 'C1'];
+import '../core/seviye.dart';
 
 /// Eğitmenin müsait gün olarak işaretleyebileceği günler.
 const List<String> haftaGunleri = [
@@ -107,6 +106,7 @@ class HesapServisi {
   static const Duration _yazmaSuresi = Duration(seconds: 15);
 
   static String? _bekleyenAd;
+  static String? _bekleyenSeviye;
   static Future<void>? _garantiIsi;
   static String? _garantiUid;
 
@@ -142,21 +142,29 @@ class HesapServisi {
     return _auth.authStateChanges().map((kullanici) => kullanici?.uid);
   }
 
+  /// Hesabı açar ve profil belgesini [ad] ile [seviye] yazarak oluşturur.
   static Future<void> kayitOl({
     required String ad,
     required String eposta,
     required String sifre,
+    required String seviye,
   }) async {
     _hazirOlmali();
     final temizAd = ad.trim();
+    final secilenSeviye = seviyeler.contains(seviye) ? seviye : varsayilanSeviye;
     _bekleyenAd = temizAd;
+    _bekleyenSeviye = secilenSeviye;
     final UserCredential sonuc;
     try {
       sonuc = await _auth.createUserWithEmailAndPassword(email: eposta.trim(), password: sifre);
     } catch (_) {
       _bekleyenAd = null;
+      _bekleyenSeviye = null;
       rethrow;
     }
+    // Profil belgesi şimdi yazılamayıp sonra oluşturulursa da aynı seviye kullanılsın;
+    // modüller çıkış yapıldığında da bu seviyeyle açılsın.
+    await yerelSeviyeyiKaydet(secilenSeviye);
     try {
       await sonuc.user?.updateDisplayName(temizAd);
     } catch (_) {
@@ -195,6 +203,7 @@ class HesapServisi {
   static Future<void> cikisYap() async {
     _hazirOlmali();
     _bekleyenAd = null;
+    _bekleyenSeviye = null;
     await _auth.signOut();
   }
 
@@ -212,9 +221,11 @@ class HesapServisi {
     return yeni;
   }
 
-  static Future<void> _profilOlustur(String id) {
+  static Future<void> _profilOlustur(String id) async {
     final belge = _users.doc(id);
     final ad = _bekleyenAd ?? _auth.currentUser?.displayName?.trim() ?? '';
+    // Kayıt formunda seçilen seviye; belge sonradan oluşturuluyorsa telefondaki kayıt, o da yoksa A2.
+    final seviye = _bekleyenSeviye ?? await yerelSeviye();
     // Transaction çevrimdışıyken çalışmaz; böylece önbellekteki "belge yok"
     // bilgisine güvenip var olan bir profilin üzerine yazılmaz.
     return FirebaseFirestore.instance.runTransaction<void>((islem) async {
@@ -223,7 +234,7 @@ class HesapServisi {
       islem.set(belge, <String, Object?>{
         'ad': ad,
         'rol': rolOgrenci,
-        'seviye': seviyeler.first,
+        'seviye': seviye,
         'hedef': '',
         'tanitim': '',
         'uzmanliklar': <String>[],

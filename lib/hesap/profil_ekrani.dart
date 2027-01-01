@@ -202,25 +202,7 @@ class _ProfilFormuState extends State<_ProfilFormu> {
 
   List<Widget> _ogrenciAlanlari() {
     return [
-      Text('Seviye', style: hesapYazi(renk: Colors.white70)),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final seviye in seviyeler)
-            ChoiceChip(
-              label: Text(seviye),
-              selected: _seviye == seviye,
-              onSelected: (_) => setState(() => _seviye = seviye),
-              labelStyle: hesapYazi(kalinlik: FontWeight.w600),
-              selectedColor: hesapVurgu,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              checkmarkColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-            ),
-        ],
-      ),
+      HesapSeviyeSecici(secili: _seviye, onDegisti: (seviye) => setState(() => _seviye = seviye)),
       const SizedBox(height: 16),
       TextFormField(
         controller: _hedef,
