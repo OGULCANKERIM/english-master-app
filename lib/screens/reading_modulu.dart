@@ -253,7 +253,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       hata = true;
     } catch (e) {
       debugPrint("Okuma metni üretilemedi: $e");
-      yeniMetin = "Connection error.";
+      yeniMetin = ClaudeServisi.genelHataMesaji;
       hata = true;
     }
 
@@ -496,13 +496,13 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
       );
       final sonuc = okumaDegerlendirmesiniCoz(yanit);
       skor = sonuc.skor;
-      geriBildirim = sonuc.geribildirim.isEmpty ? "Could not get feedback." : sonuc.geribildirim;
+      geriBildirim = sonuc.geribildirim.isEmpty ? ClaudeServisi.bosYanitMesaji : sonuc.geribildirim;
       basarili = sonuc.geribildirim.isNotEmpty;
     } on ClaudeHatasi catch (e) {
       geriBildirim = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("Okuma değerlendirilemedi: $e");
-      geriBildirim = "Connection problem.";
+      geriBildirim = ClaudeServisi.genelHataMesaji;
     }
 
     // Kart bu arada sıfırlandıysa ya da metin değiştiyse sonucu yazma.

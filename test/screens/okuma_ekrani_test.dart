@@ -50,6 +50,16 @@ void main() {
         }),
       );
 
+  // İstekleri sırayla [yanitlar] ile karşılar (ilki metin isteği, sonrakiler değerlendirme).
+  ClaudeServisi siraliClaude(List<http.Response Function()> yanitlar) {
+    var sira = 0;
+    return ClaudeServisi(
+      anahtar: 'test-anahtar',
+      model: 'claude-haiku-5-5',
+      istemci: MockClient((_) async => yanitlar[sira++]()),
+    );
+  }
+
   setUp(() {
     ttsCagrilari.clear();
     degerlendirilenler.clear();
@@ -75,12 +85,12 @@ void main() {
     }
   }
 
-  Future<void> ekraniAc(WidgetTester tester, stt.SpeechToText tanima, {Object? anahtar}) async {
+  Future<void> ekraniAc(WidgetTester tester, stt.SpeechToText tanima, {Object? anahtar, ClaudeServisi? claude}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
-      home: OkumaPratigiEkrani(key: ValueKey(anahtar), konusmaTanima: tanima, claude: sahteClaude()),
+      home: OkumaPratigiEkrani(key: ValueKey(anahtar), konusmaTanima: tanima, claude: claude ?? sahteClaude()),
     ));
     await bekle(tester);
   }
@@ -339,4 +349,98 @@ void main() {
     expect(find.byIcon(Icons.mic_rounded), findsNWidgets(3));
     await ekraniKapat(tester);
   });
+
+  group('yapay zekâ hataları Türkçe gösterilir', () {
+    // İkinci cümleyi okur ve susar: okuma değerlendirmeye gider.
+    Future<void> okuVeBitir(WidgetTester tester) async {
+      await tester.tap(mikrofon(1));
+      await bekle(tester);
+      await kanal.durum('listening');
+      await kanal.parcayiBitir('hello there');
+      await bekle(tester);
+      await bosParca();
+      await bekle(tester);
+    }
+
+    testWidgets('metin alınamazsa servisin Türkçe mesajı çıkar, pratik kartı çizilmez', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([() => http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529)]),
+      );
+
+      expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.text('FULL PASSAGE'), findsNothing);
+      expect(find.textContaining('Overloaded'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('beklenmeyen hatada İngilizce "Connection error." yerine Türkçe genel mesaj çıkar', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: _BozukClaude());
+
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsOneWidget);
+      expect(find.textContaining('Connection'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('değerlendirme alınamazsa kartta servisin Türkçe mesajı yazar, seslendirilmez', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([
+          () => yanit(metin),
+          () => http.Response('{"error": {"type": "authentication_error", "message": "invalid x-api-key"}}', 401),
+        ]),
+      );
+      await okuVeBitir(tester);
+
+      expect(find.text(ClaudeServisi.anahtarGecersizMesaji), findsOneWidget);
+      expect(find.textContaining('x-api-key'), findsNothing);
+      expect(find.text('Pronunciation Score'), findsNothing);
+      expect(ttsCagrilari.where((c) => c.method == 'speak'), isEmpty);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('değerlendirmede beklenmeyen hata Türkçe genel mesajla gösterilir', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: _BozukClaude(metin: metin));
+      await okuVeBitir(tester);
+
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsOneWidget);
+      expect(find.textContaining('Connection'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('geri bildirimi boş gelen değerlendirmede Türkçe açıklama yazar', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([() => yanit(metin), () => yanit('{"skor": 70, "geribildirim": ""}')]),
+      );
+      await okuVeBitir(tester);
+
+      expect(find.text(ClaudeServisi.bosYanitMesaji), findsOneWidget);
+      expect(find.textContaining('Could not'), findsNothing);
+      expect(find.text('70%'), findsOneWidget);
+      expect(ttsCagrilari.where((c) => c.method == 'speak'), isEmpty);
+      await ekraniKapat(tester);
+    });
+  });
+}
+
+/// Beklenmeyen bir hata fırlatan servis: [metin] verilirse okuma metnini döndürür, yalnızca
+/// değerlendirme bozulur; verilmezse metin isteği de bozulur.
+class _BozukClaude extends ClaudeServisi {
+  _BozukClaude({this.metin}) : super(anahtar: 'test-anahtar', model: 'claude-haiku-5-5');
+
+  final String? metin;
+
+  @override
+  Future<String> sor({required String sistem, required String istem, int maxTokens = 4096}) async {
+    return metin ?? (throw StateError('beklenmeyen'));
+  }
+
+  @override
+  Future<Map<String, dynamic>> jsonIste({required String sistem, required String istem}) async {
+    throw StateError('beklenmeyen');
+  }
 }
