@@ -144,6 +144,13 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
     _sessizlikSayaci?.cancel();
     final bool sozVardi = _dikte.parcayiBitir();
     if (!sozVardi) {
+      // Parça sonuçsuz bitti. Telefon bunun nedenini (izin, internet, dil paketi) "bitti"
+      // bildiriminden sonra yollar; dinleme hemen kapatılırsa o hata kaybolur ve yalnızca
+      // "Seni duyamadım" görünür. Kapatmadan kısa süre beklenir: gerçek bir hata gelirse
+      // hata dinleyicisi dinlemeyi kendi mesajıyla bitirir.
+      await Future<void>.delayed(bosParcaHataBeklemesi);
+      // Bu arada dinleme bittiyse ya da yeni bir dinleme başladıysa yapılacak bir şey yoktur.
+      if (!mounted || !_isListening || _parcaAcik) return;
       await _dinlemeyiBitir();
       return;
     }

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/dikte.dart';
 import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
@@ -523,6 +524,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
   });
+
+  // Telefonda hata, parçanın "sonuçsuz bitti" bildiriminden SONRA gelir. Ekran o bildirimde
+  // hemen kapanırsa hata kaybolur ve öğrenci yalnızca "Seni duyamadım" görür.
+  for (final String kod in ['error_network', 'error_permission', 'error_language_unavailable']) {
+    testWidgets('mikrofon: hiç söz tanınmadan gelen $kod kendi mesajını gösterir, "Seni duyamadım" demez', (tester) async {
+      final kanal = SahteKonusmaKanali();
+      await sohbetiSahteKanallaAc(tester, kanal);
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+
+      await kanal.hata(kod);
+      await bekle(tester);
+
+      expect(find.widgetWithText(SnackBar, konusmaHatasiMesaji(kod)!), findsOneWidget);
+      expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+      expect(find.byIcon(Icons.stop_rounded), findsNothing);
+      expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+  }
 
   testWidgets('ekrana ikinci girişte de sessizlik dinlemeyi bitirir ve söylenen gönderilir', (tester) async {
     // Uygulamada konuşma tanıma tek nesnedir; iki giriş de aynı nesneyi kullanır.
