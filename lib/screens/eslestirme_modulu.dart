@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
+import '../core/icerik_onbellek.dart';
 import '../services/ai_coach_system.dart';
 
 class MatchCardModel {
@@ -41,27 +41,28 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
     _fetchKelimeler();
   }
 
+  static const String _azKelimeMetni = "Oyun için yeterli sayıda farklı kelime yok. Biraz sonra tekrar dene.";
+
   Future<void> _fetchKelimeler() async {
-    final url = Uri.parse('https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY/WORD');
     if (mounted) setState(() { isLoading = true; hataMesaji = ""; });
-    try {
-      final response = await http.get(url).timeout(const Duration(seconds: 30));
-      if (!mounted) return;
-      if (response.statusCode == 200) {
-        // İngilizcesi ve Türkçesi dolu olan kelimeler oyuna girer.
-        tumKelimeler = jsonListeCoz(response).where((k) => alan(k, "ing").isNotEmpty && alan(k, "tr").isNotEmpty).toList();
-        if (tumKelimeler.length < 4) {
-          setState(() { isLoading = false; hataMesaji = "Not enough words to play yet."; });
-          return;
-        }
-        _generateBoard();
-        setState(() { isLoading = false; });
-      } else {
-        setState(() { isLoading = false; hataMesaji = "Server Error: ${response.statusCode}"; });
-      }
-    } catch (e) {
-      debugPrint("Eşleştirme kelimeleri alınamadı: $e");
-      if (mounted) setState(() { isLoading = false; hataMesaji = "Connection problem. Please check your internet."; });
+    bool dolu(dynamic k) => alan(k, "ing").isNotEmpty && alan(k, "tr").isNotEmpty;
+    final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: dolu);
+    if (!mounted) return;
+    if (!sonuc.veriVar) {
+      setState(() { isLoading = false; hataMesaji = icerikHataMetni(sonuc.durum, bosMetin: _azKelimeMetni); });
+      return;
+    }
+    // İngilizcesi ve Türkçesi dolu olan kelimeler oyuna girer.
+    tumKelimeler = sonuc.satirlar.where(dolu).toList();
+    if (tumKelimeler.length < 4) {
+      setState(() { isLoading = false; hataMesaji = _azKelimeMetni; });
+      return;
+    }
+    _generateBoard();
+    setState(() { isLoading = false; });
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 
@@ -85,7 +86,7 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
     }
     if (secilenler.length < 4) {
       // Boş masa yerine ne olduğunu söyle.
-      if (mounted) setState(() { boardCards = []; hataMesaji = "Not enough different words to play yet."; });
+      if (mounted) setState(() { boardCards = []; hataMesaji = _azKelimeMetni; });
       return;
     }
 
@@ -236,21 +237,7 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
                   child: isLoading
                       ? Center(child: CircularProgressIndicator(color: Theme.of(context).primaryColor))
                       : hataMesaji.isNotEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(30),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.wifi_off_rounded, size: 60, color: Theme.of(context).primaryColor),
-                                  const SizedBox(height: 15),
-                                  Text(hataMesaji, textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 16, color: Theme.of(context).textTheme.bodyLarge?.color)),
-                                  const SizedBox(height: 20),
-                                  ElevatedButton.icon(onPressed: _fetchKelimeler, icon: const Icon(Icons.refresh), label: const Text("Try Again")),
-                                ],
-                              ),
-                            ),
-                          )
+                        ? IcerikYokGorunumu(mesaj: hataMesaji, onTekrarDene: _fetchKelimeler)
                       : Center(
                           child: GridView.builder(
                             shrinkWrap: true,

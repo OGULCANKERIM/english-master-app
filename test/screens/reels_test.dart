@@ -1,8 +1,15 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeni_english/core/globals.dart';
 import 'package:yeni_english/core/video_onbellek.dart';
 import 'package:yeni_english/screens/reels_modulu.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+
   group('reelBasligi', () {
     test('ad yoksa video dosyasından türetilir', () {
       expect(reelBasligi({'videoUrl': 'https://example.com/videos/17.mp4'}), 'Reel 17');
@@ -47,6 +54,63 @@ void main() {
       expect(silinecekEskiler(dosyalar, 250), ['eski']);
       expect(silinecekEskiler(dosyalar, 1000), isEmpty);
       expect(silinecekEskiler(dosyalar, 50), ['yeni', 'orta', 'eski']);
+    });
+  });
+
+  group('favori silme onayı', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      // Şemasız adres: önizleme video oynatıcısı kurmaya çalışmaz.
+      globalFavoriSahneler = [
+        {'videoUrl': 'bir.mp4', 'baslik': 'Kahve sahnesi'},
+        {'videoUrl': 'iki.mp4', 'baslik': 'Tren sahnesi'},
+      ];
+    });
+
+    tearDown(() => globalFavoriSahneler = []);
+
+    Future<void> ac(WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: FavorilerEkrani()));
+      await tester.pump();
+    }
+
+    testWidgets('çöp kutusu önce sorar; "Vazgeç" favoriyi yerinde bırakır', (tester) async {
+      await ac(tester);
+      await tester.tap(find.byTooltip('Favorilerden çıkar').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Favorilerden çıkarılsın mı?'), findsOneWidget);
+      expect(find.textContaining('Kahve sahnesi'), findsNWidgets(2));
+      expect(globalFavoriSahneler, hasLength(2));
+
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+      expect(globalFavoriSahneler, hasLength(2));
+      expect(find.text('Kahve sahnesi'), findsOneWidget);
+    });
+
+    testWidgets('pencere dışına dokunup kapatmak da silmez', (tester) async {
+      await ac(tester);
+      await tester.tap(find.byTooltip('Favorilerden çıkar').first);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(globalFavoriSahneler, hasLength(2));
+    });
+
+    testWidgets('"Çıkar" yalnızca o favoriyi siler ve kaydeder', (tester) async {
+      await ac(tester);
+      await tester.tap(find.byTooltip('Favorilerden çıkar').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Çıkar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kahve sahnesi'), findsNothing);
+      expect(find.text('Tren sahnesi'), findsOneWidget);
+      expect(globalFavoriSahneler.map((f) => f['baslik']), ['Tren sahnesi']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('favori_sahneler'), isNot(contains('Kahve')));
+      expect(prefs.getString('favori_sahneler'), contains('Tren'));
     });
   });
 }

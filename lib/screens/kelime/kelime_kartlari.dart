@@ -102,7 +102,7 @@ extension _KelimeKartlari on _SeviyeliKelimeEkraniState {
             )
           ),
           const Spacer(),
-          Text(alan(kelimeVerisi, "ing"), style: GoogleFonts.poppins(fontSize: 50, fontWeight: FontWeight.w800, color: theme.textTheme.bodyLarge?.color), textAlign: TextAlign.center),
+          KelimeBasligi(alan(kelimeVerisi, "ing"), stil: GoogleFonts.poppins(fontSize: 50, fontWeight: FontWeight.w800, color: theme.textTheme.bodyLarge?.color)),
           const SizedBox(height: 15),
           IconButton(icon: Icon(Icons.volume_up_rounded, size: 45, color: aktifAuraRengi), onPressed: () { metniOku(alan(kelimeVerisi, "ing")); }),
           const Spacer(),

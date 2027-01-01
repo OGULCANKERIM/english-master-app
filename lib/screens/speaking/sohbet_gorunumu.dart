@@ -4,6 +4,47 @@ part of '../speaking_modulu.dart';
 // VOICE STUDIO: sohbet ekranı (mesaj balonları, yazı ve ses çubuğu)
 // ==========================================
 extension _SohbetGorunumu on _KonusmaPratigiEkraniState {
+  /// Liste alttan bu kadar yakındaysa "en altta" sayılır.
+  static const double _altEsigi = 80;
+
+  /// Sohbet listesini son mesaja kaydırır. Kullanıcı yukarı kaydırmış eski mesajları okuyorsa
+  /// dokunmaz; [zorla] true ise (kendi mesajını gönderdi, sohbet açıldı) her durumda kaydırır.
+  /// [aninda] true ise canlandırma yapılmaz (klavye açılırken liste klavyeyi izlesin diye).
+  void _altaKaydir({bool zorla = false, bool aninda = false, int kalanDeneme = 3}) {
+    if (zorla) _altaYapisik = true;
+    if (!_altaYapisik) return;
+    // Yeni mesaj çizildikten sonra kaydırılır; alt sınır ancak o zaman bellidir.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_kaydirma.hasClients || !_altaYapisik) return;
+      final ScrollPosition konum = _kaydirma.position;
+      if (konum.extentAfter <= 0) return;
+      if (aninda) {
+        _kaydirma.jumpTo(konum.maxScrollExtent);
+        // Uzun listede alt sınır tahminidir; alttaki mesajlar çizilince yeniden bakılır.
+        if (kalanDeneme > 0) _altaKaydir(aninda: true, kalanDeneme: kalanDeneme - 1);
+        return;
+      }
+      _kaydirma
+          .animateTo(konum.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut)
+          .then((_) {
+        // Uzaktan gelindiyse (tahmini alt sınır) kalan aralık kapatılır.
+        if (mounted) _altaKaydir(aninda: true);
+      });
+    });
+  }
+
+  /// Kullanıcının listeyi elle kaydırmasını izler.
+  bool _kaydirmayiIzle(ScrollNotification bildirim) {
+    if (bildirim.depth != 0) return false;
+    if (bildirim is ScrollStartNotification && bildirim.dragDetails != null) {
+      // Kullanıcı listeyi tuttu: en alta dönene kadar gelen yanıt listeyi çekmez.
+      _altaYapisik = false;
+    } else if (bildirim is ScrollEndNotification && bildirim.metrics.extentAfter < _altEsigi) {
+      _altaYapisik = true;
+    }
+    return false;
+  }
+
   Widget _buildSohbetEkrani(ThemeData theme, bool isDark) {
     return Column(
       children: [
@@ -28,40 +69,49 @@ extension _SohbetGorunumu on _KonusmaPratigiEkraniState {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20), itemCount: _mesajlar.length,
-            itemBuilder: (context, index) {
-              final mesaj = _mesajlar[index];
-              final isSen = mesaj["gonderen"] == "Sen";
-              final isHata = mesaj["gonderen"] == "Hata";
-              return Align(
-                alignment: isSen ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  margin: EdgeInsets.only(bottom: 20, left: isSen ? 50 : 0, right: isSen ? 0 : 50),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-                  decoration: BoxDecoration(
-                    gradient: isSen ? LinearGradient(colors: [theme.primaryColor, theme.primaryColor.withValues(alpha: 0.8)]) : null,
-                    color: isSen ? null : theme.cardColor,
-                    boxShadow: [BoxShadow(color: isSen ? theme.primaryColor.withValues(alpha: 0.3) : Colors.black.withValues(alpha: isDark ? 0.2 : 0.05), blurRadius: 10, offset: const Offset(0, 5))],
-                    borderRadius: BorderRadius.only(topLeft: const Radius.circular(25), topRight: const Radius.circular(25), bottomLeft: Radius.circular(isSen ? 25 : 5), bottomRight: Radius.circular(isSen ? 5 : 25)),
-                    border: isSen ? null : Border.all(color: isHata ? Colors.orange.withValues(alpha: 0.7) : theme.dividerColor.withValues(alpha: isDark ? 0.1 : 0.4), width: 1)
-                  ),
-                  child: Column(
-                    crossAxisAlignment: isSen ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                    children: [
-                      Text(mesaj["metin"]!, style: GoogleFonts.poppins(color: isSen ? Colors.white : theme.textTheme.bodyLarge?.color, fontSize: 15)),
-                      if (!isSen && !isHata) ...[
-                        const SizedBox(height: 12),
-                        GestureDetector(onTap: () => _ceviriYap(index, mesaj["metin"]!), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: theme.primaryColor.withValues(alpha: 0.2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.g_translate_rounded, color: theme.primaryColor, size: 14), const SizedBox(width: 5), Text("Translate", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12))]))),
-                        if (mesaj["ceviriGoster"] == "yukleniyor") Padding(padding: const EdgeInsets.only(top: 10.0), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(color: theme.primaryColor, strokeWidth: 2))),
-                        if (mesaj["ceviriGoster"] == "true" && mesaj["ceviri"] != null) Padding(padding: const EdgeInsets.only(top: 10.0), child: Text(mesaj["ceviri"]!, style: GoogleFonts.poppins(color: isDark ? Colors.greenAccent : Colors.green.shade700, fontSize: 14, fontStyle: FontStyle.italic))),
-                      ]
-                    ],
-                  ),
+          child: LayoutBuilder(builder: (context, kisit) {
+            // Klavye açılınca ya da yazma göstergesi çıkınca liste daralır; son mesaj görünür kalır.
+            if (kisit.maxHeight < _listeYuksekligi) _altaKaydir(aninda: true);
+            _listeYuksekligi = kisit.maxHeight;
+            return NotificationListener<ScrollNotification>(
+              onNotification: _kaydirmayiIzle,
+              child: ListView.builder(
+                  controller: _kaydirma,
+                  padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20), itemCount: _mesajlar.length,
+                  itemBuilder: (context, index) {
+                    final mesaj = _mesajlar[index];
+                    final isSen = mesaj["gonderen"] == "Sen";
+                    final isHata = mesaj["gonderen"] == "Hata";
+                    return Align(
+                      alignment: isSen ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: EdgeInsets.only(bottom: 20, left: isSen ? 50 : 0, right: isSen ? 0 : 50),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                        decoration: BoxDecoration(
+                          gradient: isSen ? LinearGradient(colors: [theme.primaryColor, theme.primaryColor.withValues(alpha: 0.8)]) : null,
+                          color: isSen ? null : theme.cardColor,
+                          boxShadow: [BoxShadow(color: isSen ? theme.primaryColor.withValues(alpha: 0.3) : Colors.black.withValues(alpha: isDark ? 0.2 : 0.05), blurRadius: 10, offset: const Offset(0, 5))],
+                          borderRadius: BorderRadius.only(topLeft: const Radius.circular(25), topRight: const Radius.circular(25), bottomLeft: Radius.circular(isSen ? 25 : 5), bottomRight: Radius.circular(isSen ? 5 : 25)),
+                          border: isSen ? null : Border.all(color: isHata ? Colors.orange.withValues(alpha: 0.7) : theme.dividerColor.withValues(alpha: isDark ? 0.1 : 0.4), width: 1)
+                        ),
+                        child: Column(
+                          crossAxisAlignment: isSen ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                          children: [
+                            Text(mesaj["metin"]!, style: GoogleFonts.poppins(color: isSen ? Colors.white : theme.textTheme.bodyLarge?.color, fontSize: 15)),
+                            if (!isSen && !isHata) ...[
+                              const SizedBox(height: 12),
+                              GestureDetector(onTap: () => _ceviriYap(index, mesaj["metin"]!), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: theme.primaryColor.withValues(alpha: 0.2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.g_translate_rounded, color: theme.primaryColor, size: 14), const SizedBox(width: 5), Text("Translate", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12))]))),
+                              if (mesaj["ceviriGoster"] == "yukleniyor") Padding(padding: const EdgeInsets.only(top: 10.0), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(color: theme.primaryColor, strokeWidth: 2))),
+                              if (mesaj["ceviriGoster"] == "true" && mesaj["ceviri"] != null) Padding(padding: const EdgeInsets.only(top: 10.0), child: Text(mesaj["ceviri"]!, style: GoogleFonts.poppins(color: isDark ? Colors.greenAccent : Colors.green.shade700, fontSize: 14, fontStyle: FontStyle.italic))),
+                            ]
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
+            );
+          }),
         ),
         if (_aiDusunuyor) Padding(padding: const EdgeInsets.all(8.0), child: CircularProgressIndicator(color: theme.primaryColor)),
 

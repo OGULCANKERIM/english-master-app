@@ -25,6 +25,28 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
   Voice Studio ve Nova eğitmen için bu seviyeyle açılır.
 - Ayarlar ekranında "Nova's Language": Nova'nın tavsiyeleri Türkçe ya da İngilizce yazılır;
   varsayılan Türkçedir ve seçim telefonda saklanır.
+- Kelime ve video listesi telefonda saklanır: internet ya da içerik köprüsü yokken Word Vault, Word
+  Match ve Cinematic Mode son indirilen listeyle açılır ve bunu kısa bir notla söyler. Liste hiç
+  indirilemediyse üç ekranda da Türkçe açıklama ve "Tekrar dene" düğmesi çıkar.
+- Uzaktan yönetim: uygulama sahibi Firebase Remote Config'ten yapay zekâyı geçici olarak
+  kapatabilir (`ai_acik`), modeli değiştirebilir (`claude_model`), ana menüde duyuru gösterebilir
+  (`duyuru`) ve kelime ile video listesinin adresini değiştirebilir (`icerik_adresi`); yeni APK
+  gerekmez ([rehber](docs/kurulum.md#uzaktan-yönetim-remote-config)).
+- `icerik_adresi` yanlış yazılırsa kelime ve video listesi kesilmez: uygulama koddaki varsayılan
+  adresi dener. Düzeltilen ya da boşaltılan adres uygulama yeniden başlatılmadan uygulanır.
+- Ana menüde başlığın altında kapatılabilir duyuru şeridi. Şeritte en çok iki satır görünür; metne
+  dokununca duyurunun tamamı küçük bir pencerede açılır. Kapatılan duyuru yeniden gösterilmez;
+  metin değişince yeniden çıkar.
+- Yapay zekâ uzaktan kapatıldığında Reading, Voice Studio ve Nova "Yapay zekâ şu an geçici olarak
+  kapalı. Daha sonra tekrar dene." der; Nova İngilizce seçiliyken karşılığını yazar.
+- Ayarlar'da "Destek bilgisi" bölümü: sürüm, derleme türü, hesap durumu (e-posta maskeli), yapay
+  zekâ anahtarının derlemede olup olmadığı, Firebase durumu, telefon dili, platform, yakalanan
+  son hata, son yapay zekâ hatası (zaman ve kısa teknik ayrıntı) ve telefonun gördüğü uzak
+  ayarların özeti (yapay zekâ açık ya da kapalı, model, içerik adresi varsayılan ya da özel, duyuru
+  var ya da yok). Anahtar, açık e-posta, duyuru metni ve sohbet içeriği yazılmaz. "Kopyala" düğmesi
+  bunu düz metin olarak panoya koyar; giriş yapmadan da çalışır.
+- Bir ekran çökerse gri ekran yerine "Bu bölüm açılamadı" mesajı ve ne yapılacağı gösterilir;
+  yakalanan son hata telefona kaydedilir ve Destek bilgisi'nde görünür.
 
 ### Değişti
 
@@ -58,6 +80,24 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - Testler: hesap mantığı, ana menü, giriş ve randevu formları, Reading ve Voice Studio'nun dinleme
   akışı için birim ve widget testleri eklendi.
 - Kök `.gitignore` artık `.env`, `*.jks`, `*.keystore` ve `key.properties` dosyalarını yok sayar.
+- Yapay zekâ servisi yoğunken ya da bağlantı anlık koptuğunda istek kısa bir bekleyip kendiliğinden
+  en çok iki kez yeniden denenir; hata yalnızca sorun sürerse görünür.
+- Yapay zekâ yanıtlarının uzunluğu çağrının ihtiyacına göre sınırlandı (sohbet 800, okuma
+  değerlendirmesi 600 token; önceki varsayılan 4096 idi).
+- Voice Studio'da uzun sohbetlerde yapay zekâya yalnızca son 20 mesaj gönderilir; ekranda ve
+  kayıtta sohbetin tamamı durur. İpucu isteği de aynı sınırı kullanır.
+- Kelime ve video listesi 12 saniyede inmezse son indirilen liste gösterilir (önceden 30 saniye
+  beklenirdi). Word Match ve Cinematic Mode'un bağlantı hatası metinleri Türkçe oldu.
+- Uygulama yalnızca dikey kullanılır; telefon yan çevrilince ekran dönmez (tablette ve bölünmüş
+  ekranda Android bunu yok sayabilir).
+- "Çıkış yap", Favorite Reels'te videoyu silme ve Voice Studio'da kayıtlı sohbeti silme artık onay
+  ister.
+- Kelime testinde soru sürerken Nova düğmesi gizlenir.
+- Voice Studio'da sohbet açıkken telefonun ekranı kendiliğinden kapanmaz; konu ekranına dönünce ve
+  Voice Studio'dan çıkınca telefonun kendi ekran zaman aşımı yeniden geçerli olur.
+- Duyuru ve güncelleme denetimi uygulama arka plandan öne gelince ve ana menüye dönülünce de
+  yenilenir. Güncelleme penceresi yalnızca ana menü ekrandayken açılır; alıştırmanın ortasında
+  çıkmaz, menüye dönüşü bekler.
 
 ### Düzeltildi
 
@@ -83,6 +123,28 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - Eğitmen hesabında ana menü kartı "Chat with your tutor" yerine "Message your students" yazar.
 - Nova tek dilde cevap verir; İngilizce cümlelerin arasına Türkçe ünlemler karıştırmaz. Bağlantı
   sorunu mesajları da seçili dildedir.
+- Voice Studio'da konuşma her öğretmen yanıtından sonra saklanır; uygulama yarıda kapansa da
+  kaybolmaz. Açılan kayıtlı sohbet listeden silinmez, sürdükçe aynı kayıt güncellenir.
+- Voice Studio'da başka uygulamaya geçince, ana ekrana dönünce ya da ekran kilitlenince mikrofon
+  ve öğretmenin sesi kapanır; söylenen yazı kutusunda kalır, kendiliğinden gönderilmez. Bildirim
+  perdesi, izin penceresi ya da ses paneli açılınca ses ve mikrofon kesilmez. Konu ekranına
+  döndükten sonra gelen yanıt seslendirilmez; yan menüdeki "Topic Library" de mikrofonu ve sesi
+  kapatır.
+- Voice Studio'da sohbet yeni mesajda, öğretmen yazarken ve klavye açılınca kendiliğinden en alta
+  kayar; eski mesajları okumak için yukarı kaydıranı gelen yanıt aşağı çekmez.
+- Reading'de metin yüklenirken "Generate New Text" düğmesi ve seviye menüsü kilitlenir; art arda
+  dokunuş birden çok ücretli istek göndermez.
+- Yarıda kesilen yapay zekâ yanıtı "Yapay zekânın yanıtı yarıda kesildi. Tekrar dene." mesajını
+  verir; yarım okuma metni pratik kartına düşmez.
+- Voice Studio'da uzunluk sınırına takılan öğretmen yanıtı yarım cümlesiyle okunmaz ve saklanmaz:
+  yanıt son tam cümlesinde kesilir; hiç tam cümle yoksa "Yapay zekânın yanıtı yarıda kesildi.
+  Tekrar dene." balonu çıkar. Yarıda kesilen çeviri ve ipucu da gösterilmez, aynı uyarı çıkar.
+- Word Vault'ta süzgece uyan kelime yokken "Amazing!" kupası yerine "Bu süzgeçte kelime yok" ve
+  "Süzgeçleri temizle" gösterilir. Word Vault'tan çıkınca ve teste geçerken sesli okuma durur.
+- Kelime testinin sonuç penceresi geri tuşuyla kapatılınca ekran "Question: 11 / 10"da
+  kilitlenmez; küçük ekranlı telefonda dört şık da ekrana sığar.
+- Uzun kelimeler Word Vault kartında ve kelime testinde harf ortasından bölünmez.
+- Firebase açılışta 15 saniye içinde başlamazsa uygulama beklemeden girişsiz açılır.
 
 ### Kaldırıldı
 

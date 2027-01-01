@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/ayarlar.dart';
+import 'package:yeni_english/core/destek_bilgisi.dart';
 import 'package:yeni_english/core/globals.dart';
 import 'package:yeni_english/core/nova_dili.dart';
 import 'package:yeni_english/core/temalar.dart';
@@ -23,6 +24,8 @@ void main() {
   setUp(() {
     ttsCagrilari.clear();
     SharedPreferences.setMockInitialValues({});
+    sonHatayiUnut();
+    firebaseBaslatmaHatasi = null;
     appThemeNotifier.value = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ttsKanali, (cagri) async {
       ttsCagrilari.add(cagri);
@@ -34,7 +37,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ttsKanali, null);
   });
 
-  Future<void> ekraniAc(WidgetTester tester) async {
+  Future<void> ekraniAc(WidgetTester tester, {Future<DestekBilgisi> Function()? destekBilgisiTopla}) async {
     // Bütün bölümler görünsün diye uzun bir ekran.
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.0;
@@ -42,7 +45,10 @@ void main() {
     await tester.pumpWidget(
       ValueListenableBuilder<int>(
         valueListenable: appThemeNotifier,
-        builder: (context, secili, _) => MaterialApp(theme: AppThemes.themes[secili], home: const AyarlarEkrani()),
+        builder: (context, secili, _) => MaterialApp(
+          theme: AppThemes.themes[secili],
+          home: AyarlarEkrani(destekBilgisiTopla: destekBilgisiTopla),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -120,5 +126,88 @@ void main() {
     expect(prefs.getDouble('tts_hiz'), varsayilanTtsHiz);
     expect(ttsCagrilari.map((c) => c.method), containsAllInOrder(['setLanguage', 'setPitch', 'setSpeechRate', 'speak']));
     expect(find.text('Voice settings saved.'), findsOneWidget);
+  });
+
+  group('destek bilgisi', () {
+    // Pano çağrılarını toplar; [hata] verilirse pano yazmayı reddeder.
+    List<MethodCall> panoyuDinle({bool hata = false}) {
+      final cagrilar = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (cagri) async {
+        if (cagri.method == 'Clipboard.setData') {
+          cagrilar.add(cagri);
+          if (hata) throw PlatformException(code: 'pano-yok');
+        }
+        return null;
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      return cagrilar;
+    }
+
+    const ornek = DestekBilgisi(
+      surum: '9.9.9',
+      derlemeTuru: 'yayın',
+      hesap: 'd***@g***.com (öğrenci)',
+      yapayZekaAnahtari: 'var',
+      firebase: 'başlatıldı',
+      telefonDili: 'tr_TR',
+      platform: 'android 14',
+      sonHata: '2027-01-05 09:07 — StateError: Bad state: bozuldu',
+      sonYapayZekaHatasi: '2027-01-05 09:10 — HTTP 401 - authentication_error',
+      uzakAyar: 'yapay zekâ açık | model: derlemedeki | içerik adresi: varsayılan | duyuru: yok',
+    );
+
+    testWidgets('Firebase yokken ve girişsiz çökmeden görünür', (tester) async {
+      await ekraniAc(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Destek bilgisi'), findsOneWidget);
+      expect(find.text('Sürüm'), findsOneWidget);
+      expect(find.text(uygulamaSurumu), findsOneWidget);
+      expect(find.text('Derleme'), findsOneWidget);
+      expect(find.text('hata ayıklama'), findsOneWidget);
+      expect(find.text('Hesap'), findsOneWidget);
+      expect(find.text('giriş yok'), findsOneWidget);
+      expect(find.text('Yapay zekâ anahtarı'), findsOneWidget);
+      expect(find.text('Firebase'), findsOneWidget);
+      expect(find.text('başlatılamadı'), findsOneWidget);
+      expect(find.text('Telefon dili'), findsOneWidget);
+      expect(find.text('Platform'), findsOneWidget);
+      expect(find.text('Son hata'), findsOneWidget);
+      expect(find.text('Kopyala'), findsOneWidget);
+    });
+
+    testWidgets('"Kopyala" bütün satırları düz metin olarak panoya koyar', (tester) async {
+      final pano = panoyuDinle();
+      await ekraniAc(tester, destekBilgisiTopla: () async => ornek);
+      expect(find.text('d***@g***.com (öğrenci)'), findsOneWidget);
+
+      await tester.tap(find.text('Kopyala'));
+      await tester.pumpAndSettle();
+
+      expect(pano, hasLength(1));
+      expect((pano.single.arguments as Map)['text'], ornek.duzMetin);
+      expect(find.textContaining('Destek bilgisi kopyalandı'), findsOneWidget);
+    });
+
+    testWidgets('pano yazılamazsa çökmez, ekran görüntüsü önerir', (tester) async {
+      panoyuDinle(hata: true);
+      await ekraniAc(tester, destekBilgisiTopla: () async => ornek);
+
+      await tester.tap(find.text('Kopyala'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Kopyalanamadı'), findsOneWidget);
+    });
+
+    testWidgets('bilgi toplanamazsa ekranın geri kalanı yine açılır', (tester) async {
+      await ekraniAc(tester, destekBilgisiTopla: () async => throw StateError('okunamadı'));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Theme'), findsOneWidget);
+      expect(find.textContaining('Destek bilgisi okunamadı'), findsOneWidget);
+      expect(find.text('Kopyala'), findsNothing);
+    });
   });
 }

@@ -38,6 +38,9 @@ flutter test
 
 - `flutter analyze` ve `flutter test` hatasız geçmeli. CI aynı iki komutu hem pull request'te hem
   `main`'e push'ta çalıştırır; hata varsa APK derlenmez.
+- Birleştirmeden önce test dosyaları bir kez de tek tek koşulur (`flutter test test/main_test.dart`
+  gibi; CI her dosyayı ayrı yükler), böylece bir dosyanın başka dosyanın kurduğu duruma yaslanması
+  yakalanır.
 - Yeni mantık (hesaplama, ayrıştırma, sıralama, kalıcılık) için `test/` altına birim testi ekle.
   Ekran kodundaki mantığı test edilebilsin diye `lib/core` altındaki saf fonksiyonlara taşı.
 - Kullanıcıya görünen bir şey değiştiyse `CHANGELOG.md` dosyasında "Yayımlanmamış" başlığına bir

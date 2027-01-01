@@ -25,7 +25,13 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
   [0005](docs/kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)).
   Herkese açık yayından önce çağrılar bir sunucu üzerinden geçirilmelidir
   ([yol haritası](docs/yol-haritasi.md)).
-- Anthropic Console'da aylık harcama sınırı tanımlı olmalıdır.
+- Anthropic Console'da aylık harcama sınırı tanımlı olmalıdır. Harcamanın asıl güvencesi budur:
+  uygulamadaki yanıt sınırları ve yeniden deneme kuralları ([mimari](docs/mimari.md#yapay-zekâ))
+  harcamayı azaltır ama üst sınır koymaz; kullanıcı ya da gün başına sayaç yoktur.
+- **Remote Config'te gizli bilgi durmaz.** Oradaki değerleri uygulamayı kuran herkes okuyabilir;
+  anahtar, parola ya da kişisel bilgi yazılmaz. Yalnızca açma/kapama, model adı, duyuru ve içerik
+  adresi gibi gizli olmayan değerler durur
+  ([karar 0006](docs/kararlar/0006-uzaktan-yonetim-remote-config.md)).
 - APK, GitHub Actions artifact'ı olarak yüklenmez: depo herkese açıktır ve artifact'ı GitHub'a giriş
   yapan herkes indirebilir. APK yalnızca App Distribution'daki davetli gruplara gider. Bu
   değişiklikten önce yüklenmiş artifact'lar silinene ve Claude anahtarı yenilenene kadar açık sürer:
@@ -35,12 +41,17 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
 
 ## Bir anahtar sızarsa
 
-1. Anahtarı sağlayıcının sitesinden hemen iptal et (Anthropic Console, Pixabay, Firebase/Google
+1. Sızan Claude anahtarıysa ve hemen iptal edemiyorsan ilk adım olarak Remote Config'te `ai_acik`
+   değerini `false` yap ([uzaktan yönetim](docs/kurulum.md#uzaktan-yönetim-remote-config)).
+   Bu yalnızca uygulamanın kendi isteklerini durdurur ve telefonlara yayılması 30 dakikayı
+   bulabilir; anahtarı ele geçiren kişiyi durdurmaz. Asıl önlem 2. adımdır.
+2. Anahtarı sağlayıcının sitesinden hemen iptal et (Anthropic Console, Pixabay, Firebase/Google
    Cloud, GitHub).
-2. Yenisini oluştur ve GitHub Secrets'ta değiştir.
-3. Yeni bir derleme başlat; eski APK'lardaki anahtar artık çalışmaz.
-4. Sağlayıcının kullanım kayıtlarında yetkisiz kullanım var mı bak.
-5. Anahtar depoya girdiyse geçmişten silmek yetmez; iptal etmek şarttır.
+3. Yenisini oluştur ve GitHub Secrets'ta değiştir.
+4. Yeni bir derleme başlat; eski APK'lardaki anahtar artık çalışmaz. Yeni APK dağıtıldıktan sonra
+   `ai_acik` değerini yeniden `true` yap.
+5. Sağlayıcının kullanım kayıtlarında yetkisiz kullanım var mı bak.
+6. Anahtar depoya girdiyse geçmişten silmek yetmez; iptal etmek şarttır.
 
 ## Kullanıcı verisi
 
@@ -53,8 +64,39 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
   kelime türü ile sayısını gönderir. Uygulama Claude'a ses kaydı göndermez; konuşmayı yazıya telefonun kendi konuşma tanıma
   servisi çevirir (bu servis telefonun ayarına göre sesi Google'a gönderebilir).
 - Yalnızca telefonda tutulan: favoriler, kayıtlı sohbetler, tema, ses ayarları, Voice
-  Studio tercihleri, eğitmenin randevu listesi, indirilen videolar. Profil kaydedilince
-  seviyenin bir kopyası da telefona yazılır.
+  Studio tercihleri, eğitmenin randevu listesi, indirilen videolar, son indirilen kelime ve video
+  listesi, kapatılan son duyuru, yakalanan son hatanın özeti. Profil kaydedilince
+  seviyenin bir kopyası da telefona yazılır. Kayıtlı sohbetler hesaba bağlı değildir ve çıkış
+  yapınca silinmez: aynı telefonu kullanan başka biri görebilir.
+
+### Destek bilgisi
+
+Ayarlar'daki "Destek bilgisi" bölümü, bir şey bozulduğunda kullanıcının sahibine iletebileceği kısa
+bir metin üretir.
+
+- **İçerir:** sürüm, derleme türü, hesap durumu (e-posta `o***@g***.com` biçiminde maskeli, rol),
+  Claude anahtarının derlemede olup olmadığı (yalnızca "var" ya da "yok"), Firebase'in başlayıp
+  başlamadığı, telefonun dili, platform, yakalanan son hatanın özeti, son yapay zekâ hatası (zaman
+  ve kısa teknik ayrıntı) ve telefonun o an gördüğü uzak ayarların özeti (yapay zekâ açık ya da
+  kapalı, uzaktan yazılan model adı ya da "derlemedeki", içerik adresi "varsayılan" ya da "özel",
+  duyuru "var" ya da "yok").
+- **İçermez:** anahtarın kendisi, şifre, açık e-posta, ad, mesajlar, sohbet içeriği, duyurunun
+  metni, içerik adresinin kendisi.
+- **Dışarı gönderilmez.** Uygulama bu bilgiyi hiçbir sunucuya yollamaz; uzaktan çökme bildirimi
+  yoktur. Metin yalnızca kullanıcı "Kopyala"ya basıp kendisi gönderirse paylaşılır ve göndermeden
+  önce ekranda görünür.
+- Son hata özeti hatanın türünü ve ilk satırının en çok 100 karakterini taşır; adresler,
+  e-postalar, 24 karakter ve üstü diziler ve derlemedeki anahtarlar örtülür. Bu tam bir kişisel
+  veri süzgeci değildir: hata mesajı kullanıcının yazdığı kısa bir metni içeriyorsa o parça özete
+  girebilir.
+- Son yapay zekâ hatası satırı sunucunun ya da bağlantının teknik ayrıntısını (ör. "HTTP 400 -
+  ...") en çok 160 karakterle taşır; aynı örtme kuralları uygulanır. Tek istisna derlemedeki ve
+  uzak ayardaki model adıdır: yalnızca tek başına bir sözcük olarak geçtiğinde açık yazılır, çünkü
+  "model bulunamadı" hatasında gereken bilgi odur. Sunucunun hata metni kullanıcının yazdığından
+  kısa bir alıntı taşırsa o parça satıra girebilir. Bu kayıt telefona yazılmaz, yalnızca uygulama
+  açıkken bellekte durur: hata olunca uygulama kapatılmadan Ayarlar açılıp "Kopyala"ya basılmalıdır.
+- "Uzak ayar" satırı telefonun o an gördüğü değerdir; konsoldaki değer telefona gecikmeyle iner
+  ([uzaktan yönetim](docs/mimari.md#uzaktan-yönetim)).
 
 Kim neyi okuyabilir: giriş yapmış her kullanıcı kendi belgesini ve bütün eğitmen profillerini
 okur. Eğitmen, kendisini seçen öğrencilerin belgesini (ad, seviye, hedef) okur. Mesajları yalnızca

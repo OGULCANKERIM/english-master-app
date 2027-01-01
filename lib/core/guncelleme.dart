@@ -1,9 +1,8 @@
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'ayarlar.dart';
+import 'uzak_ayar.dart';
 
 /// [uzak] sürümü [yerel] sürümden yeniyse true döner ("1.10.0" > "1.9.2").
 /// Boş ya da sayı olmayan sürümlerde false döner; böylece yanlış yazılmış bir
@@ -33,31 +32,42 @@ bool surumYeniMi(String uzak, String yerel) {
   return false;
 }
 
-bool _kontrolEdildi = false;
+// Bu oturumda penceresi gösterilen sürüm; aynı sürüm için pencere yeniden açılmaz.
+String? _gosterilenSurum;
 bool _kontrolSuruyor = false;
 
 /// Remote Config'teki `current_version` uygulamadan yeniyse güncelleme penceresi gösterir.
-/// Başarılı bir kontrolden sonra bu oturumda yeniden çalışmaz; hata olursa sessizce geçer.
+/// Değerleri [UzakAyar] yükler (tek istek; öteki uzak ayarlar da aynı istekle gelir; en sık
+/// [uzakAyarTazelemeAraligi]'nda bir ağa gider). Açılışta, uygulama öne gelince ve ana menüye
+/// dönülünce çağrılır. Hata olursa sessizce geçer.
+///
+/// Pencere yalnızca [context]'in ekranı en üstteyken açılır; üstte başka bir ekran ya da pencere
+/// varsa (alıştırmanın ortası) açılmaz ve bir sonraki çağrıda yeniden denenir. Aynı sürüm için
+/// pencere oturumda bir kez açılır.
 Future<void> guncellemeKontrolEt(BuildContext context) async {
-  if (_kontrolEdildi || _kontrolSuruyor || Firebase.apps.isEmpty) return;
+  if (_kontrolSuruyor) return;
   _kontrolSuruyor = true;
   try {
-    final remoteConfig = FirebaseRemoteConfig.instance;
-    await remoteConfig.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(minutes: 1),
-      minimumFetchInterval: const Duration(minutes: 15),
-    ));
-    await remoteConfig.fetchAndActivate();
-    final String yeniSurum = remoteConfig.getString('current_version');
-    // Yalnızca başarılı kontrolden sonra işaretlenir: internet yokken yapılan
-    // kontrol sayılmaz, bir sonraki çağrıda yeniden denenir.
-    _kontrolEdildi = true;
-    if (context.mounted && surumYeniMi(yeniSurum, uygulamaSurumu)) _guncellemePenceresi(context);
+    // İnternet yokken yapılan kontrol sayılmaz, bir sonraki çağrıda yeniden denenir.
+    final bool yuklendi = await UzakAyar.yukle();
+    if (!yuklendi || !context.mounted) return;
+    final String uzak = UzakAyar.deger.guncelSurum;
+    if (uzak == _gosterilenSurum || !surumYeniMi(uzak, uygulamaSurumu)) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _gosterilenSurum = uzak;
+    _guncellemePenceresi(context);
   } catch (e) {
     debugPrint("Güncelleme Hatası: $e");
   } finally {
     _kontrolSuruyor = false;
   }
+}
+
+/// Testler arasında "bu oturumda gösterildi" işaretini sıfırlar.
+@visibleForTesting
+void guncellemeDurumunuSifirla() {
+  _gosterilenSurum = null;
+  _kontrolSuruyor = false;
 }
 
 void _guncellemePenceresi(BuildContext context) {

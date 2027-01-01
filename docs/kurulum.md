@@ -114,13 +114,54 @@ gitmeden ve hoca gerçek randevu girmeden önce girilmelidir.
 3. **Kuralları yükle:** Firestore Database → Rules sekmesi → kutudaki her şeyi sil,
    `firestore.rules` dosyasının içeriğini yapıştır → Publish.
    Komut satırından: `firebase deploy --only firestore:rules --project english-master-devops`
-4. **Remote Config:** Remote Config → `current_version` adında bir parametre ekle, değeri
-   yayımdaki sürüm numarası olsun (ör. `1.1.1`).
+4. **Remote Config:** [Uzaktan yönetim](#uzaktan-yönetim-remote-config) bölümündeki parametreleri
+   ekle; `current_version` değeri sınıfa dağıtılan sürüm numarası olsun (ör. `1.1.1`).
 5. **App Distribution:** App Distribution → Testers & Groups → `testerlar` ve `sinif` adında iki
    grup aç ([tester eklemek](#tester-eklemek), [sınıfı eklemek](#sınıfı-eklemek)).
 
 `firestore.rules` dosyası her değiştiğinde 3. adım tekrarlanır; dosyanın depoya girmesi kuralları
 yayımlamaz.
+
+## Uzaktan yönetim (Remote Config)
+
+Uygulama sahibi aşağıdaki değerleri Firebase konsolundan değiştirir; yeni APK gerekmez. Konsol →
+Remote Config → parametreyi ekle ya da düzenle → **Publish changes**. Yayımlanmayan değişiklik
+telefona gitmez.
+
+**Remote Config'e anahtar, parola ya da başka bir gizli bilgi yazılmaz (Claude anahtarı dahil).
+Oradaki her değeri uygulamayı kuran herkes okuyabilir.**
+
+| Parametre | Tür | Varsayılan | Ne işe yarar |
+|---|---|---|---|
+| `current_version` | String | boş | Sınıfa dağıtılan son sürüm numarası. Telefondaki sürümden yeniyse ana menüde güncelleme penceresi çıkar; boşsa çıkmaz |
+| `ai_acik` | Boolean | `true` | `false` yapılırsa uygulama yapay zekâya hiç istek atmaz; Reading, Voice Studio ve Nova "geçici olarak kapalı" der. Boş ya da tanınmayan değer açık sayılır |
+| `claude_model` | String | boş | Doluysa yapay zekâ istekleri bu modelle gider; boşsa APK'ya derlenen model kullanılır |
+| `duyuru` | String | boş | Doluysa ana menüde başlığın altında şerit olarak görünür; boşsa şerit çıkmaz |
+| `icerik_adresi` | String | boş | Doluysa kelime ve video listesi bu adresten okunur; boşsa koddaki varsayılan adres kullanılır. Yalnızca `https://` ile başlayan adres kabul edilir. Adres yanlışsa ya da liste vermiyorsa uygulama koddaki varsayılan adresi dener; alan boşaltılınca telefonlar uygulama kapatılmadan varsayılana döner |
+
+Parametre hiç eklenmemişse ya da telefon Remote Config'e ulaşamıyorsa tablodaki varsayılan (telefon
+daha önce değer indirdiyse son indirdiği değer) geçerlidir; uygulama bu yüzden açılmamazlık etmez.
+
+**Değişiklik anında etkili olmaz.** Telefon değerleri en sık 15 dakikada bir; uygulama açılırken,
+arka plandan öne gelince, ana menüye dönülünce ya da bir yapay zekâ isteği atılırken indirir.
+Yayımlanan değişiklik çoğunlukla 15 dakika içinde, en kötü durumda yaklaşık 30 dakika içinde
+telefona iner; uygulamayı kapatmak gerekmez. Uygulamayı o süre içinde hiç açmayan telefon bir
+sonraki açılışında öğrenir ([nasıl çalışır](mimari.md#uzaktan-yönetim)). Telefonun o an hangi
+değerleri gördüğü Ayarlar → Destek bilgisi'ndeki "Uzak ayar" satırında yazar.
+
+### Ne zaman ne yapılır
+
+| Durum | Yapılacak |
+|---|---|
+| Claude anahtarı sızdı ya da harcama beklenmedik biçimde arttı | `ai_acik` = `false` yap ve yayımla. Bu yalnızca ilk adımdır, telefonlara yayılması 30 dakikayı bulabilir ve eski APK'daki anahtarı geçersiz kılmaz: anahtarı iptal et ([bir anahtar sızarsa](../SECURITY.md#bir-anahtar-sızarsa)). Sorun çözülünce `true` yap |
+| Öğrenciler "Yapay zekâ şu an kullanılamıyor. Uygulamanın yeni sürümünü kur" mesajını görüyor ve anahtar geçerli (APK'ya derlenen model kullanımdan kalkmış olabilir) | `claude_model` alanına geçerli bir model adı yaz. Yanlış yazılan ad yapay zekâyı durdurmaz (sunucu modeli bulamazsa istek APK'daki modelle yinelenir) ama her isteği bir kez boşa gönderir; adı düzelt ya da alanı boşalt. Sunucu adı tanıyıp isteği başka bir nedenle reddederse herkes hata görür; o durumda alanı boşalt |
+| Sınıfa kısa bir haber verilecek | `duyuru` alanına tek cümle yaz. Metin şeritte en çok iki satır yer tutar, 200 karakterden uzunu kırpılır; öğrenci şeride dokununca (kırpılmış) metnin tamamını bir pencerede okur. Yine de önemli bilgiyi başa yaz. Öğrenci şeridi kapatırsa aynı metni bir daha görmez; yeni duyuru için metni değiştir, kaldırmak için alanı boşalt |
+| Kelime ve video listesini veren köprü (`opensheet.elk.sh`) kapandı ya da tablo taşındı | `icerik_adresi` alanına, sonuna `/WORD` ve `/VIDEO` eklendiğinde bugünkü biçimde liste döndüren yeni taban adresi yaz (`https://`, sonunda sayfa adı olmadan). Telefonlar yeni adresi bir sonraki tazelemede uygulama kapatılmadan alır; o zamana kadar eski adresi dener, o yanıt vermezse son indirdikleri listeyi gösterir. Yeni adres çalışmazsa koddaki varsayılan adres denenir |
+| Sınıfa yeni sürüm dağıtıldı | `current_version` değerini o sürüm numarası yap ([sürüm süreci](surum-sureci.md)). Güncelleme penceresi yalnızca ana menü ekrandayken açılır; öğrenci bir alıştırmanın içindeyse menüye dönünce çıkar. "SONRA" diyen öğrenciye uygulamayı kapatıp açana kadar yeniden sorulmaz |
+
+Tablodaki bir sayfayı boşaltmak telefonlardaki listeyi silmez: telefon boş yanıtı saklamaz, son
+indirdiği listeyi göstermeye devam eder. Değişikliklerin telefonda nasıl deneneceği
+[test planının 11. bölümündedir](test-plani.md#11-uzaktan-yönetim).
 
 ## Birini eğitmen yapmak
 

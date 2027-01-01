@@ -195,6 +195,32 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
     );
   }
 
+  /// Seçili seviye, tür ve harfe uyan kelime yokken gösterilir (tebrik ekranı değil).
+  Widget _buildBosSuzgecEkrani(ThemeData theme) {
+    final bool suzgecVar = seciliTur != "All" || seciliHarf != "All";
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 30),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.filter_alt_off_rounded, size: 90, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.4)), const SizedBox(height: 20),
+          Text(suzgecVar ? "Bu süzgeçte kelime yok" : "Bu seviyede henüz kelime yok", textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color)), const SizedBox(height: 10),
+          Text(
+            suzgecVar ? "$seciliSeviye seviyesinde seçtiğin tür ve harfe uyan kelime bulunamadı." : "$seciliSeviye seviyesi için kelime eklenmemiş. Sağ üstteki menüden başka bir seviye seçebilirsin.",
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6)),
+          ),
+          if (suzgecVar) ...[
+            const SizedBox(height: 30),
+            ElevatedButton.icon(
+              onPressed: () { _yenile(() { seciliTur = "All"; seciliHarf = "All"; }); _desteyiHazirla(); }, icon: const Icon(Icons.filter_alt_off_rounded), label: const Text("Süzgeçleri temizle", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(backgroundColor: theme.primaryColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)))
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildBottomControls(ThemeData theme, bool isDark) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 25, left: 30, right: 30, top: 10),
@@ -246,7 +272,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           ListTile(
             leading: Icon(Icons.quiz_rounded, color: theme.colorScheme.secondary, size: 28),
             title: Text("Vocabulary Test", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
-            onTap: () { Navigator.pop(context); if (tumKelimeler.isNotEmpty) { Navigator.push(context, _alttanKayarakGecis(TestEkrani(tumKelimeler: tumKelimeler))); } else { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen bekleyin!"))); } }
+            onTap: () { Navigator.pop(context); if (tumKelimeler.isNotEmpty) { _okumayiDurdur(); Navigator.push(context, _alttanKayarakGecis(TestEkrani(tumKelimeler: tumKelimeler))); } else { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen bekleyin!"))); } }
           ),
           ListTile(
             leading: Icon(Icons.data_exploration_rounded, color: Colors.amberAccent, size: 28),
@@ -256,7 +282,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           ListTile(
             leading: Icon(Icons.refresh, color: theme.primaryColor, size: 28),
             title: Text("Refresh Cards", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
-            onTap: () { Navigator.pop(context); _yenile(() { isLoading = true; hataMesaji = ""; }); kelimeleriGetir(); }
+            onTap: () { Navigator.pop(context); kelimeleriGetir(); }
           ),
           Divider(thickness: 1, color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.1)),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Text("FILTERS", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 1.2))),

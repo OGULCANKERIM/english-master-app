@@ -45,8 +45,48 @@ String eskiSohbetSistemi({required String kayitli, required bool karakterVar, re
   return guvenlikKuraliniEkle(kayitli);
 }
 
+/// Claude'a bir istekte gönderilen en fazla mesaj sayısı (öğrenci + öğretmen mesajları).
+///
+/// Sohbet uzadıkça geçmişin tamamı her istekte yeniden gider; istek büyür, yavaşlar ve
+/// pahalılaşır. Öğretmen yanıtları 2-3 kısa cümle olduğu için 20 mesaj (yaklaşık 10 karşılıklı
+/// konuşma) sohbetin akışını korumaya yeter; konu, seviye ve karakter zaten sistem metnindedir.
+const int gonderilenGecmisSiniri = 20;
+
+/// Claude'a gönderilecek geçmiş: [gecmis] uzunsa yalnızca son [enFazla] mesaj.
+///
+/// Messages API ilk mesajın "user" olmasını ister; pencere "assistant" ile başlıyorsa o mesaj da
+/// atılır (bu yüzden sonuç [enFazla]'dan bir eksik olabilir). Roller sırayla gittiği için
+/// kırpılan pencere de sırayla gider. Kaynak liste değişmez; ekranda ve kayıtta tamamı kalır.
+List<Map<String, dynamic>> gonderilecekGecmis(List<Map<String, dynamic>> gecmis, {int enFazla = gonderilenGecmisSiniri}) {
+  if (enFazla < 1 || gecmis.length <= enFazla) return List.of(gecmis);
+  final pencere = gecmis.sublist(gecmis.length - enFazla);
+  while (pencere.isNotEmpty && pencere.first['role'] != 'user') {
+    pencere.removeAt(0);
+  }
+  // Pencerede hiç "user" mesajı yoksa (bozuk geçmiş) istek kırpılmadan gider.
+  return pencere.isEmpty ? List.of(gecmis) : pencere;
+}
+
+/// Cümle sonu: nokta, ünlem, soru işareti ya da üç nokta; ardından kapanan tırnak ya da parantez
+/// gelebilir, sonra boşluk ya da metnin sonu. "3.5" içindeki nokta cümle sonu sayılmaz.
+final RegExp _cumleSonu = RegExp(r'''[.!?…]+["'”’)\]]*(?=\s|$)''');
+
+/// Yarıda kesilen bir yanıtın ([metin]) son tam cümlesine kadar olan kısmı; yarım kalan son cümle
+/// atılır. Hiç tam cümle yoksa boş metin döner.
+///
+/// Token sınırına takılan öğretmen yanıtı ("Nice try! You should say I went to the") yarım
+/// cümlesiyle seslendirilmesin ve saklanmasın diye kullanılır. Kesilmemiş yanıta uygulanmaz.
+String tamCumleyeKirp(String metin) {
+  final String duz = metin.trim();
+  final RegExpMatch? son = _cumleSonu.allMatches(duz).lastOrNull;
+  return son == null ? '' : duz.substring(0, son.end);
+}
+
 /// Sohbet geçmişinin ipucu isteğine konan dökümü. İlk mesaj (sohbeti başlatan gizli
 /// "user" mesajı) atlanır; asistan "Teacher", kullanıcı "Student" diye yazılır.
-String konusmaDokumu(List<Map<String, dynamic>> gecmis) {
-  return gecmis.skip(1).map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
+/// Uzun sohbette yalnızca son [enFazla] mesaj yazılır.
+String konusmaDokumu(List<Map<String, dynamic>> gecmis, {int enFazla = gonderilenGecmisSiniri}) {
+  final gorunen = gecmis.skip(1).toList();
+  final son = enFazla > 0 && gorunen.length > enFazla ? gorunen.sublist(gorunen.length - enFazla) : gorunen;
+  return son.map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
 }

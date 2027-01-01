@@ -1,14 +1,16 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
+import '../core/icerik_onbellek.dart';
 import '../services/ai_coach_system.dart';
+import 'kelime/kelime_basligi.dart';
 import 'kelime/kelime_verisi.dart';
 import 'kelime/test_ekrani.dart';
 
 // Bu dosyayı içe aktaranlar veri yardımcılarına ve quiz ekranına da buradan ulaşır.
+export 'kelime/kelime_basligi.dart';
 export 'kelime/kelime_verisi.dart';
 export 'kelime/test_ekrani.dart';
 
@@ -147,19 +149,35 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
     if (mounted) setState(() => okumaYapiliyor = false);
   }
 
-  Future<void> kelimeleriGetir() async {
-    final url = Uri.parse('https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY/WORD');
+  /// Süren sesli okumayı keser (ekrandan çıkarken ve quize geçerken).
+  Future<void> _okumayiDurdur() async {
     try {
-      final response = await http.get(url).timeout(const Duration(seconds: 30));
-      if (!mounted) return;
-      if (response.statusCode == 200) {
-        tumKelimeler = kelimeleriDuzenle(jsonListeCoz(response));
-        _desteyiHazirla();
-        setState(() { isLoading = false; hataMesaji = ""; });
-      } else { setState(() { hataMesaji = "Server Error: ${response.statusCode}"; isLoading = false; }); }
+      await flutterTts.stop();
     } catch (e) {
-      debugPrint("Kelimeler alınamadı: $e");
-      if (mounted) setState(() { hataMesaji = "Connection problem. Please check your internet and try again."; isLoading = false; });
+      debugPrint("Okuma durdurulamadı: $e");
+    }
+  }
+
+  @override
+  void dispose() {
+    _okumayiDurdur();
+    super.dispose();
+  }
+
+  Future<void> kelimeleriGetir() async {
+    if (mounted) setState(() { isLoading = true; hataMesaji = ""; });
+    final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: (s) => alan(s, "ing").isNotEmpty && alan(s, "tr").isNotEmpty);
+    if (!mounted) return;
+    if (!sonuc.veriVar) {
+      setState(() { hataMesaji = icerikHataMetni(sonuc.durum, bosMetin: "Kelime listesi şu an boş görünüyor. Biraz sonra tekrar dene."); isLoading = false; });
+      return;
+    }
+    tumKelimeler = kelimeleriDuzenle(sonuc.satirlar);
+    _desteyiHazirla();
+    setState(() { isLoading = false; hataMesaji = ""; });
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 
@@ -241,14 +259,15 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
             child: isLoading
               ? Center(child: CircularProgressIndicator(color: theme.primaryColor))
               : hataMesaji.isNotEmpty
-                  ? Center(child: Text(hataMesaji, style: TextStyle(color: theme.textTheme.bodyLarge?.color, fontSize: 18), textAlign: TextAlign.center))
+                  ? IcerikYokGorunumu(mesaj: hataMesaji, onTekrarDene: kelimeleriGetir)
                   : Column(
                       children: [
                         _buildIlerlemeEkrani(theme),
                         Expanded(
                           child: Center(
                             child: kelimeDestesi.isEmpty
-                                ? _buildTebriklerEkrani(theme)
+                                // Hiç kart çalışılmadan deste boşsa süzgeç boş sonuç vermiştir.
+                                ? (ogrenilenKelimeler.isEmpty ? _buildBosSuzgecEkrani(theme) : _buildTebriklerEkrani(theme))
                                 : Stack(
                                     alignment: Alignment.center,
                                     children: [

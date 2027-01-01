@@ -64,7 +64,8 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   String _okumaMetni = "";
   List<String> _cumleler = [];
 
-  bool _metinYukleniyor = false;
+  // Seviye okunurken de true'dur: ilk metin gelene kadar düğmeler kilitli kalır.
+  bool _metinYukleniyor = true;
   int? _aktifOkumaIndex;
   int? _aktifDinlemeIndex;
   bool _isSpeaking = false;
@@ -94,6 +95,8 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   int _dinlemeNo = 0;
   int _metinIstegi = 0; // en son başlatılan metin isteği; eskiler yok sayılır
   bool _metinHatasi = false; // metin üretilemedi: ekranda pratik kartı yerine hata gösterilir
+  // Metin isteği yoldayken yenisi başlatılmaz: her istek ücretlidir.
+  bool _metinIsteniyor = false;
 
   final Map<int, Map<String, dynamic>> _kullaniciVerileri = {};
 
@@ -230,6 +233,16 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   }
 
   Future<void> _yeniMetinUret() async {
+    if (_metinIsteniyor) return;
+    _metinIsteniyor = true;
+    try {
+      await _metniIste();
+    } finally {
+      _metinIsteniyor = false;
+    }
+  }
+
+  Future<void> _metniIste() async {
     final int istek = ++_metinIstegi;
     _dinlemeyiIptalEt();
     try { await _flutterTts.stop(); } catch (_) {}
@@ -253,7 +266,9 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       final String gelenMetin = await _claude.sor(
         sistem: "You write short reading passages for English learners. Reply with the passage only: no title, no explanations, no markdown.",
         istem: "Write a short, interesting reading passage (about 40-50 words) in English. The vocabulary and grammar MUST be strictly at the $_seciliSeviye level. Only give me the text, no titles, no explanations.",
-        maxTokens: 600,
+        maxTokens: ClaudeServisi.okumaMetniTokenSiniri,
+        // Yarım metin pratik kartına düşmesin.
+        kesilirseHata: true,
       );
       yeniMetin = gelenMetin;
       yeniCumleler = cumlelereBol(gelenMetin);
@@ -534,6 +549,8 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
     if (kayit == null || !mounted) return;
     if (index != -1 && index >= _cumleler.length) return;
+    // Bu okumanın değerlendirmesi yoldaysa aynı istek ikinci kez gönderilmez.
+    if (kayit['degerlendiriliyor'] == true) return;
     setState(() => kayit['degerlendiriliyor'] = true);
 
     final String hedefMetin = index == -1 ? _okumaMetni : _cumleler[index];
@@ -750,6 +767,8 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                     IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white), onPressed: () => Navigator.pop(context)),
                     Text("Reading Practice", style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
                     PopupMenuButton<String>(
+                      // Metin yüklenirken seviye değiştirilemez: her seçim ücretli yeni istektir.
+                      enabled: !_metinYukleniyor,
                       icon: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(color: Colors.deepOrangeAccent.withValues(alpha: 0.2), shape: BoxShape.circle),
@@ -844,12 +863,15 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                 ),
                 child: Center(
                   child: ElevatedButton.icon(
-                    onPressed: _yeniMetinUret,
+                    // Metin yüklenirken kilitlidir: her dokunuş ücretli yeni istektir.
+                    onPressed: _metinYukleniyor ? null : _yeniMetinUret,
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text("Generate New Text"),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white.withValues(alpha: 0.1),
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: Colors.white.withValues(alpha: 0.05),
+                      disabledForegroundColor: Colors.white38,
                       padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))
                     ),

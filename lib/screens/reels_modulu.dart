@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 import '../core/globals.dart';
+import '../core/icerik_onbellek.dart';
 import '../core/video_onbellek.dart';
 
 /// Bir reels videosunun ekranda görünen adı. Tabloda (ya da favoride) `baslik` gibi bir ad
@@ -72,9 +72,22 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
     await favorileriKaydet();
   }
 
-  void _sil(Map<String, dynamic> sahne) {
+  Future<void> _sil(Map<String, dynamic> sahne) async {
+    // Yanlış dokunuşla favori kaybolmasın: önce sor.
+    final bool? onay = await showDialog<bool>(
+      context: context,
+      builder: (diyalog) => AlertDialog(
+        title: const Text("Favorilerden çıkarılsın mı?"),
+        content: Text('"${reelBasligi(sahne)}" favori listenden çıkarılacak.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(false), child: const Text("Vazgeç")),
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(true), child: const Text("Çıkar")),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
     setState(() => globalFavoriSahneler.remove(sahne));
-    favorileriKaydet();
+    await favorileriKaydet();
   }
 
   Future<void> _oynat(int index) async {
@@ -126,7 +139,8 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
                 ),
-                child: ListTile(
+                // Dokunma dalgası arka plan renginin altında kalmasın diye kendi Material katmanı.
+                child: Material(type: MaterialType.transparency, borderRadius: BorderRadius.circular(20), clipBehavior: Clip.antiAlias, child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   // Videonun ilk karesi: ad ile içerik birbirine karışmasın.
                   leading: _ReelOnizleme(url: url),
@@ -148,7 +162,7 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
                     ],
                   ),
                   onTap: () => _oynat(index),
-                ),
+                )),
               );
             }
           ),
@@ -331,21 +345,21 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
   }
 
   Future<void> _videolariGetir() async {
-    final url = Uri.parse('https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY/VIDEO');
-    try {
-      final response = await http.get(url).timeout(const Duration(seconds: 30));
-      if (!mounted) return;
-      if (response.statusCode == 200) {
-        final List<dynamic> gelenVeri = jsonListeCoz(response).where((satir) => alan(satir, "videoUrl").isNotEmpty).toList();
-        gelenVeri.shuffle();
-        setState(() { _sahneler = gelenVeri; _isLoading = false; });
-        _videolariHazirla();
-      } else {
-        setState(() { _hataMesaji = "Sunucu Hatası: ${response.statusCode}"; _isLoading = false; });
-      }
-    } catch (e) {
-      debugPrint("Videolar alınamadı: $e");
-      if (mounted) setState(() { _hataMesaji = "Bağlantı Hatası: İnternetinizi kontrol edin."; _isLoading = false; });
+    if (mounted) setState(() { _isLoading = true; _hataMesaji = ""; });
+    bool dolu(dynamic satir) => alan(satir, "videoUrl").isNotEmpty;
+    final sonuc = await IcerikOnbellek.getir('VIDEO', satirGecerli: dolu);
+    if (!mounted) return;
+    if (!sonuc.veriVar) {
+      setState(() { _hataMesaji = icerikHataMetni(sonuc.durum, bosMetin: "Henüz video eklenmemiş. Biraz sonra tekrar dene."); _isLoading = false; });
+      return;
+    }
+    final List<dynamic> gelenVeri = sonuc.satirlar.where(dolu).toList();
+    gelenVeri.shuffle();
+    setState(() { _sahneler = gelenVeri; _isLoading = false; });
+    _videolariHazirla();
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 
@@ -365,6 +379,8 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
     if (_isLoading) {
       return Scaffold(
         backgroundColor: Colors.black,
+        // Yükleme sürerken de görünür bir geri yolu olsun.
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -377,8 +393,14 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
         )
       );
     }
-    if (_hataMesaji.isNotEmpty) return Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0), body: Center(child: Text(_hataMesaji, style: const TextStyle(color: Colors.white))));
-    if (_sahneler.isEmpty) return  Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0), body: const Center(child: Text("Excel tablonda henüz video yok.", style: TextStyle(color: Colors.white))));
+    if (_hataMesaji.isNotEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)),
+        body: IcerikYokGorunumu(mesaj: _hataMesaji, onTekrarDene: _videolariGetir, yaziRengi: Colors.white, vurguRengi: Colors.pinkAccent),
+      );
+    }
+    if (_sahneler.isEmpty) return Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)), body: const Center(child: Text("Gösterilecek video yok.", style: TextStyle(color: Colors.white))));
 
     return Scaffold(
       backgroundColor: Colors.black,

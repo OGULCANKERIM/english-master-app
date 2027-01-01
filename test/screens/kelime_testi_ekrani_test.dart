@@ -21,8 +21,8 @@ void main() {
     }
   }
 
-  Future<void> ekraniAc(WidgetTester tester, List<dynamic> liste) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+  Future<void> ekraniAc(WidgetTester tester, List<dynamic> liste, {Size boyut = const Size(1080, 2400)}) async {
+    tester.view.physicalSize = boyut;
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[0], home: TestEkrani(tumKelimeler: liste)));
@@ -127,6 +127,26 @@ void main() {
     expect(find.text('Select Level for Quiz'), findsOneWidget);
   });
 
+  testWidgets('sonuç penceresi geri tuşuyla kapanınca da giriş ekranına dönülür', (tester) async {
+    await ekraniAc(tester, kelimeler(5));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text(dogruCevap(tester)));
+      await bekle(tester, 1700);
+    }
+    expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+    // Pencerenin arkasında olmayan bir soru numarası görünmez.
+    expect(find.text('Question: 6 / 5'), findsNothing);
+
+    // Telefonun geri tuşu.
+    await tester.binding.handlePopRoute();
+    await bekle(tester);
+    expect(find.text('Test Finished! 🎉'), findsNothing);
+    expect(find.text('Select Level for Quiz'), findsOneWidget);
+    expect(find.textContaining('Question:'), findsNothing);
+  });
+
   testWidgets('ondan az kelime varsa test kelime sayısı kadar sürer', (tester) async {
     await ekraniAc(tester, kelimeler(5));
     await tester.tap(find.text('START TEST'));
@@ -138,5 +158,36 @@ void main() {
       await bekle(tester, 1700);
     }
     expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+  });
+
+  testWidgets('kısa ekranda dört şık da ekranda görünür ve dördüncüye dokunulabilir', (tester) async {
+    // 360x560 dp: küçük bir telefonun durum ve gezinme çubukları düşülmüş alanı.
+    await ekraniAc(tester, kelimeler(12), boyut: const Size(720, 1120));
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+
+    final secenekler = find.textContaining(RegExp(r'^anlam\d+$'));
+    expect(secenekler, findsNWidgets(4));
+    final dugmeler = find.byType(ElevatedButton);
+    expect(dugmeler, findsNWidgets(4));
+    for (var i = 0; i < 4; i++) {
+      final kutu = tester.getRect(dugmeler.at(i));
+      expect(kutu.bottom, lessThanOrEqualTo(560), reason: '${i + 1}. şık ekrandan taşıyor');
+      expect(kutu.height, greaterThanOrEqualTo(40), reason: '${i + 1}. şık dokunulamayacak kadar kısa');
+    }
+    // Nova düğmesi soru sürerken şıkların üstüne binmez.
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.tap(dugmeler.at(3));
+    await bekle(tester, 1700);
+    expect(find.text('Question: 2 / 10'), findsOneWidget);
+  });
+
+  testWidgets('uzun ekranda şıklar eski boyunda kalır, giriş ekranında Nova düğmesi durur', (tester) async {
+    await ekraniAc(tester, kelimeler(12));
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    await tester.tap(find.text('START TEST'));
+    await bekle(tester);
+    expect(tester.getSize(find.byType(ElevatedButton).first).height, 65);
   });
 }

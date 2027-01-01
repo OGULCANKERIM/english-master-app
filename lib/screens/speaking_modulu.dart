@@ -10,6 +10,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
+import '../core/ekran_acik.dart';
 import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/konusma_tanima.dart';
@@ -44,7 +45,7 @@ class KonusmaPratigiEkrani extends StatefulWidget {
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
 }
 
-class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
+class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with WidgetsBindingObserver {
   late final stt.SpeechToText _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
   bool _speechHazir = false;
   // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle
@@ -75,11 +76,19 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   String _dinlemeOncesiMetin = '';
 
   final List<Map<String, String>> _mesajlar = [];
+  // Sohbet listesinin kaydırması (bkz. speaking/sohbet_gorunumu.dart, _altaKaydir).
+  final ScrollController _kaydirma = ScrollController();
+  // Liste en altta mı duruyor. Kullanıcı eski mesajları okumak için yukarı kaydırdıysa false
+  // olur; o zaman gelen yanıt listeyi zorla aşağı çekmez.
+  bool _altaYapisik = true;
+  // Listenin son çizilen yüksekliği; klavye ya da yazma göstergesi daraltınca fark edilir.
+  double _listeYuksekligi = 0;
   bool _aiDusunuyor = false;
   bool _ipucuBekleniyor = false;
   bool _konuSecimEkraninda = true;
 
-  // Claude'a her istekte gönderilen sohbet geçmişi (user / assistant sırayla, düz metin).
+  // Sohbetin Claude geçmişi (user / assistant sırayla, düz metin); isteğe son mesajları gider
+  // (bkz. core/konusma_istemi.dart, gonderilecekGecmis).
   final List<Map<String, dynamic>> _sohbetGecmisi = [];
   // Açık sohbetin sistem metni (karakter + seviye + konu); sohbet başlarken belirlenir.
   String _aktifSistem = "";
@@ -87,6 +96,12 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   int _sohbetNo = 0;
   final List<KayitliSohbet> _kayitliSohbetler = [];
   static const String _kayitAnahtari = 'konusmaKayitlari';
+  // Açık sohbetin kayıtlı sohbetler listesindeki kaydı; sohbet henüz saklanmadıysa null.
+  // Sohbet her öğretmen yanıtında saklandığı için aynı sohbet listeye ikinci kez eklenmesin
+  // diye tutulur: kayıt varsa yerinde güncellenir.
+  KayitliSohbet? _acikKayit;
+  // Açık sohbetin en son saklanan geçmiş uzunluğu; yeni yanıt gelmediyse yeniden yazılmaz.
+  int _saklananUzunluk = 0;
 
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
@@ -113,6 +128,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   @override
   void initState() {
     super.initState();
+    // Uygulama arka plana geçince haber alınır (bkz. didChangeAppLifecycleState).
+    WidgetsBinding.instance.addObserver(this);
     _flutterTts = FlutterTts();
 
     _seciliKategori = _kategoriHavuzu.keys.first;
@@ -176,7 +193,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     }
   }
 
-  /// Açık sohbette kullanıcı en az bir şey söylediyse onu kayıtlı sohbetlere ekler.
+  /// Açık sohbette kullanıcı en az bir yanıt aldıysa onu kayıtlı sohbetlere yazar. Her öğretmen
+  /// yanıtından sonra, başka sohbete geçerken, uygulama arka plana geçerken ve ekrandan
+  /// çıkarken çağrılır; uygulama yarıda kapansa da o ana kadarki konuşma kaybolmaz.
   void _acikSohbetiSakla() {
     // Yanıtı gelmemiş son mesaj ile hata/uyarı balonları saklanmaz; kullanıcı hiç yanıt
     // almadıysa (yalnızca açılış cümlesi varsa) saklanacak bir sohbet yoktur.
@@ -187,8 +206,17 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       sistem: _aktifSistem,
       gecmis: _sohbetGecmisi,
     );
-    if (kayit == null) return;
-    _kayitliSohbetler.add(kayit);
+    // Son saklamadan beri yeni yanıt yoksa yazılacak bir şey de yoktur.
+    if (kayit == null || kayit.gecmis.length == _saklananUzunluk) return;
+    final KayitliSohbet? onceki = _acikKayit;
+    final int yer = onceki == null ? -1 : _kayitliSohbetler.indexOf(onceki);
+    if (yer >= 0) {
+      _kayitliSohbetler[yer] = kayit;
+    } else {
+      _kayitliSohbetler.add(kayit);
+    }
+    _acikKayit = kayit;
+    _saklananUzunluk = kayit.gecmis.length;
     _sohbetleriKaydet();
   }
 
@@ -198,6 +226,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       _seciliKonu = konu;
       _konuSecimEkraninda = false;
     });
+    // Sohbet boyunca ekrana dokunulmasa da ekran kapanmaz; kapanırsa ses ve mikrofon kesilir.
+    ekraniAcikTut(true);
     _yeniSohbetBaslat();
   }
 
@@ -205,7 +235,11 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _acikSohbetiSakla();
     _dinlemeyiIptalEt();
     _sohbetNo++;
+    // Yeni sohbetin henüz kaydı yoktur.
+    _acikKayit = null;
+    _saklananUzunluk = 0;
 
+    _altaYapisik = true;
     setState(() {
       _mesajlar.clear();
       _sohbetGecmisi.clear();
@@ -218,13 +252,19 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
 
   void _eskiSohbetiYukle(int index) {
     if (index < 0 || index >= _kayitliSohbetler.length) return;
-    // Açık sohbet kaybolmasın; eklenen kayıt listenin sonuna gider, index değişmez.
+    // Açık sohbet kaybolmasın; kaydı yerinde güncellenir ya da sona eklenir, index değişmez.
     _acikSohbetiSakla();
     _dinlemeyiIptalEt();
     _flutterTts.stop();
+    // Açılan sohbet listeden silinmez (uygulama kapanırsa kaybolmasın); en yeni sohbet olarak
+    // sona taşınır ve sohbet sürdükçe aynı kayıt güncellenir.
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
+    _kayitliSohbetler.add(kayit);
+    _acikKayit = kayit;
+    _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
+    ekraniAcikTut(true);
     setState(() {
       _konuSecimEkraninda = false;
       // Sohbet kendi konusu, karakteri ve seviyesiyle açılır; eski kayıtlarda bunlar yoksa
@@ -250,12 +290,32 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
         ..addAll(kayit.gecmis.map((m) => Map<String, dynamic>.from(m)));
     });
     _sohbetleriKaydet();
+    // Sohbet son mesajından açılır.
+    _altaKaydir(zorla: true, aninda: true);
     Navigator.pop(context);
   }
 
-  void _sohbetiSil(int index) {
+  /// Kayıtlı sohbeti onay alarak siler; silinen sohbet geri getirilemez.
+  Future<void> _sohbetiSil(int index) async {
     if (index < 0 || index >= _kayitliSohbetler.length) return;
-    setState(() => _kayitliSohbetler.removeAt(index));
+    final KayitliSohbet silinen = _kayitliSohbetler[index];
+    final String ad = silinen.konu.isNotEmpty ? '"${silinen.konu}" sohbeti' : 'Bu sohbet';
+    final bool? onay = await showDialog<bool>(
+      context: context,
+      builder: (diyalog) => AlertDialog(
+        title: const Text('Sohbet silinsin mi?'),
+        content: Text('$ad bu telefondan silinir ve geri getirilemez.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    // Pencere açıkken liste değişmiş olabilir; sıra numarasıyla değil kaydın kendisiyle silinir.
+    if (onay != true || !mounted || !_kayitliSohbetler.contains(silinen)) return;
+    // Açık sohbetin kaydı silindiyse yeni bir yanıt gelmedikçe yeniden saklanmaz.
+    if (identical(silinen, _acikKayit)) _acikKayit = null;
+    setState(() => _kayitliSohbetler.remove(silinen));
     _sohbetleriKaydet();
   }
 
@@ -281,7 +341,11 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   }
 
   void _mesajEkle(String gonderen, String metin) {
-    if (mounted) setState(() => _mesajlar.add({"gonderen": gonderen, "metin": metin, "ceviriGoster": "false"}));
+    if (!mounted) return;
+    setState(() => _mesajlar.add({"gonderen": gonderen, "metin": metin, "ceviriGoster": "false"}));
+    // Kullanıcının kendi mesajı her zaman görünür; gelen yanıt, kullanıcı yukarıda eski
+    // mesajları okumuyorsa görünür.
+    _altaKaydir(zorla: gonderen == "Sen");
   }
 
   Future<void> _ceviriYap(int index, String metin) async {
@@ -298,8 +362,13 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
         sistem: "You are a translator. Translate the user's English text into natural Turkish. Reply with only the translation, nothing else.",
         istem: metin,
         maxTokens: 800,
+        // Yarım çeviri tam çeviri gibi saklanmasın; hata verir, kullanıcı yeniden ister.
+        kesilirseHata: true,
       );
-      if (mounted) setState(() { mesaj["ceviri"] = ceviri; mesaj["ceviriGoster"] = "true"; });
+      if (!mounted) return;
+      setState(() { mesaj["ceviri"] = ceviri; mesaj["ceviriGoster"] = "true"; });
+      // Son mesajın çevirisi ekranın altında kalmasın.
+      if (identical(_mesajlar.lastOrNull, mesaj)) _altaKaydir();
     } on ClaudeHatasi catch (e) {
       if (!mounted) return;
       setState(() => mesaj["ceviriGoster"] = "false");
@@ -322,6 +391,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
         sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. $ipucuGuvenlikKurali Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",
         maxTokens: 400,
+        kesilirseHata: true,
       );
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;
@@ -386,11 +456,20 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "user", "content": mesaj.trim()});
     String? hata;
     try {
-      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
+      // Uzun sohbette yalnızca son mesajlar gider; ekranda ve kayıtta sohbetin tamamı kalır.
+      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: gonderilecekGecmis(_sohbetGecmisi));
       if (!guncel()) return;
-      _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
-      _mesajEkle("AI", yanit.metin);
-      _sesliOku(yanit.metin);
+      // Token sınırına takılan yanıt son tam cümlesinde kesilir; yarım cümle okunmaz, saklanmaz
+      // ve sonraki isteklere gitmez. Hiç tam cümle yoksa yanıt alınamamış sayılır.
+      final String metin = yanit.kesildi ? tamCumleyeKirp(yanit.metin) : yanit.metin;
+      if (metin.isEmpty) throw const ClaudeHatasi(ClaudeServisi.yanitKesildiMesaji);
+      _sohbetGecmisi.add({"role": "assistant", "content": metin});
+      _mesajEkle("AI", metin);
+      // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
+      _acikSohbetiSakla();
+      // Kullanıcı bu arada konu ekranına döndüyse ya da uygulama arka plandaysa yanıt
+      // seslendirilmez; sohbette yazılı durur.
+      if (_onPlanda && !_konuSecimEkraninda) _sesliOku(metin);
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;
     } catch (e) {
@@ -407,8 +486,39 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     setState(() => _aiDusunuyor = false);
   }
 
+  /// Kısa odak kaybı da (inactive) önde sayılır; bkz. [_onPlanda].
+  static bool _ondeMi(AppLifecycleState durum) =>
+      durum == AppLifecycleState.resumed || durum == AppLifecycleState.inactive;
+
+  /// Uygulama önde mi (ekranı görünüyor mu). Durum henüz bildirilmediyse önde sayılır.
+  ///
+  /// Bildirim perdesi, izin penceresi ya da ses paneli açılınca uygulama ekranda durduğu hâlde
+  /// odağı yitirir (inactive); bu da önde sayılır, yoksa öğretmenin sesi cümlenin ortasında kesilir.
+  bool get _onPlanda {
+    final AppLifecycleState? durum = WidgetsBinding.instance.lifecycleState;
+    return durum == null || _ondeMi(durum);
+  }
+
+  /// Uygulama arka plana geçince (başka uygulama, ana ekran, ekran kilidi) mikrofon ve öğretmenin
+  /// sesi kapanır, konuşma saklanır. Söylenen yazı kutusunda kalır ama gönderilmez; geri gelince
+  /// dinleme kendiliğinden başlamaz, mikrofona yeniden dokunulur.
+  ///
+  /// Kısa odak kaybında (inactive) hiçbir şey kesilmez. Arka plana geçerken telefon inactive'in
+  /// ardından hidden ve paused yollar; susma o zaman olur.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_ondeMi(state)) return;
+    final bool dinliyordu = _isListening;
+    _dinlemeyiIptalEt();
+    _flutterTts.stop();
+    _acikSohbetiSakla();
+    // Mikrofon düğmesi "dinliyor" görünüp kalmasın.
+    if (dinliyordu && mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Ekrandan çıkınca sohbet saklanır; öğretmen konuşmaya ve mikrofon dinlemeye devam etmez.
     _acikSohbetiSakla();
     _sohbetNo++;
@@ -416,6 +526,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sessizlikSayaci?.cancel();
     _speechToText.cancel();
     _flutterTts.stop();
+    // Ekran başka ekranlarda telefonun kendi zaman aşımıyla kapanır.
+    ekraniAcikTut(false);
+    _kaydirma.dispose();
     _yazi.dispose();
     _yaziOdak.dispose();
     _sesDuzeyi.dispose();
@@ -442,10 +555,12 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     );
   }
 
-  /// Sohbetten konu ekranına döner; öğretmen susar, mikrofon kapanır.
+  /// Sohbetten konu ekranına döner; öğretmen susar, mikrofon kapanır, ekran yeniden telefonun
+  /// kendi zaman aşımıyla kapanır.
   void _konuEkraninaDon() {
     _dinlemeyiIptalEt();
     _flutterTts.stop();
+    ekraniAcikTut(false);
     setState(() => _konuSecimEkraninda = true);
   }
 }

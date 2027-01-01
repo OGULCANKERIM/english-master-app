@@ -103,10 +103,17 @@ KURALLAR:
             "if it keeps happening, install the new version of the app or tell your teacher.",
       };
 
+  /// Yapay zekâ uzaktan kapatıldığında (Remote Config `ai_acik`) gösterilen cümle.
+  static String novaAiKapaliCumlesi(NovaDili dil) => switch (dil) {
+        NovaDili.turkce => ClaudeServisi.aiKapaliMesaji,
+        NovaDili.ingilizce => "AI is temporarily turned off right now. Try again later.",
+      };
+
   /// Ekrana özel canlı tavsiye. Hiçbir durumda hata atmaz; sorun olursa yedek bir cümle döner.
   static Future<String> getLiveAdviceForScreen(String screenName, {dynamic data, ClaudeServisi? servis}) async {
     final ClaudeServisi claude = servis ?? ClaudeServisi.varsayilan;
     final NovaDili dil = await novaDiliniOku();
+    if (!claude.aiAcik) return novaAiKapaliCumlesi(dil);
     if (!claude.anahtarVar) return novaKapaliCumlesi(dil, ClaudeServisi.anahtarYokMesaji);
 
     final String userName = _kullaniciAdi(dil);
@@ -118,11 +125,12 @@ KURALLAR:
         istem: dil == NovaDili.turkce
             ? "Şu an için canlı tavsiyeni ver."
             : "Give me your live advice for this moment.",
-        maxTokens: 400,
+        maxTokens: ClaudeServisi.tavsiyeTokenSiniri,
       );
     } on ClaudeHatasi catch (e) {
       // Bağlantı sorunu geçicidir; anahtar/model gibi kalıcı sorunlar ise açıkça söylenir.
       // Teknik ayrıntıyı servis hata ayıklama kipinde günlüğe zaten yazar.
+      if (e.kullaniciMesaji == ClaudeServisi.aiKapaliMesaji) return novaAiKapaliCumlesi(dil);
       if (!e.baglantiSorunu) return novaKapaliCumlesi(dil, e.kullaniciMesaji);
       return novaYedekCumlesi(dil, ad: userName);
     } catch (e) {

@@ -8,6 +8,7 @@ bağlantı verir.
 | Uygulama ne yapar, nasıl çalıştırılır | [README](../README.md) |
 | Kod nasıl düzenli, veri nerede durur, hangi dış servisler var | [Mimari](mimari.md) |
 | Firebase, GitHub Secrets ve anahtarların ilk kurulumu | [Kurulum](kurulum.md) |
+| Yapay zekâyı uzaktan kapatma, model, duyuru ve içerik adresi | [Kurulum: uzaktan yönetim](kurulum.md#uzaktan-yönetim-remote-config) |
 | Bir değişiklik nasıl yapılır, commit ve dal kuralları | [Katkı rehberi](../CONTRIBUTING.md) |
 | Yeni sürüm nasıl çıkar, sorun olursa nasıl geri alınır | [Sürüm süreci](surum-sureci.md) |
 | Telefonda neyi, nasıl deneyeceğim | [Test planı](test-plani.md) |

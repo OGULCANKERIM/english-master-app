@@ -140,6 +140,7 @@ class _ProfilFormuState extends State<ProfilFormu> {
     if (_cikiliyor) return;
     final gezgin = Navigator.of(context);
     final mesajci = ScaffoldMessenger.of(context);
+    if (!await cikisOnayiIste(context) || !mounted) return;
     setState(() => _cikiliyor = true);
     try {
       await HesapServisi.cikisYap();

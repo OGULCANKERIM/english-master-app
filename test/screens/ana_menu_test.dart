@@ -4,17 +4,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeni_english/core/guncelleme.dart';
+import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 import 'package:yeni_english/hesap/mesaj_rozeti.dart';
 import 'package:yeni_english/hesap/sohbet_ekrani.dart';
 import 'package:yeni_english/screens/ana_menu.dart';
+
+import '../core/sahte_uzak_ayar.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // Testte internet yok; yazı tipi indirmeye çalışılmasın.
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    UzakAyar.sifirla();
+    guncellemeDurumunuSifirla();
+  });
+  tearDown(() {
+    UzakAyar.sifirla();
+    guncellemeDurumunuSifirla();
+  });
 
   /// Menüyü verilen ekran boyutunda açar; çizim sırasında bildirilen hataları döndürür.
   /// Nova düğmesi sürekli döndüğü için pumpAndSettle yerine sabit pump kullanılır.
@@ -291,5 +303,217 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Eğitmenim'), findsOneWidget);
     tutamac.dispose();
+  });
+
+  group('duyuru şeridi (Remote Config)', () {
+    const boyut = Size(412, 915);
+
+    testWidgets('duyuru yokken şerit çizilmez', (tester) async {
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: ''});
+      await menuyuAc(tester, boyut);
+      expect(find.byTooltip('Duyuruyu kapat'), findsNothing);
+      expect(find.byIcon(Icons.campaign_rounded), findsNothing);
+    });
+
+    testWidgets('duyuru başlığın altında, karşılamanın üstünde çıkar ve taşmaz', (tester) async {
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'Cuma günü ders yok.'});
+      final hatalar = await menuyuAc(tester, boyut);
+      expect(find.text('Cuma günü ders yok.'), findsOneWidget);
+      final serit = tester.getRect(find.text('Cuma günü ders yok.'));
+      expect(serit.top, greaterThan(tester.getRect(find.text('ENGLISH\nMASTER')).bottom));
+      expect(serit.bottom, lessThan(tester.getRect(find.text('Welcome, Guest')).top));
+      expect(hatalar.where(yatayTasma), isEmpty);
+    });
+
+    testWidgets('çok uzun duyuru kırpılır, en çok iki satır yer tutar, dar ekranda taşmaz', (tester) async {
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'Uzun duyuru ' * 100});
+      final hatalar = await menuyuAc(tester, const Size(360, 640));
+      final yazi = tester.widget<Text>(find.textContaining('Uzun duyuru'));
+      expect(yazi.data!.runes.length, duyuruEnCokKarakter);
+      expect(yazi.maxLines, 2);
+      expect(tester.getSize(find.textContaining('Uzun duyuru')).height, lessThan(50));
+      expect(hatalar.where(yatayTasma), isEmpty);
+    });
+
+    testWidgets('kapatılan duyuru yeniden gösterilmez; metin değişince yeniden çıkar', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'Birinci duyuru'});
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      await tester.tap(find.byTooltip('Duyuruyu kapat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Birinci duyuru'), findsNothing);
+      expect((await SharedPreferences.getInstance()).getString(kapatilanDuyuruAnahtari), 'Birinci duyuru');
+
+      // Uygulama yeniden açılır: aynı duyuru gelir, gösterilmez.
+      await tester.pumpWidget(const SizedBox());
+      UzakAyar.sifirla();
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(UzakAyar.deger.duyuru, 'Birinci duyuru');
+      expect(find.text('Birinci duyuru'), findsNothing);
+
+      // Sahibi metni değiştirir: yeni duyuru gösterilir.
+      await tester.pumpWidget(const SizedBox());
+      UzakAyar.sifirla();
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'İkinci duyuru'});
+      await menuyuAc(tester, boyut);
+      expect(find.text('İkinci duyuru'), findsOneWidget);
+    });
+
+    testWidgets('şeride dokununca duyurunun tamamı pencerede açılır; kapatma düğmesi yalnızca şeridi kapatır', (tester) async {
+      final String uzun = 'Cumartesi dersi ertelendi, yeni saat pazar. ' * 3 + 'Gelemeyen yazsın.';
+      expect(uzun.length, greaterThan(140));
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: uzun});
+      await menuyuAc(tester, const Size(360, 640));
+      expect(find.text(uzun), findsOneWidget);
+      expect(find.text('Duyuru'), findsNothing);
+
+      await tester.tap(find.text(uzun));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsOneWidget);
+      // Biri şeritte (iki satır), biri pencerede (tamamı).
+      expect(find.text(uzun), findsNWidgets(2));
+      final pencere = tester.widget<Text>(find.descendant(of: find.byType(AlertDialog), matching: find.text(uzun)));
+      expect(pencere.maxLines, isNull);
+
+      await tester.tap(find.text('TAMAM'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsNothing);
+      expect(find.text(uzun), findsOneWidget);
+
+      // Kapatma düğmesi pencere açmaz, şeridi kapatır.
+      await tester.tap(find.byTooltip('Duyuruyu kapat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsNothing);
+      expect(find.text(uzun), findsNothing);
+    });
+
+    testWidgets('Remote Config okunamazsa menü duyurusuz açılır', (tester) async {
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(cekimHatasi: true);
+      await menuyuAc(tester, boyut);
+      expect(find.byTooltip('Duyuruyu kapat'), findsNothing);
+      expect(find.text('Welcome, Guest'), findsOneWidget);
+      expect(find.text('My\nTutor'), findsOneWidget);
+    });
+  });
+
+  group('güncelleme penceresi (Remote Config current_version)', () {
+    const boyut = Size(412, 915);
+
+    testWidgets('uzak sürüm yeniyse pencere açılır', (tester) async {
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'});
+      await menuyuAc(tester, boyut);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+      expect(find.text('SONRA'), findsOneWidget);
+    });
+
+    testWidgets('uzak sürüm aynı, eski ya da boşsa pencere açılmaz', (tester) async {
+      for (final surum in ['', '0.0.1', 'bozuk']) {
+        UzakAyar.sifirla();
+        guncellemeDurumunuSifirla();
+        UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: surum});
+        await menuyuAc(tester, boyut);
+        expect(find.text('GÜNCELLE'), findsNothing, reason: surum);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    /// Uygulamayı arka plana alıp yeniden öne getirir.
+    Future<void> arkaPlanaAlipDon(WidgetTester tester) async {
+      for (final durum in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(durum);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('açılışta çekilemezse uygulama öne gelince yeniden denenir ve pencere açılır', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      okuyucu.cekimHatasi = false;
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+
+      // "SONRA" denince aynı sürüm için pencere bu oturumda yeniden açılmaz.
+      await tester.tap(find.text('SONRA'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await arkaPlanaAlipDon(tester);
+      expect(find.text('GÜNCELLE'), findsNothing);
+    });
+
+    testWidgets('uygulama açıkken değişen duyuru ve sürüm, öne gelince telefona iner', (tester) async {
+      DateTime an = DateTime(2026, 5, 1, 10);
+      UzakAyar.saat = () => an;
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'Eski duyuru'});
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(find.text('Eski duyuru'), findsOneWidget);
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      okuyucu.guncel = {uzakAlanDuyuru: 'Yeni duyuru', uzakAlanGuncelSurum: '99.0.0'};
+      // Tazeleme aralığı dolmadan ağa gidilmez.
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 1);
+      expect(find.text('Eski duyuru'), findsOneWidget);
+
+      an = an.add(uzakAyarTazelemeAraligi + const Duration(minutes: 1));
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(find.text('Yeni duyuru'), findsOneWidget);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+    });
+
+    testWidgets('üstte başka ekran varken pencere açılmaz; ana menüye dönülünce açılır', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+
+      final NavigatorState gezgin = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(gezgin.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Alıştırma')))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Alıştırma'), findsOneWidget);
+
+      okuyucu.cekimHatasi = false;
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(UzakAyar.deger.guncelSurum, '99.0.0');
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      gezgin.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Alıştırma'), findsNothing);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+    });
+
+    testWidgets('çekim başarısızsa pencere açılmaz; sonraki açılışta yeniden denenir', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      okuyucu.cekimHatasi = false;
+      await menuyuAc(tester, boyut);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+      expect(okuyucu.cekimSayisi, 2);
+    });
   });
 }
