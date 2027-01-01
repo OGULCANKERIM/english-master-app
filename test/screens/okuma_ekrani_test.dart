@@ -266,6 +266,43 @@ void main() {
     await ekraniKapat(tester);
   });
 
+  testWidgets('okur okumaz durdurulursa geç gelen son sonuç kaybolmaz, değerlendirilir', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    // Telefon henüz hiçbir ara sonuç yollamadan öğrenci durdurur: telefon "sonuçsuz bitti" der.
+    await tester.tap(find.byIcon(Icons.stop_rounded));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(kanal.sayi('stop'), 1);
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing, reason: 'son sonuç beklenmeli');
+
+    // Söz birkaç yüz ms sonra gelir.
+    await kanal.soz('hello there', son: true);
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+    expect(find.text('Great reading.'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('hiçbir şey söylemeden durdurulursa kısa beklemeden sonra öğrenci uyarılır', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await tester.tap(find.byIcon(Icons.stop_rounded));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsOneWidget);
+    expect(degerlendirilenler, isEmpty);
+    expect(find.text('You said:'), findsNothing);
+    await ekraniKapat(tester);
+  });
+
   testWidgets('hiçbir şey duyulmazsa kart eski hâline döner ve öğrenci uyarılır', (tester) async {
     await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
 

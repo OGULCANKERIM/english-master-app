@@ -80,6 +80,8 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   final DikteMetni _dikte = DikteMetni();
   // Bir dinleme parçası sürüyor mu (aynı parçanın bitişi iki kez işlenmesin diye).
   bool _parcaAcik = false;
+  // Süren parçada telefondan en az bir sonuç geldi mi.
+  bool _parcadaSonucVar = false;
   // Kayıt durduruldu, son sonuç bekleniyor.
   bool _sonlandiriliyor = false;
   Completer<void>? _bitisBekleyen;
@@ -184,14 +186,20 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
 
   void _durumGeldi(String durum) {
     if (durum != 'done') return;
-    // "done" son sonuçtan sonra gelir. Kayıt durdurulmuşsa bekleyen bitiş haber alır;
-    // sürüyorsa telefon kısa bir sessizlikte parçayı kendiliğinden bitirmiştir.
-    if (_sonlandiriliyor) {
-      final Completer<void>? bekleyen = _bitisBekleyen;
-      if (bekleyen != null && !bekleyen.isCompleted) bekleyen.complete();
+    // Kayıt sürüyorsa telefon kısa bir sessizlikte parçayı kendiliğinden bitirmiştir.
+    if (!_sonlandiriliyor) {
+      _parcaBitti();
       return;
     }
-    _parcaBitti();
+    // Kayıt durdurulmuş, son sonuç bekleniyor. Parçada sonuç geldiyse "done" son sonuçtan
+    // sonra gelir: beklenen bitiştir. Henüz hiç sonuç gelmediyse telefon "done"ı hemen,
+    // son sonucu ise ondan sonra yollar; o durumda bitişi son sonuç (ya da süre) haber verir.
+    if (_parcadaSonucVar) _bitisiHaberVer();
+  }
+
+  void _bitisiHaberVer() {
+    final Completer<void>? bekleyen = _bitisBekleyen;
+    if (bekleyen != null && !bekleyen.isCompleted) bekleyen.complete();
   }
 
   void _hataGeldi(SpeechRecognitionError hata) {
@@ -356,6 +364,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     final int buDinleme = _dinlemeNo;
     final int? index = _aktifDinlemeIndex;
     _parcaAcik = true;
+    _parcadaSonucVar = false;
     await _speechToText.listen(
       onResult: (sonuc) {
         // Başka kayda geçildiyse ya da değerlendirme başladıysa geç gelen sonuç yok sayılır.
@@ -363,8 +372,11 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
         if (_aktifDinlemeIndex == null && !_sonlandiriliyor) return;
         final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
         if (kayit == null) return;
+        _parcadaSonucVar = true;
         _dikte.parcaGuncelle(sonuc.recognizedWords);
         if (_dikte.metin.isNotEmpty) setState(() => kayit['okuma'] = _dikte.metin);
+        // Durdurulan kaydın beklenen son sonucu geldi.
+        if (_sonlandiriliyor && sonuc.finalResult) _bitisiHaberVer();
       },
       localeId: _yerelKimlik,
       pauseFor: const Duration(seconds: 3),
@@ -428,8 +440,13 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     }
     try { await _speechToText.stop(); } catch (e) { debugPrint("Dinleme durdurulamadı: $e"); }
     // Süren parçanın son sonucu durdurduktan biraz sonra gelir; yarım metin puanlanmasın diye
-    // telefon "bitti" diyene kadar (en çok 2,5 sn) beklenir.
-    if (parcaSuruyordu) await bitis.future.timeout(const Duration(milliseconds: 2500), onTimeout: () {});
+    // telefon "bitti" diyene kadar (en çok 2,5 sn) beklenir. Parçada henüz hiç sonuç gelmediyse
+    // (öğrenci okur okumaz durdurdu) telefon "bitti"yi hemen der, sözü ardından yollar; söz
+    // kaybolmasın diye o durumda son sonuç kısa bir süre (en çok 0,8 sn) beklenir.
+    if (parcaSuruyordu) {
+      final Duration enCok = Duration(milliseconds: _parcadaSonucVar ? 2500 : 800);
+      await bitis.future.timeout(enCok, onTimeout: () {});
+    }
     // Bu arada kayıt iptal edildiyse (yeni metin, kart sıfırlama, çıkış) yapılacak bir şey yoktur.
     if (!mounted || buDinleme != _dinlemeNo) return;
     _sonlandiriliyor = false;
