@@ -636,6 +636,137 @@ void main() {
     await ekraniKapat(tester);
   });
 
+  group('metin yüklenirken ücretli istek yinelenmez', () {
+    // Metin isteklerini sayar ve [yanitBekleyen] tamamlanana kadar bekletir.
+    ({ClaudeServisi servis, int Function() istekSayisi}) sayanClaude(Completer<void> Function() yanitBekleyen) {
+      var sayi = 0;
+      final servis = ClaudeServisi(
+        anahtar: 'test-anahtar',
+        model: 'claude-haiku-5-5',
+        istemci: MockClient((_) async {
+          sayi++;
+          await yanitBekleyen().future;
+          return yanit(metin);
+        }),
+      );
+      return (servis: servis, istekSayisi: () => sayi);
+    }
+
+    ElevatedButton yeniMetinDugmesi(WidgetTester tester) =>
+        tester.widget<ElevatedButton>(find.ancestor(of: find.text('Generate New Text'), matching: find.bySubtype<ElevatedButton>()));
+
+    PopupMenuButton<String> seviyeMenusu(WidgetTester tester) =>
+        tester.widget<PopupMenuButton<String>>(find.byType(PopupMenuButton<String>));
+
+    testWidgets('"Generate New Text" ve seviye menüsü metin gelene kadar kilitlidir', (tester) async {
+      var bekleyen = Completer<void>();
+      final claude = sayanClaude(() => bekleyen);
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: claude.servis);
+
+      // İlk metin yolda: düğmeler kilitli, dokunuşlar yeni istek başlatmaz.
+      expect(claude.istekSayisi(), 1);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(yeniMetinDugmesi(tester).onPressed, isNull);
+      expect(seviyeMenusu(tester).enabled, isFalse);
+      await tester.tap(find.text('Generate New Text'), warnIfMissed: false);
+      await tester.tap(find.text('Generate New Text'), warnIfMissed: false);
+      await tester.tap(find.byType(PopupMenuButton<String>), warnIfMissed: false);
+      await bekle(tester);
+      expect(find.text('Level C1'), findsNothing);
+      expect(claude.istekSayisi(), 1);
+
+      // Metin gelince düğmeler açılır.
+      bekleyen.complete();
+      await bekle(tester);
+      expect(find.text('FULL PASSAGE'), findsOneWidget);
+      expect(yeniMetinDugmesi(tester).onPressed, isNotNull);
+      expect(seviyeMenusu(tester).enabled, isTrue);
+
+      // Yeni metin istenir: tek istek gider, yüklenirken yine kilitlenir.
+      bekleyen = Completer<void>();
+      await tester.tap(find.text('Generate New Text'));
+      await tester.pump();
+      await tester.tap(find.text('Generate New Text'), warnIfMissed: false);
+      await bekle(tester);
+      expect(claude.istekSayisi(), 2);
+      expect(yeniMetinDugmesi(tester).onPressed, isNull);
+      bekleyen.complete();
+      await bekle(tester);
+
+      // Seviye seçimi yeni metin ister.
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await bekle(tester);
+      await tester.tap(find.text('Level C1'));
+      await bekle(tester);
+      expect(claude.istekSayisi(), 3);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('metin hata verince düğme yeniden açılır', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([() => http.Response('{}', 529), () => yanit(metin)]),
+      );
+      expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(yeniMetinDugmesi(tester).onPressed, isNotNull);
+      await tester.tap(find.text('Generate New Text'));
+      await bekle(tester);
+      expect(find.text('FULL PASSAGE'), findsOneWidget);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('metin isteği kendi sınırıyla gider; yarıda kesilen metin karta düşmez', (tester) async {
+      final sinirlar = <Object?>[];
+      final claude = ClaudeServisi(
+        anahtar: 'test-anahtar',
+        model: 'claude-haiku-5-5',
+        istemci: MockClient((istek) async {
+          sinirlar.add((jsonDecode(istek.body) as Map)['max_tokens']);
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'stop_reason': 'max_tokens',
+              'content': [
+                {'type': 'text', 'text': 'Hello there. How are'}
+              ]
+            })),
+            200,
+          );
+        }),
+      );
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: claude);
+      expect(sinirlar, [ClaudeServisi.okumaMetniTokenSiniri]);
+      expect(find.text(ClaudeServisi.yanitKesildiMesaji), findsOneWidget);
+      expect(find.text('FULL PASSAGE'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('değerlendirme kendi sınırıyla gider', (tester) async {
+      final sinirlar = <Object?>[];
+      final claude = ClaudeServisi(
+        anahtar: 'test-anahtar',
+        model: 'claude-haiku-5-5',
+        istemci: MockClient((istek) async {
+          final govde = jsonDecode(istek.body) as Map;
+          sinirlar.add(govde['max_tokens']);
+          final bool degerlendirme = (govde['messages'] as List).last['content'].toString().contains('What I said');
+          return yanit(degerlendirme ? '{"skor": 90, "geribildirim": "Great reading."}' : metin);
+        }),
+      );
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: claude);
+      await tester.tap(mikrofon(1));
+      await bekle(tester);
+      await kanal.soz('hello there');
+      await kanal.parcayiBitir('hello there');
+      await bekle(tester);
+      await sessizlik();
+      await bekle(tester);
+      expect(sinirlar, [ClaudeServisi.okumaMetniTokenSiniri, ClaudeServisi.jsonTokenSiniri]);
+      expect(find.text('90%'), findsOneWidget);
+      await ekraniKapat(tester);
+    });
+  });
+
   group('yapay zekâ hataları Türkçe gösterilir', () {
     // İkinci cümleyi okur ve susar: okuma değerlendirmeye gider.
     Future<void> okuVeBitir(WidgetTester tester) async {
