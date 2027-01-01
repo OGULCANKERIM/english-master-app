@@ -256,7 +256,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           ListTile(
             leading: Icon(Icons.refresh, color: theme.primaryColor, size: 28),
             title: Text("Refresh Cards", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
-            onTap: () { Navigator.pop(context); _yenile(() { isLoading = true; hataMesaji = ""; }); kelimeleriGetir(); }
+            onTap: () { Navigator.pop(context); kelimeleriGetir(); }
           ),
           Divider(thickness: 1, color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.1)),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Text("FILTERS", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 1.2))),

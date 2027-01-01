@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 import '../core/globals.dart';
+import '../core/icerik_onbellek.dart';
 import '../core/video_onbellek.dart';
 
 /// Bir reels videosunun ekranda görünen adı. Tabloda (ya da favoride) `baslik` gibi bir ad
@@ -331,21 +331,20 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
   }
 
   Future<void> _videolariGetir() async {
-    final url = Uri.parse('https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY/VIDEO');
-    try {
-      final response = await http.get(url).timeout(const Duration(seconds: 30));
-      if (!mounted) return;
-      if (response.statusCode == 200) {
-        final List<dynamic> gelenVeri = jsonListeCoz(response).where((satir) => alan(satir, "videoUrl").isNotEmpty).toList();
-        gelenVeri.shuffle();
-        setState(() { _sahneler = gelenVeri; _isLoading = false; });
-        _videolariHazirla();
-      } else {
-        setState(() { _hataMesaji = "Sunucu Hatası: ${response.statusCode}"; _isLoading = false; });
-      }
-    } catch (e) {
-      debugPrint("Videolar alınamadı: $e");
-      if (mounted) setState(() { _hataMesaji = "Bağlantı Hatası: İnternetinizi kontrol edin."; _isLoading = false; });
+    if (mounted) setState(() { _isLoading = true; _hataMesaji = ""; });
+    bool dolu(dynamic satir) => alan(satir, "videoUrl").isNotEmpty;
+    final sonuc = await IcerikOnbellek.getir('VIDEO', satirGecerli: dolu);
+    if (!mounted) return;
+    if (!sonuc.veriVar) {
+      setState(() { _hataMesaji = icerikHataMetni(sonuc.durum, bosMetin: "Henüz video eklenmemiş. Biraz sonra tekrar dene."); _isLoading = false; });
+      return;
+    }
+    final List<dynamic> gelenVeri = sonuc.satirlar.where(dolu).toList();
+    gelenVeri.shuffle();
+    setState(() { _sahneler = gelenVeri; _isLoading = false; });
+    _videolariHazirla();
+    if (sonuc.durum == IcerikDurumu.onbellek) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text(icerikOnbellekNotu)));
     }
   }
 
@@ -365,6 +364,8 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
     if (_isLoading) {
       return Scaffold(
         backgroundColor: Colors.black,
+        // Yükleme sürerken de görünür bir geri yolu olsun.
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -377,8 +378,14 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
         )
       );
     }
-    if (_hataMesaji.isNotEmpty) return Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0), body: Center(child: Text(_hataMesaji, style: const TextStyle(color: Colors.white))));
-    if (_sahneler.isEmpty) return  Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0), body: const Center(child: Text("Excel tablonda henüz video yok.", style: TextStyle(color: Colors.white))));
+    if (_hataMesaji.isNotEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)),
+        body: IcerikYokGorunumu(mesaj: _hataMesaji, onTekrarDene: _videolariGetir, yaziRengi: Colors.white, vurguRengi: Colors.pinkAccent),
+      );
+    }
+    if (_sahneler.isEmpty) return Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, iconTheme: const IconThemeData(color: Colors.white)), body: const Center(child: Text("Gösterilecek video yok.", style: TextStyle(color: Colors.white))));
 
     return Scaffold(
       backgroundColor: Colors.black,
