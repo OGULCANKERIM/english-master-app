@@ -66,8 +66,9 @@ Gerekirse neden değiştiğini anlatan bir iki cümle.
 | `ci` | Derleme ve dağıtım ayarı |
 | `chore` | Bağımlılık, sürüm numarası, bakım |
 
-Kapsam modülün adıdır: `speaking`, `reading`, `reels`, `kelime`, `nova`, `hesap`, `mesaj`,
-`randevu`, `core`. Örnek: `fix(reels): geri kaydırınca video baştan yüklenmesin`.
+Kapsam modülün ya da alanın adıdır: `speaking`, `reading`, `reels`, `kelime`, `nova`, `hesap`,
+`mesaj`, `randevu`, `ana-menu`, `konusma` (konuşma tanıma), `android` (Android derleme ve imza
+ayarı), `core`. Örnek: `fix(reels): geri kaydırınca video baştan yüklenmesin`.
 
 20 Kasım 2026 ve öncesindeki commit'ler bu biçimi izlemez; geçmiş yeniden yazılmaz.
 
