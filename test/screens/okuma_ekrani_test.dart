@@ -70,6 +70,7 @@ void main() {
     });
     kanal
       ..kurulumSonucu = true
+      ..yerellerDonmez = false
       ..kur();
   });
 
@@ -168,6 +169,33 @@ void main() {
     // Telefonda en_US yoksa yüklü olan İngilizce seçilir (sahte telefonda tr_TR ve en_GB var).
     final Map<dynamic, dynamic> dinleme = kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map;
     expect(dinleme['localeId'], 'en_GB');
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('telefon dil listesini hiç vermezse mikrofon ölmez: ilk dokunuşta en_US ile dinlenir', (tester) async {
+    // Bazı Android 13+ telefonlarda eklenti "hangi diller var" sorusunu yanıtsız bırakır.
+    kanal.yerellerDonmez = true;
+    final tanima = stt.SpeechToText.withMethodChannel();
+    await ekraniAc(tester, tanima);
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(dinlemeSayisi(), 0, reason: 'dil listesi 2 sn beklenir');
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump();
+
+    expect(dinlemeSayisi(), 1, reason: 'mikrofon ilk dokunuşta açılmalı');
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    expect((kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map)['localeId'], 'en_US');
+
+    // Sonuç saklanır: ekrandan çıkıp girince (uygulamada nesne tektir) yeniden beklenmez.
+    await ekraniKapat(tester);
+    await ekraniAc(tester, tanima, anahtar: 'ikinci');
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(dinlemeSayisi(), 2);
+    expect(kanal.sayi('locales'), 1);
+    expect((kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map)['localeId'], 'en_US');
     await ekraniKapat(tester);
   });
 

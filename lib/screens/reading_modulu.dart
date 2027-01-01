@@ -168,17 +168,13 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       }
       // Kurulum sürerken (izin penceresi açıkken) ekran kapandıysa dinleyici bağlanmaz.
       if (!mounted) return false;
-      if (_sttHazirMi) {
-        // Telefondaki İngilizce seçilir; listede İngilizce yoksa eskisi gibi en_US istenir
-        // (telefonun varsayılan dili Türkçe olabilir, okuma Türkçe dinlenmemeli).
-        try {
-          _yerelKimlik = ingilizceYerelSec((await _speechToText.locales()).map((l) => l.localeId));
-        } catch (e) {
-          debugPrint("Konuşma dilleri okunamadı: $e");
-        }
-        _yerelKimlik ??= "en_US";
-        if (!mounted) return false;
-      }
+    }
+    if (_sttHazirMi) {
+      // Telefondaki İngilizce seçilir; yoksa ya da telefon dil listesini vermezse en_US istenir
+      // (telefonun varsayılan dili Türkçe olabilir, okuma Türkçe dinlenmemeli). Sonuç uygulama
+      // boyunca saklanır; telefon yanıt vermese de mikrofon en çok bir kez, 2 sn bekler.
+      _yerelKimlik = await ingilizceDinlemeDili(_speechToText);
+      if (!mounted) return false;
     }
     // Konuşma tanımayı başka bir ekran daha önce kurduysa initialize dinleyicileri kaydetmez;
     // araya başka bir ekran da girmiş olabilir. Bu yüzden her dinlemeden önce elle bağlanır.
