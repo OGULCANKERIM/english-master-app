@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
 
@@ -75,8 +80,11 @@ void main() {
     expect(find.text('Small Talk'), findsOneWidget);
     expect(find.text('Friendship Dynamics'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    // Varsayılan karakter (Toxic Teacher) simgesi sağ üstte.
-    expect(find.byIcon(Icons.sentiment_very_dissatisfied_rounded), findsOneWidget);
+    // Varsayılan karakter (Classic Tutor) simgesi sağ üstte.
+    expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.sentiment_very_dissatisfied_rounded), findsNothing);
+    // Öğrencilere uygun olmayan konu katalogda yok.
+    expect(find.text('Modern Dating'), findsNothing);
   });
 
   testWidgets('varsayılan ses profili (Deep Alpha) açılışta uygulanır', (tester) async {
@@ -187,36 +195,169 @@ void main() {
   });
 
   testWidgets('kayıtlı tercihler açılışta yüklenir (karakter, otomatik gönder)', (tester) async {
-    SharedPreferences.setMockInitialValues({'aiMode': 'classic', 'aiVoice': 'f_gb_elegant', 'speakingAutoSend': false});
+    SharedPreferences.setMockInitialValues({'aiMode': 'coach', 'aiVoice': 'f_gb_elegant', 'speakingAutoSend': false});
     await ekraniAc(tester);
 
-    expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
     expect(ttsCagrilari.where((c) => c.method == 'setPitch').last.arguments, 1.05);
 
     await konuSec(tester, 'Small Talk');
     expect(find.byIcon(Icons.edit_note_rounded), findsOneWidget);
   });
 
-  testWidgets('ayar panelinde beş karakter ve beş ses var; karakter seçimi kaydedilir', (tester) async {
+  testWidgets('kayıtlı karakter kaldırılmışsa (toxic, flirt) varsayılan karakterle açılır', (tester) async {
+    for (final eski in ['toxic', 'flirt']) {
+      SharedPreferences.setMockInitialValues({'aiMode': eski});
+      ttsCagrilari.clear();
+      await tester.pumpWidget(const SizedBox());
+      await ekraniAc(tester);
+
+      expect(find.byIcon(Icons.school_rounded), findsOneWidget, reason: eski);
+      await konuSec(tester, 'Small Talk');
+      expect(tester.takeException(), isNull, reason: eski);
+      // Açılış cümlesi Classic Tutor'ın cümlelerinden biridir.
+      final String acilis = okunanlar().single;
+      expect(
+        ['Hello. Let\'s improve', 'Welcome to today\'s lesson.', 'I am here to help you.'].any(acilis.startsWith),
+        isTrue,
+        reason: '$eski: $acilis',
+      );
+    }
+  });
+
+  testWidgets('ayar panelinde üç karakter ve beş ses var; karakter seçimi kaydedilir', (tester) async {
     await ekraniAc(tester);
 
-    await tester.tap(find.byIcon(Icons.sentiment_very_dissatisfied_rounded));
+    await tester.tap(find.byIcon(Icons.school_rounded));
     await bekle(tester);
 
     expect(find.text('AI Personality'), findsOneWidget);
     expect(find.text('AI Voice'), findsOneWidget);
-    for (final ad in ['Toxic Teacher', 'Charming Partner', 'Funny Bestie', 'Classic Tutor', 'Life Coach']) {
+    for (final ad in ['Funny Bestie', 'Classic Tutor', 'Life Coach']) {
       expect(find.text(ad), findsOneWidget);
     }
-    for (final ad in ['Soft & Sexy (US)', 'Elegant (British)', 'Deep Alpha (US)', 'Charming (British)', 'Tough (Aussie)']) {
+    // Öğrenciyle flört eden ve onu aşağılayan karakterler kaldırıldı.
+    for (final ad in ['Toxic Teacher', 'Charming Partner']) {
+      expect(find.text(ad), findsNothing);
+    }
+    for (final ad in ['Soft (US)', 'Elegant (British)', 'Deep Alpha (US)', 'Charming (British)', 'Tough (Aussie)']) {
       expect(find.text(ad), findsOneWidget);
     }
+    expect(find.textContaining('Sexy'), findsNothing);
 
-    await tester.tap(find.text('Classic Tutor'));
+    await tester.tap(find.text('Life Coach'));
     await bekle(tester);
-    expect((await SharedPreferences.getInstance()).getString('aiMode'), 'classic');
+    expect((await SharedPreferences.getInstance()).getString('aiMode'), 'coach');
     // Konu ekranındayken karakter değiştirmek sohbet başlatmaz.
     expect(okunanlar(), isEmpty);
+  });
+
+  group('kayıtlı sohbet yeniden açılınca', () {
+    // Claude'a giden isteklerin gövdeleri; yanıt hep aynı kısa cümledir.
+    final List<Map<String, dynamic>> istekler = [];
+    ClaudeServisi sahteClaude() => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            istekler.add(jsonDecode(istek.body) as Map<String, dynamic>);
+            return http.Response.bytes(
+              utf8.encode(jsonEncode({
+                'content': [
+                  {'type': 'text', 'text': 'Sounds good.'}
+                ]
+              })),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        );
+
+    String kayit({required String mod, required String sistem}) => jsonEncode([
+          {
+            'konu': 'Party Stories',
+            'mod': mod,
+            'seviye': 'B1',
+            'sistem': sistem,
+            'mesajlar': <Map<String, String>>[],
+            'gecmis': [
+              {'role': 'user', 'content': "Hi! Let's start our conversation about 'Party Stories'."},
+              {'role': 'assistant', 'content': 'Tell me about a party.'},
+              {'role': 'user', 'content': 'I went to a birthday party.'},
+              {'role': 'assistant', 'content': 'Nice! Who was there?'},
+            ],
+          }
+        ]);
+
+    Future<void> sohbetiAcVeYaz(WidgetTester tester) async {
+      istekler.clear();
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: sahteClaude())));
+      await bekle(tester);
+
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Party Stories'));
+      await bekle(tester);
+      expect(find.text('Nice! Who was there?'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'My friends.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+      expect(find.text('Sounds good.'), findsOneWidget);
+    }
+
+    testWidgets('kaldırılan karakterin sohbeti varsayılan karakterin güncel metniyle sürer', (tester) async {
+      const String eskiMetin = 'Öğrenciyle sürekli flört et, iltifatlar et ve sohbeti romantik bir havada tut.';
+      SharedPreferences.setMockInitialValues({'aiMode': 'coach', 'konusmaKayitlari': kayit(mod: 'flirt', sistem: eskiMetin)});
+      await sohbetiAcVeYaz(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, isNot(contains('flört et')));
+      expect(sistem, contains('IELTS/TOEFL eğitmenisin'), reason: 'varsayılan karakter Classic Tutor olmalı');
+      expect(sistem, contains('B1 seviyesinde'));
+      expect(sistem, contains("Konu: 'Party Stories'"));
+      expect(sistem, endsWith(konusmaGuvenlikKurali));
+      // Geçmiş korunur: eski mesajlar ve yeni mesaj sırayla gider.
+      expect((istekler.single['messages'] as List).length, 5);
+
+      // Konu ekranına dönünce karakter simgesi varsayılan karakterinkidir.
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    });
+
+    testWidgets('karakteri duran eski sohbet kendi metniyle sürer, güvenlik kuralı eklenir', (tester) async {
+      const String eskiMetin = "Sen komik bir kankasın. Karşındaki kişi B1 seviyesinde. Konu: 'Party Stories'.";
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayit(mod: 'fun', sistem: eskiMetin)});
+      await sohbetiAcVeYaz(tester);
+
+      expect(istekler.single['system'], '$eskiMetin $konusmaGuvenlikKurali');
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.byIcon(Icons.emoji_emotions_rounded), findsOneWidget);
+    });
+
+    testWidgets('yeni sohbetin sistem metni güvenlik kuralıyla biter', (tester) async {
+      istekler.clear();
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: sahteClaude())));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+
+      await tester.enterText(find.byType(TextField), 'Hello.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, startsWith('Sen profesyonel, sabırlı, kibar'));
+      expect(sistem, endsWith(konusmaGuvenlikKurali));
+    });
   });
 
   testWidgets('yan menü: kayıtlı sohbet yokken boş durum ve Topic Library', (tester) async {

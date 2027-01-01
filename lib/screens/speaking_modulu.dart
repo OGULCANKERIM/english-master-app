@@ -23,14 +23,15 @@ part 'speaking/konusma_vitrini.dart';
 part 'speaking/sohbet_gorunumu.dart';
 
 // ==========================================
-// YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 5 MOD)
+// YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 3 KARAKTER)
 // ==========================================
 class KonusmaPratigiEkrani extends StatefulWidget {
-  const KonusmaPratigiEkrani({super.key, this.konusmaTanima});
+  const KonusmaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
 
-  /// Testlerde sahte bir konuşma tanıma nesnesi vermek içindir; verilmezse uygulamanın
-  /// tekil nesnesi kullanılır.
+  /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir; verilmezse
+  /// uygulamanın tekil nesneleri kullanılır.
   final stt.SpeechToText? konusmaTanima;
+  final ClaudeServisi? claude;
 
   @override
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
@@ -42,6 +43,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle
   // bağlanır, ekran kapanırken bırakılır (bkz. core/konusma_tanima.dart).
   late final KonusmaDinleyicileri _dinleyiciler = _dinleyicileriKur();
+  ClaudeServisi get _claude => widget.claude ?? ClaudeServisi.varsayilan;
   late FlutterTts _flutterTts;
   bool _isListening = false;
   // Yazı kutusu: sesle söylenen de buraya yazılır, istenirse elle düzeltilip gönderilir.
@@ -77,7 +79,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
 
-  String _seciliAiModu = "toxic";
+  // İlk açılışta ve kayıtlı karakter artık yoksa (kaldırılan "toxic" / "flirt") kullanılan karakter.
+  static const String _varsayilanAiModu = "classic";
+  String _seciliAiModu = _varsayilanAiModu;
   String _seciliSesProfili = "m_us_deep";
 
   // Cihazdan çekilecek gerçek farklı ses dosyaları
@@ -112,6 +116,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       // bir sohbet eski kayıtların üzerine yazardı.
       _sohbetleriYukle(prefs);
 
+      // Kayıtlı karakter kaldırılmışsa varsayılan karakter kalır.
       String? kayitliMod = prefs.getString('aiMode');
       if (kayitliMod != null && _aiModlari.containsKey(kayitliMod)) _seciliAiModu = kayitliMod;
 
@@ -206,17 +211,25 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _dinlemeyiIptalEt();
     _flutterTts.stop();
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
+    final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
     setState(() {
       _konuSecimEkraninda = false;
       // Sohbet kendi konusu, karakteri ve seviyesiyle açılır; eski kayıtlarda bunlar yoksa
       // ekrandaki seçimler kalır.
       if (kayit.konu.isNotEmpty) _seciliKonu = kayit.konu;
-      if (_aiModlari.containsKey(kayit.mod)) _seciliAiModu = kayit.mod;
+      if (karakterVar) {
+        _seciliAiModu = kayit.mod;
+      } else if (kayit.mod.isNotEmpty) {
+        // Sohbetin karakteri kaldırılmış: varsayılan karakterle sürer.
+        _seciliAiModu = _varsayilanAiModu;
+      }
       if (_seviyeler.contains(kayit.seviye)) _seciliSeviye = kayit.seviye;
       _aiDusunuyor = false;
       _yazi.clear();
-      _aktifSistem = kayit.sistem.isNotEmpty ? kayit.sistem : _sistemMetni();
+      // Kaldırılan bir karakterin sohbeti o karakterin metniyle değil, güncel metinle sürer;
+      // güvenlik kuralından önce kaydedilmiş sohbetlere kural eklenir.
+      _aktifSistem = eskiSohbetSistemi(kayitli: kayit.sistem, karakterVar: karakterVar, guncel: _sistemMetni());
       _mesajlar
         ..clear()
         ..addAll(kayit.mesajlar.map((m) => Map<String, String>.from(m)));
@@ -251,7 +264,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "assistant", "content": rastgeleMesaj});
 
     _mesajEkle("AI", rastgeleMesaj);
-    if (!ClaudeServisi.varsayilan.anahtarVar) _mesajEkle("Hata", ClaudeServisi.anahtarYokMesaji);
+    if (!_claude.anahtarVar) _mesajEkle("Hata", ClaudeServisi.anahtarYokMesaji);
     _sesliOku(rastgeleMesaj);
   }
 
@@ -269,7 +282,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     }
     setState(() => mesaj["ceviriGoster"] = "yukleniyor");
     try {
-      final String ceviri = await ClaudeServisi.varsayilan.sor(
+      final String ceviri = await _claude.sor(
         sistem: "You are a translator. Translate the user's English text into natural Turkish. Reply with only the translation, nothing else.",
         istem: metin,
         maxTokens: 800,
@@ -292,7 +305,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     try {
       // Konuşmanın tamamı tek bir metin olarak verilir; böylece sohbetin kendi akışı bozulmaz.
       final String dokum = konusmaDokumu(_sohbetGecmisi);
-      ipuclari = await ClaudeServisi.varsayilan.sor(
+      ipuclari = await _claude.sor(
         sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",
         maxTokens: 400,
@@ -355,7 +368,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "user", "content": mesaj.trim()});
     String? hata;
     try {
-      final yanit = await ClaudeServisi.varsayilan.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
+      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
       if (!guncel()) return;
       _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
       _mesajEkle("AI", yanit.metin);
