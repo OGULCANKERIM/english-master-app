@@ -121,4 +121,51 @@ void main() {
       expect(find.text(aciklama), findsNothing);
     });
   });
+
+  group('çıkış onayı', () {
+    Finder penceredeki(String etiket) => find.widgetWithText(TextButton, etiket);
+
+    testWidgets('"Çıkış yap" önce onay sorar; "Vazgeç" hesabı açık bırakır', (tester) async {
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hesaptan çıkılsın mı?'), findsOneWidget);
+      // Onay verilmeden çıkış denenmez (Firebase'siz testte denenirse hata mesajı çıkardı).
+      expect(find.byType(SnackBar), findsNothing);
+
+      await tester.tap(penceredeki('Vazgeç'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hesaptan çıkılsın mı?'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(ProfilFormu), findsOneWidget);
+    });
+
+    testWidgets('onay verilince çıkış denenir', (tester) async {
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+      await tester.tap(penceredeki('Çıkış yap'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hesaptan çıkılsın mı?'), findsNothing);
+      // Testte Firebase yok: çıkışın denendiği, servisin verdiği mesajdan anlaşılır.
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsOneWidget);
+    });
+
+    testWidgets('pencere dışına dokunup kapatmak çıkış yapmaz', (tester) async {
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hesaptan çıkılsın mı?'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
 }

@@ -60,6 +60,33 @@ void hesapMesaji(BuildContext context, String mesaj) {
     ..showSnackBar(SnackBar(content: Text(mesaj, style: GoogleFonts.poppins())));
 }
 
+/// Hesaptan çıkmadan önce onay ister; yalnızca "Çıkış yap" seçilirse true döner.
+Future<bool> cikisOnayiIste(BuildContext context) async {
+  final bool? onay = await showDialog<bool>(
+    context: context,
+    builder: (pencere) => AlertDialog(
+      backgroundColor: const Color(0xFF302b63),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text('Hesaptan çıkılsın mı?', style: hesapYazi(boyut: 18, kalinlik: FontWeight.w600)),
+      content: Text(
+        'Tekrar girmek için e-postan ve şifren gerekir.',
+        style: hesapYazi(renk: Colors.white70),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(pencere).pop(false),
+          child: Text('Vazgeç', style: hesapYazi(renk: Colors.white70)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(pencere).pop(true),
+          child: Text('Çıkış yap', style: hesapYazi(kalinlik: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+  return onay ?? false;
+}
+
 /// Gradyan arka planlı, başlıklı sayfa iskeleti.
 class HesapSayfasi extends StatelessWidget {
   const HesapSayfasi({super.key, required this.baslik, required this.child});
@@ -432,6 +459,7 @@ class _ProfilYukleyiciState extends State<_ProfilYukleyici> {
   }
 
   Future<void> _cikis() async {
+    if (!await cikisOnayiIste(context)) return;
     try {
       await HesapServisi.cikisYap();
     } catch (hata) {
