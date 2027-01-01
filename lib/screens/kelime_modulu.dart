@@ -4,6 +4,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
 import '../core/icerik_onbellek.dart';
+import '../hesap/ilerleme_servisi.dart';
 import '../services/ai_coach_system.dart';
 import 'kelime/kelime_basligi.dart';
 import 'kelime/kelime_verisi.dart';
@@ -205,6 +206,8 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
 
     if (direction == DismissDirection.up) {
       ogrenilenKelimeler.add(kelime);
+      // İlerleme özeti: aynı kelime bir kez sayılır.
+      IlerlemeServisi.varsayilan.kelimeOgrenildi(alan(kelime, "ing"));
     } else if (direction == DismissDirection.down) {
       kelimeDestesi.add(kelime);
     }

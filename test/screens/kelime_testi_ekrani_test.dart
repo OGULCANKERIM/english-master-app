@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/kelime_modulu.dart';
 
 /// Word Vault içindeki quiz ekranı (TestEkrani) için koruyucu testler. Ekran ağ
@@ -189,5 +191,56 @@ void main() {
     await tester.tap(find.text('START TEST'));
     await bekle(tester);
     expect(tester.getSize(find.byType(ElevatedButton).first).height, 65);
+  });
+
+  group('ilerleme kaydı', () {
+    late IlerlemeServisi ilerleme;
+    setUp(() {
+      // Bu dosyadaki öteki testler telefon kaydına dokunmaz; ilerleme kaydı sahte depoya yazar.
+      SharedPreferences.setMockInitialValues({});
+      ilerleme = IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false);
+    });
+
+    testWidgets('test bitince puan, soru sayısı ve seviye ilerlemeye yazılır', (tester) async {
+      await ekraniAc(tester, kelimeler(15));
+      await tester.tap(find.text('START TEST'));
+      await bekle(tester);
+      expect(ilerleme.ozet.value.testSayisi, 0, reason: 'test bitmeden kayıt yok');
+
+      for (var i = 0; i < 10; i++) {
+        // İlk üç soru doğru, kalanı yanlış cevaplanır.
+        final dogru = dogruCevap(tester);
+        final secilen = i < 3
+            ? dogru
+            : tester
+                .widgetList<Text>(find.textContaining(RegExp(r'^anlam\d+$')))
+                .map((t) => t.data!)
+                .firstWhere((m) => m != dogru);
+        await tester.tap(find.text(secilen));
+        await bekle(tester, 1700);
+      }
+      expect(find.text('Your Score: 3 / 10'), findsOneWidget);
+
+      final ozet = ilerleme.ozet.value;
+      expect(ozet.testSayisi, 1);
+      expect(ozet.testSonPuan, 3);
+      expect(ozet.testSonToplam, 10);
+      expect(ozet.testEnIyi, 30);
+      expect(ozet.testSeviye, 'A1');
+      expect(ozet.sonTur, 'test');
+    });
+
+    testWidgets('ondan az kelimeyle çözülen testte soru sayısı kelime sayısıdır', (tester) async {
+      await ekraniAc(tester, kelimeler(5));
+      await tester.tap(find.text('START TEST'));
+      await bekle(tester);
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.text(dogruCevap(tester)));
+        await bekle(tester, 1700);
+      }
+      expect(ilerleme.ozet.value.testSonPuan, 5);
+      expect(ilerleme.ozet.value.testSonToplam, 5);
+      expect(ilerleme.ozet.value.testEnIyi, 100);
+    });
   });
 }

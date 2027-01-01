@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/globals.dart';
+import '../../hesap/ilerleme_servisi.dart';
 import '../../services/ai_coach_system.dart';
 import 'kelime_basligi.dart';
 
@@ -40,6 +41,8 @@ class _TestEkraniState extends State<TestEkrani> {
   }
 
   Future<void> _sonucuGoster() async {
+    // İlerleme özeti: yalnızca puan, soru sayısı ve seviye kaydedilir.
+    IlerlemeServisi.varsayilan.testBitti(puan: puan, toplam: min(10, testKelimeleri.length), seviye: seciliSeviye);
     await showDialog<void>(context: context, barrierDismissible: false, builder: (ctx) {
           return AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
