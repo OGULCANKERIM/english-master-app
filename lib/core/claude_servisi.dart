@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'ayarlar.dart';
+import 'uzak_ayar.dart';
 
 /// Claude'dan yanıt alınamadığında atılır. [kullaniciMesaji] ekranda gösterilecek metindir:
 /// Türkçedir, kısadır ve ne yapılacağını söyler; sunucunun ham metnini ya da geliştiriciye dönük talimat içermez.
@@ -25,21 +26,51 @@ class ClaudeHatasi implements Exception {
 
 /// Claude'un bir yanıtı.
 class ClaudeYaniti {
-  const ClaudeYaniti({required this.metin, required this.icerik});
+  const ClaudeYaniti({required this.metin, required this.icerik, this.kesildi = false});
 
   /// Yanıttaki metin bloklarının birleşimi.
   final String metin;
 
   /// Ham içerik blokları; sohbet geçmişine `assistant` mesajı olarak eklenir.
   final List<dynamic> icerik;
+
+  /// Yanıt token sınırına takılıp yarıda kesildi mi (`stop_reason: max_tokens`)?
+  final bool kesildi;
 }
 
 /// Uygulamadaki bütün yapay zekâ çağrılarının geçtiği tek nokta.
 class ClaudeServisi {
-  ClaudeServisi({http.Client? istemci, this.anahtar = claudeApiKey, this.model = claudeModel})
-      : _istemci = istemci ?? http.Client();
+  ClaudeServisi({
+    http.Client? istemci,
+    this.anahtar = claudeApiKey,
+    this.model = claudeModel,
+    this.enCokYenidenDeneme = 0,
+    Future<void> Function(Duration sure)? bekle,
+    UzakAyarlar Function()? uzakAyar,
+  })  : _istemci = istemci ?? http.Client(),
+        _bekle = bekle ?? _gercekBekleme,
+        _uzakAyar = uzakAyar ?? _uygulamaninUzakAyari;
 
-  static final ClaudeServisi varsayilan = ClaudeServisi();
+  /// Uygulamanın kullandığı servis: geçici hatalarda [varsayilanYenidenDeneme] kez yeniden dener.
+  static final ClaudeServisi varsayilan = ClaudeServisi(enCokYenidenDeneme: varsayilanYenidenDeneme);
+
+  /// Geçici hatada (429, 529, 5xx, bağlantı) en çok kaç kez yeniden denenir.
+  static const int varsayilanYenidenDeneme = 2;
+
+  // Yanıt uzunluğu sınırları (max_tokens). Her yanıt ücretlidir; sınır, çağrının gerçek
+  // ihtiyacına göre seçilir. Modelin düşünme payı da bu sınırdan düştüğü için pay geniş tutulur.
+
+  /// Sohbet yanıtı (Voice Studio): istem en çok 2-3 kısa cümle ister. [gonder]'in varsayılanıdır.
+  static const int sohbetTokenSiniri = 800;
+
+  /// Kısa JSON yanıtı (Reading değerlendirmesi: puan ve 1-2 cümle). [jsonIste]'nin varsayılanıdır.
+  static const int jsonTokenSiniri = 600;
+
+  /// Reading'in 40-50 kelimelik okuma metni.
+  static const int okumaMetniTokenSiniri = 600;
+
+  /// Nova'nın 2-3 cümlelik tavsiyesi.
+  static const int tavsiyeTokenSiniri = 400;
 
   // Kullanıcıya gösterilen hata metinleri. Hepsi Türkçedir ve ne yapılacağını söyler.
 
@@ -74,64 +105,115 @@ class ClaudeServisi {
   static const String bosYanitMesaji = "Yapay zekâdan boş yanıt geldi. Tekrar dene.";
   static const String beklenmedikYanitMesaji = "Yapay zekâ beklenmedik bir yanıt verdi. Tekrar dene.";
 
+  /// Yanıt uzunluk sınırına takılıp yarıda kesildi (`stop_reason: max_tokens`).
+  static const String yanitKesildiMesaji = "Yapay zekânın yanıtı yarıda kesildi. Tekrar dene.";
+
+  /// Sahibi yapay zekâyı uzaktan kapattı (Remote Config `ai_acik`).
+  static const String aiKapaliMesaji = "Yapay zekâ şu an geçici olarak kapalı. Daha sonra tekrar dene.";
+
   final http.Client _istemci;
   final String anahtar;
+
+  /// Derlemedeki model. Remote Config'te `claude_model` doluysa istekler onunla gider
+  /// (bkz. [gecerliModel]).
   final String model;
+
+  /// Geçici hatada en çok kaç kez yeniden denenir. Kurucunun varsayılanı 0'dır (testler
+  /// beklemesin diye); uygulamanın servisi ([varsayilan]) yeniden dener.
+  final int enCokYenidenDeneme;
+
+  // Yeniden denemeden önceki bekleme; testte sahtesi verilir.
+  final Future<void> Function(Duration sure) _bekle;
+  final UzakAyarlar Function() _uzakAyar;
+
+  static Future<void> _gercekBekleme(Duration sure) => Future<void>.delayed(sure);
+
+  // Uzak ayarları arka planda tazeler (en sık 15 dakikada bir ağa gider) ve eldeki değeri
+  // döndürür; istek bu yüklemeyi beklemez.
+  static UzakAyarlar _uygulamaninUzakAyari() {
+    unawaited(UzakAyar.yukle());
+    return UzakAyar.deger;
+  }
 
   bool get anahtarVar => anahtar.isNotEmpty;
 
+  /// Yapay zekâ uzaktan kapatılmadıysa true.
+  bool get aiAcik => _uzakAyar().aiAcik;
+
+  /// İsteklerin gittiği model: Remote Config'teki `claude_model`, boşsa derlemedeki model.
+  String get gecerliModel {
+    final String uzak = _uzakAyar().claudeModel;
+    return uzak.isEmpty ? model : uzak;
+  }
+
   // Haiku sunucu tarafı yedek modeli desteklemez.
-  bool get _yedekDestekli => claudeYedekDestekli && model != 'claude-haiku-5-5';
+  static bool _yedekDestekli(String model) => claudeYedekDestekli && model != 'claude-haiku-5-5';
+
+  /// Geçici bir hatadan sonra yeniden denemeden önce beklenecek süre; yeniden denenmeyecekse null.
+  /// [deneme] 0'dan başlar. Sunucu `retry-after` ile daha uzun bir süre istediyse ona uyulur;
+  /// 10 saniyeden uzun isterse beklenmez, hata hemen gösterilir.
+  static Duration? yenidenDenemeBeklemesi(int deneme, {String? retryAfter}) {
+    final Duration taban = Duration(seconds: deneme == 0 ? 1 : 3);
+    final int? istenen = int.tryParse((retryAfter ?? '').trim());
+    if (istenen == null || istenen <= taban.inSeconds) return taban;
+    return istenen > 10 ? null : Duration(seconds: istenen);
+  }
 
   /// Sohbet geçmişini ([mesajlar]) gönderir, Claude'un yanıtını döndürür.
-  /// Her başarısızlıkta [ClaudeHatasi] atar.
+  /// Her başarısızlıkta [ClaudeHatasi] atar. Geçici hatalarda (429, 529, 5xx, bağlantı
+  /// kurulamadı, zaman aşımı) kısa bir bekleyip en çok [enCokYenidenDeneme] kez yeniden dener;
+  /// 400/401/403/404 gibi kalıcı hatalarda yeniden denemez.
   Future<ClaudeYaniti> gonder({
     required String sistem,
     required List<Map<String, dynamic>> mesajlar,
-    int maxTokens = 4096,
+    int maxTokens = sohbetTokenSiniri,
   }) async {
+    if (!aiAcik) throw _hata(aiKapaliMesaji, "Remote Config: ai_acik kapalı");
     if (!anahtarVar) throw _hata(anahtarYokMesaji, "Uygulama ANTHROPIC_API_KEY verilmeden derlenmiş");
 
-    final http.Response response;
-    try {
-      response = await _istemci
-          .post(
-            Uri.parse('https://api.anthropic.com/v1/messages'),
-            headers: {
-              'content-type': 'application/json',
-              'x-api-key': anahtar,
-              'anthropic-version': '2026-10-21',
-              // Model güvenlik nedeniyle yanıt vermezse istek sunucuda yedek modelle yeniden denenir.
-              if (_yedekDestekli) 'anthropic-beta': 'server-side-fallback-2026-07-01',
-              // Tarayıcıdan (web sürümü) doğrudan çağrı için gerekli.
-              if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
-            },
-            body: jsonEncode({
-              'model': model,
-              'max_tokens': maxTokens,
-              'system': sistem,
-              // Kısa yanıtlar için düşük efor yeterli ve daha hızlı.
-              'output_config': {'effort': 'low'},
-              if (_yedekDestekli) 'fallbacks': 'default',
-              'messages': mesajlar,
-            }),
-          )
-          .timeout(const Duration(seconds: 60));
-    } on TimeoutException {
-      throw _hata(zamanAsimiMesaji, "60 saniyede yanıt gelmedi", baglantiSorunu: true);
-    } catch (e) {
-      throw _hata(baglantiMesaji, "Bağlantı hatası: $e", baglantiSorunu: true);
-    }
+    String kullanilanModel = gecerliModel;
+    int deneme = 0;
+    while (true) {
+      http.Response? response;
+      ClaudeHatasi hata;
+      Duration? bekleme;
+      try {
+        response = await _istekAt(kullanilanModel, sistem, mesajlar, maxTokens);
+      } on TimeoutException {
+        // Zaman aşımı bir dakika sürdüğü için yalnızca bir kez yeniden denenir.
+        hata = _hata(zamanAsimiMesaji, "60 saniyede yanıt gelmedi", baglantiSorunu: true);
+        bekleme = deneme == 0 ? yenidenDenemeBeklemesi(deneme) : null;
+        if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+        await _bekle(bekleme);
+        deneme++;
+        continue;
+      } catch (e) {
+        hata = _hata(baglantiMesaji, "Bağlantı hatası: $e", baglantiSorunu: true);
+        bekleme = yenidenDenemeBeklemesi(deneme);
+        if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+        await _bekle(bekleme);
+        deneme++;
+        continue;
+      }
 
-    dynamic govde;
-    try {
-      govde = jsonDecode(utf8.decode(response.bodyBytes));
-    } catch (_) {
-      govde = null;
-    }
+      dynamic govde;
+      try {
+        govde = jsonDecode(utf8.decode(response.bodyBytes));
+      } catch (_) {
+        govde = null;
+      }
 
-    if (response.statusCode != 200) {
       final int kod = response.statusCode;
+      if (kod == 200) return _yanitiCoz(govde);
+
+      // Remote Config'e yanlış bir model adı yazıldıysa istek derlemedeki modelle yinelenir;
+      // konsoldaki bir yazım hatası yapay zekâyı herkeste durdurmasın.
+      if (kod == 404 && kullanilanModel != model) {
+        if (kDebugMode) debugPrint("Claude: uzak model bulunamadı, derlemedeki modele dönülüyor");
+        kullanilanModel = model;
+        continue;
+      }
+
       final String mesaj = switch (kod) {
         401 || 403 => anahtarGecersizMesaji,
         404 => modelYokMesaji,
@@ -140,12 +222,53 @@ class ClaudeServisi {
         _ => genelHataMesaji,
       };
       // 429, 529 ve 5xx geçicidir; 401/403/404 gibi hatalar yeniden denemekle düzelmez.
-      throw _hata(mesaj, _apiAyrintisi(kod, govde), baglantiSorunu: kod == 429 || kod >= 500);
+      final bool gecici = kod == 429 || kod >= 500;
+      hata = _hata(mesaj, _apiAyrintisi(kod, govde), baglantiSorunu: gecici);
+      bekleme = gecici ? yenidenDenemeBeklemesi(deneme, retryAfter: response.headers['retry-after']) : null;
+      if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+      await _bekle(bekleme);
+      deneme++;
     }
+  }
 
-    if (govde is Map && govde['stop_reason'] == 'refusal') {
+  Future<http.Response> _istekAt(
+    String istekModeli,
+    String sistem,
+    List<Map<String, dynamic>> mesajlar,
+    int maxTokens,
+  ) {
+    final bool yedek = _yedekDestekli(istekModeli);
+    return _istemci
+        .post(
+          Uri.parse('https://api.anthropic.com/v1/messages'),
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': anahtar,
+            'anthropic-version': '2026-10-21',
+            // Model güvenlik nedeniyle yanıt vermezse istek sunucuda yedek modelle yeniden denenir.
+            if (yedek) 'anthropic-beta': 'server-side-fallback-2026-07-01',
+            // Tarayıcıdan (web sürümü) doğrudan çağrı için gerekli.
+            if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          body: jsonEncode({
+            'model': istekModeli,
+            'max_tokens': maxTokens,
+            'system': sistem,
+            // Kısa yanıtlar için düşük efor yeterli ve daha hızlı.
+            'output_config': {'effort': 'low'},
+            if (yedek) 'fallbacks': 'default',
+            'messages': mesajlar,
+          }),
+        )
+        .timeout(const Duration(seconds: 60));
+  }
+
+  ClaudeYaniti _yanitiCoz(dynamic govde) {
+    final Object? bitis = govde is Map ? govde['stop_reason'] : null;
+    if (bitis == 'refusal') {
       throw _hata(yanitlanmadiMesaji, "stop_reason: refusal");
     }
+    final bool kesildi = bitis == 'max_tokens';
 
     final List<dynamic> icerik =
         (govde is Map && govde['content'] is List) ? govde['content'] as List<dynamic> : const [];
@@ -155,13 +278,22 @@ class ClaudeServisi {
         .join(' ')
         .trim();
     if (metin.isEmpty) {
+      // Sınırın tamamı düşünmeye gittiyse metin hiç gelmez.
+      if (kesildi) throw _hata(yanitKesildiMesaji, "stop_reason: max_tokens, metin yok");
       throw _hata(bosYanitMesaji, "Yanıtta metin bloğu yok");
     }
-    return ClaudeYaniti(metin: metin, icerik: icerik);
+    return ClaudeYaniti(metin: metin, icerik: icerik, kesildi: kesildi);
   }
 
   /// Tek seferlik bir istek gönderir, yanıtın metnini döndürür.
-  Future<String> sor({required String sistem, required String istem, int maxTokens = 4096}) async {
+  /// [kesilirseHata] true ise yarıda kesilen yanıt (token sınırı) metin olarak dönmez,
+  /// [yanitKesildiMesaji] ile [ClaudeHatasi] atılır.
+  Future<String> sor({
+    required String sistem,
+    required String istem,
+    int maxTokens = sohbetTokenSiniri,
+    bool kesilirseHata = false,
+  }) async {
     final yanit = await gonder(
       sistem: sistem,
       mesajlar: [
@@ -169,13 +301,21 @@ class ClaudeServisi {
       ],
       maxTokens: maxTokens,
     );
+    if (kesilirseHata && yanit.kesildi) {
+      throw _hata(yanitKesildiMesaji, "stop_reason: max_tokens ($maxTokens token)");
+    }
     return yanit.metin;
   }
 
   /// Tek seferlik bir istek gönderir ve yanıttaki ilk JSON nesnesini çözer.
   /// Yanıt ```json bloğu içinde ya da düz metnin arasında gelse de çalışır.
-  Future<Map<String, dynamic>> jsonIste({required String sistem, required String istem}) async {
-    final metin = await sor(sistem: sistem, istem: istem);
+  /// Yarıda kesilen yanıt bozuk JSON demektir; [yanitKesildiMesaji] ile bildirilir.
+  Future<Map<String, dynamic>> jsonIste({
+    required String sistem,
+    required String istem,
+    int maxTokens = jsonTokenSiniri,
+  }) async {
+    final metin = await sor(sistem: sistem, istem: istem, maxTokens: maxTokens, kesilirseHata: true);
     final bas = metin.indexOf('{');
     final son = metin.lastIndexOf('}');
     if (bas >= 0 && son > bas) {

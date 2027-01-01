@@ -721,12 +721,21 @@ class _BozukClaude extends ClaudeServisi {
   final String? metin;
 
   @override
-  Future<String> sor({required String sistem, required String istem, int maxTokens = 4096}) async {
+  Future<String> sor({
+    required String sistem,
+    required String istem,
+    int maxTokens = ClaudeServisi.sohbetTokenSiniri,
+    bool kesilirseHata = false,
+  }) async {
     return metin ?? (throw StateError('beklenmeyen'));
   }
 
   @override
-  Future<Map<String, dynamic>> jsonIste({required String sistem, required String istem}) async {
+  Future<Map<String, dynamic>> jsonIste({
+    required String sistem,
+    required String istem,
+    int maxTokens = ClaudeServisi.jsonTokenSiniri,
+  }) async {
     throw StateError('beklenmeyen');
   }
 }
