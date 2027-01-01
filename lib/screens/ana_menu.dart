@@ -639,7 +639,8 @@ class _KarsilamaYazisi extends StatelessWidget {
 const String kapatilanDuyuruAnahtari = 'kapatilan_duyuru';
 
 /// Remote Config'teki `duyuru` boş değilse başlığın altında çıkan, kapatılabilir şerit.
-/// En çok iki satırdır. Kapatılan duyuru yeniden gösterilmez; metin değişirse yeniden çıkar.
+/// En çok iki satırdır; metne dokununca tamamı küçük bir pencerede açılır.
+/// Kapatılan duyuru yeniden gösterilmez; metin değişirse yeniden çıkar.
 class DuyuruSeridi extends StatefulWidget {
   const DuyuruSeridi({super.key});
 
@@ -681,6 +682,21 @@ class _DuyuruSeridiState extends State<DuyuruSeridi> {
     }
   }
 
+  // Şeride iki satır sığar; uzun duyurunun tamamı burada okunur.
+  void _tamMetniGoster(String duyuru) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Duyuru"),
+        content: SingleChildScrollView(child: Text(duyuru)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("TAMAM")),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -704,13 +720,17 @@ class _DuyuruSeridiState extends State<DuyuruSeridi> {
               Icon(Icons.campaign_rounded, color: vurgu, size: 20),
               const SizedBox(width: 10),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    duyuru,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 13, height: 1.3),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _tamMetniGoster(duyuru),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      duyuru,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 13, height: 1.3),
+                    ),
                   ),
                 ),
               ),

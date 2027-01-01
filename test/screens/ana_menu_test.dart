@@ -361,6 +361,37 @@ void main() {
       expect(find.text('İkinci duyuru'), findsOneWidget);
     });
 
+    testWidgets('şeride dokununca duyurunun tamamı pencerede açılır; kapatma düğmesi yalnızca şeridi kapatır', (tester) async {
+      final String uzun = 'Cumartesi dersi ertelendi, yeni saat pazar. ' * 3 + 'Gelemeyen yazsın.';
+      expect(uzun.length, greaterThan(140));
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: uzun});
+      await menuyuAc(tester, const Size(360, 640));
+      expect(find.text(uzun), findsOneWidget);
+      expect(find.text('Duyuru'), findsNothing);
+
+      await tester.tap(find.text(uzun));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsOneWidget);
+      // Biri şeritte (iki satır), biri pencerede (tamamı).
+      expect(find.text(uzun), findsNWidgets(2));
+      final pencere = tester.widget<Text>(find.descendant(of: find.byType(AlertDialog), matching: find.text(uzun)));
+      expect(pencere.maxLines, isNull);
+
+      await tester.tap(find.text('TAMAM'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsNothing);
+      expect(find.text(uzun), findsOneWidget);
+
+      // Kapatma düğmesi pencere açmaz, şeridi kapatır.
+      await tester.tap(find.byTooltip('Duyuruyu kapat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Duyuru'), findsNothing);
+      expect(find.text(uzun), findsNothing);
+    });
+
     testWidgets('Remote Config okunamazsa menü duyurusuz açılır', (tester) async {
       UzakAyar.okuyucu = SahteUzakAyarOkuyucu(cekimHatasi: true);
       await menuyuAc(tester, boyut);
