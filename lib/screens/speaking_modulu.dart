@@ -482,18 +482,28 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     setState(() => _aiDusunuyor = false);
   }
 
-  /// Uygulama önde mi (ekranı görünür ve odakta mı). Durum henüz bildirilmediyse önde sayılır.
+  /// Kısa odak kaybı da (inactive) önde sayılır; bkz. [_onPlanda].
+  static bool _ondeMi(AppLifecycleState durum) =>
+      durum == AppLifecycleState.resumed || durum == AppLifecycleState.inactive;
+
+  /// Uygulama önde mi (ekranı görünüyor mu). Durum henüz bildirilmediyse önde sayılır.
+  ///
+  /// Bildirim perdesi, izin penceresi ya da ses paneli açılınca uygulama ekranda durduğu hâlde
+  /// odağı yitirir (inactive); bu da önde sayılır, yoksa öğretmenin sesi cümlenin ortasında kesilir.
   bool get _onPlanda {
     final AppLifecycleState? durum = WidgetsBinding.instance.lifecycleState;
-    return durum == null || durum == AppLifecycleState.resumed;
+    return durum == null || _ondeMi(durum);
   }
 
-  /// Uygulama arka plana geçince (başka uygulama, ekran kilidi, üstüne açılan sistem penceresi)
-  /// mikrofon ve öğretmenin sesi kapanır, konuşma saklanır. Söylenen yazı kutusunda kalır ama
-  /// gönderilmez; geri gelince dinleme kendiliğinden başlamaz, mikrofona yeniden dokunulur.
+  /// Uygulama arka plana geçince (başka uygulama, ana ekran, ekran kilidi) mikrofon ve öğretmenin
+  /// sesi kapanır, konuşma saklanır. Söylenen yazı kutusunda kalır ama gönderilmez; geri gelince
+  /// dinleme kendiliğinden başlamaz, mikrofona yeniden dokunulur.
+  ///
+  /// Kısa odak kaybında (inactive) hiçbir şey kesilmez. Arka plana geçerken telefon inactive'in
+  /// ardından hidden ve paused yollar; susma o zaman olur.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) return;
+    if (_ondeMi(state)) return;
     final bool dinliyordu = _isListening;
     _dinlemeyiIptalEt();
     _flutterTts.stop();

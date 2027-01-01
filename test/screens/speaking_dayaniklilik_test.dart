@@ -361,7 +361,63 @@ void main() {
     Iterable<String> okunanlar() =>
         ttsCagrilari.where((c) => c.method == 'speak').map((c) => c.arguments.toString());
 
-    for (final AppLifecycleState arkaPlan in [AppLifecycleState.inactive, AppLifecycleState.paused]) {
+    testWidgets('kısa odak kaybında (inactive: bildirim perdesi, izin penceresi) dinleme ve ses kesilmez',
+        (tester) async {
+      ondeBitir(tester);
+      final tanima = stt.SpeechToText.withMethodChannel();
+      final kanal = SahteKonusmaKanali()..kur();
+      addTearDown(kanal.kaldir);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[1],
+        home: KonusmaPratigiEkrani(konusmaTanima: tanima, claude: sahteClaude()),
+      ));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+      expect(kanal.dinliyor, isTrue);
+      ttsCagrilari.clear();
+
+      await durum(tester, AppLifecycleState.inactive);
+      expect(kanal.dinliyor, isTrue, reason: 'perde açılınca mikrofon kapanmamalı');
+      expect(kanal.sayi('cancel'), 0);
+      expect(ttsCagrilari.map((c) => c.method), isNot(contains('stop')), reason: 'öğretmenin sesi kesilmemeli');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+      // Odak geri gelince de bir şey değişmez.
+      await durum(tester, AppLifecycleState.resumed);
+      expect(kanal.dinliyor, isTrue);
+      expect(ttsCagrilari.map((c) => c.method), isNot(contains('stop')));
+
+      // Gerçekten arka plana geçince (inactive -> hidden) mikrofon kapanır, öğretmen susar.
+      await durum(tester, AppLifecycleState.hidden);
+      expect(kanal.dinliyor, isFalse);
+      expect(ttsCagrilari.map((c) => c.method), contains('stop'));
+
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+    });
+
+    testWidgets('kısa odak kaybı sırasında (inactive) gelen yanıt seslendirilir', (tester) async {
+      ondeBitir(tester);
+      final Completer<http.Response> bekleyen = Completer<http.Response>();
+      await ekraniAc(tester, sahteClaude((_) => bekleyen.future));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First message.');
+      expect(okunanlar().length, 1, reason: 'yalnızca açılış cümlesi okunmuş olmalı');
+
+      await durum(tester, AppLifecycleState.inactive);
+      bekleyen.complete(metinYaniti('Reply behind the shade.'));
+      await bekle(tester);
+
+      expect(okunanlar().last, 'Reply behind the shade.');
+      expect(find.text('Reply behind the shade.'), findsOneWidget);
+    });
+
+    for (final AppLifecycleState arkaPlan in [AppLifecycleState.hidden, AppLifecycleState.paused]) {
       testWidgets('dinlerken uygulama arka plana geçince ($arkaPlan) mikrofon kapanır, söylenen gönderilmez',
           (tester) async {
         ondeBitir(tester);
