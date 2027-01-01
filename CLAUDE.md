@@ -47,3 +47,5 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 - `pubspec.yaml` CRLF satır sonlarıyla tutulur. `sed -i` satır sonlarını bozar; sonrasında `unix2dos pubspec.yaml` çalıştır ve `git -c core.autocrlf=false add pubspec.yaml` ile ekle.
 - Bu ortamda bash aracı çoğu zaman github.com'a ulaşamaz; `git push` için PowerShell kullan.
 - GitHub REST API'sini kimliksiz sorgularken saatte 60 istek sınırı var; derleme durumunu sık yoklama.
+- Remote Config'e anahtar ya da parola yazılmaz; değerler `lib/core/uzak_ayar.dart` içinde okunur.
+- Bu ortamda Write/Edit sonrası bir kanca Dart dosyasını `dart format` ile yeniden yazar; uzun satırlı mevcut dosyaları betikle (Bash) düzenle.
