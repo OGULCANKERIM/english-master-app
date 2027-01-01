@@ -72,18 +72,38 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   StreamSubscription<String?>? _oturumAboneligi;
   StreamSubscription<Kullanici?>? _profilAboneligi;
 
+  // Uygulama arka plandan öne gelince uzak ayarlar (duyuru, güncel sürüm) yenilenir.
+  late final AppLifecycleListener _yasamDongusu;
+  bool _enUstteydi = true;
+
   @override
   void initState() {
     super.initState();
     _hesabiDinle();
+    _yasamDongusu = AppLifecycleListener(onResume: _uzakAyarlariYenile);
     // Uzak ayarlar (Remote Config) burada yüklenir; yeni sürüm varsa bir kez haber verilir.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) guncellemeKontrolEt(context);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _uzakAyarlariYenile());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Başka bir ekrandan ana menüye dönülünce de bakılır: güncelleme penceresi alıştırmanın
+    // ortasında açılmaz, menüye dönüşü bekler.
+    final bool enUstte = ModalRoute.of(context)?.isCurrent ?? true;
+    if (enUstte && !_enUstteydi) _uzakAyarlariYenile();
+    _enUstteydi = enUstte;
+  }
+
+  // Uzak ayarları yükler (en sık 15 dakikada bir ağa gider); duyuru şeridi yeni değeri kendisi
+  // dinler, yeni sürüm varsa ve menü en üstteyse güncelleme penceresi açılır.
+  void _uzakAyarlariYenile() {
+    if (mounted) unawaited(guncellemeKontrolEt(context));
   }
 
   @override
   void dispose() {
+    _yasamDongusu.dispose();
     unawaited(_oturumAboneligi?.cancel());
     unawaited(_profilAboneligi?.cancel());
     _hesap.dispose();

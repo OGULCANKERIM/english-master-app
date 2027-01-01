@@ -32,22 +32,30 @@ bool surumYeniMi(String uzak, String yerel) {
   return false;
 }
 
-bool _kontrolEdildi = false;
+// Bu oturumda penceresi gösterilen sürüm; aynı sürüm için pencere yeniden açılmaz.
+String? _gosterilenSurum;
 bool _kontrolSuruyor = false;
 
 /// Remote Config'teki `current_version` uygulamadan yeniyse güncelleme penceresi gösterir.
-/// Değerleri [UzakAyar] yükler (tek istek; öteki uzak ayarlar da aynı istekle gelir).
-/// Başarılı bir kontrolden sonra pencere bu oturumda yeniden açılmaz; hata olursa sessizce geçer.
+/// Değerleri [UzakAyar] yükler (tek istek; öteki uzak ayarlar da aynı istekle gelir; en sık
+/// [uzakAyarTazelemeAraligi]'nda bir ağa gider). Açılışta, uygulama öne gelince ve ana menüye
+/// dönülünce çağrılır. Hata olursa sessizce geçer.
+///
+/// Pencere yalnızca [context]'in ekranı en üstteyken açılır; üstte başka bir ekran ya da pencere
+/// varsa (alıştırmanın ortası) açılmaz ve bir sonraki çağrıda yeniden denenir. Aynı sürüm için
+/// pencere oturumda bir kez açılır.
 Future<void> guncellemeKontrolEt(BuildContext context) async {
   if (_kontrolSuruyor) return;
   _kontrolSuruyor = true;
   try {
-    // Yalnızca başarılı yüklemeden sonra işaretlenir: internet yokken yapılan
-    // kontrol sayılmaz, bir sonraki çağrıda yeniden denenir.
+    // İnternet yokken yapılan kontrol sayılmaz, bir sonraki çağrıda yeniden denenir.
     final bool yuklendi = await UzakAyar.yukle();
-    if (!yuklendi || _kontrolEdildi) return;
-    _kontrolEdildi = true;
-    if (context.mounted && surumYeniMi(UzakAyar.deger.guncelSurum, uygulamaSurumu)) _guncellemePenceresi(context);
+    if (!yuklendi || !context.mounted) return;
+    final String uzak = UzakAyar.deger.guncelSurum;
+    if (uzak == _gosterilenSurum || !surumYeniMi(uzak, uygulamaSurumu)) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _gosterilenSurum = uzak;
+    _guncellemePenceresi(context);
   } catch (e) {
     debugPrint("Güncelleme Hatası: $e");
   } finally {
@@ -55,10 +63,10 @@ Future<void> guncellemeKontrolEt(BuildContext context) async {
   }
 }
 
-/// Testler arasında "bu oturumda kontrol edildi" işaretini sıfırlar.
+/// Testler arasında "bu oturumda gösterildi" işaretini sıfırlar.
 @visibleForTesting
 void guncellemeDurumunuSifirla() {
-  _kontrolEdildi = false;
+  _gosterilenSurum = null;
   _kontrolSuruyor = false;
 }
 

@@ -391,6 +391,87 @@ void main() {
       }
     });
 
+    /// Uygulamayı arka plana alıp yeniden öne getirir.
+    Future<void> arkaPlanaAlipDon(WidgetTester tester) async {
+      for (final durum in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(durum);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('açılışta çekilemezse uygulama öne gelince yeniden denenir ve pencere açılır', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      okuyucu.cekimHatasi = false;
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+
+      // "SONRA" denince aynı sürüm için pencere bu oturumda yeniden açılmaz.
+      await tester.tap(find.text('SONRA'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await arkaPlanaAlipDon(tester);
+      expect(find.text('GÜNCELLE'), findsNothing);
+    });
+
+    testWidgets('uygulama açıkken değişen duyuru ve sürüm, öne gelince telefona iner', (tester) async {
+      DateTime an = DateTime(2026, 5, 1, 10);
+      UzakAyar.saat = () => an;
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanDuyuru: 'Eski duyuru'});
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+      expect(find.text('Eski duyuru'), findsOneWidget);
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      okuyucu.guncel = {uzakAlanDuyuru: 'Yeni duyuru', uzakAlanGuncelSurum: '99.0.0'};
+      // Tazeleme aralığı dolmadan ağa gidilmez.
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 1);
+      expect(find.text('Eski duyuru'), findsOneWidget);
+
+      an = an.add(uzakAyarTazelemeAraligi + const Duration(minutes: 1));
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(find.text('Yeni duyuru'), findsOneWidget);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+    });
+
+    testWidgets('üstte başka ekran varken pencere açılmaz; ana menüye dönülünce açılır', (tester) async {
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
+      UzakAyar.okuyucu = okuyucu;
+      await menuyuAc(tester, boyut);
+
+      final NavigatorState gezgin = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(gezgin.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Alıştırma')))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Alıştırma'), findsOneWidget);
+
+      okuyucu.cekimHatasi = false;
+      await arkaPlanaAlipDon(tester);
+      expect(okuyucu.cekimSayisi, 2);
+      expect(UzakAyar.deger.guncelSurum, '99.0.0');
+      expect(find.text('GÜNCELLE'), findsNothing);
+
+      gezgin.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Alıştırma'), findsNothing);
+      expect(find.text('GÜNCELLE'), findsOneWidget);
+    });
+
     testWidgets('çekim başarısızsa pencere açılmaz; sonraki açılışta yeniden denenir', (tester) async {
       final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanGuncelSurum: '99.0.0'}, cekimHatasi: true);
       UzakAyar.okuyucu = okuyucu;
