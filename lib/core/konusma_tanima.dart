@@ -20,6 +20,14 @@ const String varsayilanDinlemeDili = 'en_US';
 /// soruya hiç yanıt vermez; süre dolunca [varsayilanDinlemeDili] ile devam edilir.
 const Duration dilListesiSuresi = Duration(seconds: 2);
 
+/// Sonuçsuz biten bir dinleme parçasından sonra, dinlemeyi kapatmadan önce hata bildiriminin
+/// beklendiği süre.
+///
+/// Android eklentisi bir parçayı bitiren hatayı (mikrofon izni, internet, dil paketi) "parça
+/// bitti" bildiriminden SONRA yollar. Ekran "bitti"yi görür görmez `stop()` çağırırsa eklenti
+/// arkadan gelen hatayı atar ve öğrenci gerçek neden yerine "Seni duyamadım" görür.
+const Duration bosParcaHataBeklemesi = Duration(milliseconds: 300);
+
 // Konuşma tanıma uygulamada tek nesne olduğundan sonuç uygulama boyunca bir kez hesaplanır;
 // bekleme (zaman aşımı dahil) en çok bir kez yaşanır.
 final Expando<Future<String>> _dinlemeDilleri = Expando<Future<String>>();

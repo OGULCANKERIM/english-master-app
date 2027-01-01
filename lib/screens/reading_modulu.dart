@@ -383,12 +383,22 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     if (_aktifDinlemeIndex == null || !_parcaAcik) return;
     _parcaAcik = false;
     final int buDinleme = _dinlemeNo;
-    if (!_dikte.parcayiBitir()) {
-      await _dinlemeyiBitir();
-      return;
+    if (_dikte.parcayiBitir()) {
+      // Biten parçanın gecikmeli bildirimleri yeni parçayla karışmasın diye kısa bir ara verilir.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    } else {
+      // Parça sonuçsuz bitti. Telefon bunun nedenini (izin, internet, dil paketi) "bitti"
+      // bildiriminden sonra yollar; dinleme hemen kapatılırsa o hata kaybolur. Kapatmadan kısa
+      // süre beklenir: gerçek bir hata gelirse _hataGeldi kaydı kendi mesajıyla bitirir.
+      await Future<void>.delayed(bosParcaHataBeklemesi);
+      if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null) return;
+      // Beklerken parçanın geç kalan sonucu geldiyse parça boş değildi, dinleme sürer;
+      // gelmediyse öğrenci susmuştur.
+      if (!_dikte.parcayiBitir()) {
+        await _dinlemeyiBitir();
+        return;
+      }
     }
-    // Biten parçanın gecikmeli bildirimleri yeni parçayla karışmasın diye kısa bir ara verilir.
-    await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null) return;
     try {
       await _parcayiDinle();

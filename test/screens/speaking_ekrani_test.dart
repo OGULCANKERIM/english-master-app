@@ -547,7 +547,6 @@ void main() {
       expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
 
       // Öğrenci konuşur, telefon kısa sessizlikte parçayı bitirir: dinleme yeni parçayla sürer.
-      await kanal.durum('listening');
       await kanal.soz('i like football');
       await kanal.parcayiBitir('i like football');
       await bekle(tester);
@@ -555,7 +554,6 @@ void main() {
       expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
 
       // İkinci parça boş geçer: dinleme kendiliğinden biter ve söylenen gönderilir.
-      await kanal.durum('listening');
       await kanal.hata('error_speech_timeout');
       await bekle(tester);
       expect(kanal.sayi('stop'), 1, reason: '$giris. giriş: dinleme bitmedi');

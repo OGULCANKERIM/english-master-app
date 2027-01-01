@@ -119,11 +119,8 @@ void main() {
     await ekraniKapat(tester);
   });
 
-  // Telefonun hiçbir şey duymadan bitirdiği parça.
-  Future<void> bosParca() async {
-    await kanal.durum('notListening');
-    await kanal.durum('doneNoResult');
-  }
+  // Telefonun hiçbir şey duymadan bitirdiği parça: dinleme kapanır, ardından sessizlik hatası gelir.
+  Future<void> sessizlik() => kanal.hata('error_speech_timeout');
 
   int dinlemeSayisi() => kanal.sayi('listen');
 
@@ -139,12 +136,11 @@ void main() {
       await bekle(tester);
       expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
 
-      await kanal.durum('listening');
       await kanal.soz('hello there');
       await kanal.parcayiBitir('hello there');
       await bekle(tester);
       // Öğrenci susar: boş geçen parçadan sonra okuma değerlendirilir.
-      await bosParca();
+      await sessizlik();
       await bekle(tester);
 
       expect(degerlendirilenler, ['Hello there'], reason: '$giris. giriş: okuma değerlendirilmedi');
@@ -204,7 +200,6 @@ void main() {
 
     await tester.tap(mikrofon(0));
     await bekle(tester);
-    await kanal.durum('listening');
     await kanal.soz('hello');
     await kanal.parcayiBitir('hello there');
     await bekle(tester);
@@ -214,7 +209,6 @@ void main() {
     expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
     expect(find.text('"Hello there"'), findsOneWidget);
 
-    await kanal.durum('listening');
     await kanal.soz('how are you');
     expect(degerlendirilenler, isEmpty);
     await kanal.parcayiBitir('how are you today');
@@ -223,8 +217,7 @@ void main() {
     expect(dinlemeSayisi(), 3);
     expect(find.text('"Hello there how are you today"'), findsOneWidget);
 
-    await kanal.durum('listening');
-    await bosParca();
+    await sessizlik();
     await bekle(tester);
     expect(degerlendirilenler, ['Hello there how are you today']);
     expect(dinlemeSayisi(), 3);
@@ -238,7 +231,6 @@ void main() {
 
     await tester.tap(mikrofon(1));
     await bekle(tester);
-    await kanal.durum('listening');
     await kanal.soz('hello');
     await tester.pump();
 
@@ -249,7 +241,7 @@ void main() {
     expect(degerlendirilenler, isEmpty);
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
 
-    await kanal.parcayiBitir('hello there');
+    await kanal.soz('hello there', son: true);
     await bekle(tester);
     expect(degerlendirilenler, ['Hello there']);
     expect(dinlemeSayisi(), 1, reason: 'durdurulan kayıt yeni parça başlatmamalı');
@@ -262,7 +254,6 @@ void main() {
 
     await tester.tap(mikrofon(1));
     await bekle(tester);
-    await kanal.durum('listening');
     await kanal.soz('hello there');
     await tester.pump();
 
@@ -281,8 +272,7 @@ void main() {
     await tester.tap(mikrofon(1));
     await bekle(tester);
     expect(find.text('You said:'), findsOneWidget);
-    await kanal.durum('listening');
-    await kanal.hata('error_speech_timeout');
+    await sessizlik();
     await bekle(tester);
 
     expect(degerlendirilenler, isEmpty);
@@ -297,7 +287,6 @@ void main() {
 
     await tester.tap(mikrofon(1));
     await bekle(tester);
-    await kanal.durum('listening');
     await kanal.soz('hello');
     await kanal.hata('error_network');
     await bekle(tester);
@@ -339,6 +328,43 @@ void main() {
     await ekraniKapat(tester);
   });
 
+  // Telefonda hata, parçanın "sonuçsuz bitti" bildiriminden SONRA gelir. Ekran o bildirimde
+  // hemen kapanırsa hata kaybolur ve öğrenci her seferinde yalnızca "Seni duyamadım" görür.
+  for (final String kod in ['error_network', 'error_permission', 'error_language_unavailable']) {
+    testWidgets('hiç söz tanınmadan gelen $kod kendi mesajını gösterir, "Seni duyamadım" demez', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+      await tester.tap(mikrofon(1));
+      await bekle(tester);
+      await kanal.hata(kod);
+      await bekle(tester);
+
+      expect(find.widgetWithText(SnackBar, konusmaHatasiMesaji(kod)!), findsOneWidget);
+      expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+      expect(degerlendirilenler, isEmpty);
+      expect(find.byIcon(Icons.stop_rounded), findsNothing);
+      expect(find.text('You said:'), findsNothing);
+      await ekraniKapat(tester);
+    });
+  }
+
+  testWidgets('parça sonuçsuz bitti denip son sonuç hemen ardından gelirse söz kaybolmaz, dinleme sürer', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    // Telefon ara sonuç yollamadı: parça "sonuçsuz" kapanır, son sonuç biraz sonra gelir.
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+    expect(find.text('"Hello there"'), findsOneWidget);
+    expect(degerlendirilenler, isEmpty);
+    expect(dinlemeSayisi(), 2, reason: 'söz gelen parçadan sonra dinleme sürmeli');
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
   testWidgets('dinleme sırasında izin hatası gelirse ne yapılacağı ekranda kalır', (tester) async {
     await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
 
@@ -362,7 +388,6 @@ void main() {
 
     await tester.tap(mikrofon(1));
     await bekle(tester);
-    await kanal.durum('listening');
     await kanal.soz('hello');
     await tester.tap(find.text('Generate New Text'));
     await bekle(tester);
@@ -383,10 +408,10 @@ void main() {
     Future<void> okuVeBitir(WidgetTester tester) async {
       await tester.tap(mikrofon(1));
       await bekle(tester);
-      await kanal.durum('listening');
+      await kanal.soz('hello there');
       await kanal.parcayiBitir('hello there');
       await bekle(tester);
-      await bosParca();
+      await sessizlik();
       await bekle(tester);
     }
 

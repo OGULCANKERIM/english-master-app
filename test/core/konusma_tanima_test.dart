@@ -137,10 +137,9 @@ void main() {
       ikinci.bagla(tanima);
 
       await tanima.listen();
-      await kanal.durum('listening');
+      // Telefondaki sıra: dinleme kapanır, parça "bitti" denir, hata en son gelir.
       await kanal.hata('error_network');
-      await kanal.durum('notListening');
-      expect(kayit, ['ikinci:listening', 'ikinci:error_network', 'ikinci:notListening']);
+      expect(kayit, ['ikinci:listening', 'ikinci:notListening', 'ikinci:done', 'ikinci:error_network']);
       await tanima.cancel();
     });
   });
