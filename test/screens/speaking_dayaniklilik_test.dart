@@ -128,6 +128,8 @@ void main() {
       }
       // Sohbetin en eski mesajları istekte yoktur.
       expect(giden.map((m) => m['content']), isNot(contains('eski mesaj 1')));
+      // Uzun sohbette de yeni yanıt ekranda görünür.
+      expect(find.text('Reply 1.'), findsOneWidget);
     });
 
     testWidgets('öğretmen yanıtı beklenirken ikinci mesaj gönderilemez', (tester) async {
@@ -407,6 +409,132 @@ void main() {
       expect(kanal.dinliyor, isFalse);
       expect(ttsCagrilari.map((c) => c.method), contains('stop'));
       expect(istekler, isEmpty);
+    });
+  });
+
+  group('sohbet yeni mesajda en alta kayar', () {
+    // Kısa bir telefon ekranı (400x640): birkaç mesaj listeyi doldurur. Test yazı tipi gerçeğinden
+    // geniş olduğu için 360 genişlikte konu ekranının başlığı taşar; bu testin konusu değildir.
+    const Size kucukEkran = Size(800, 1280);
+    const String uzunYanit =
+        'This is a long answer from the teacher so that a few messages are enough to fill the whole screen and more.';
+
+    ScrollPosition liste(WidgetTester tester) => tester
+        .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first)
+        .position;
+
+    testWidgets('gönderilen mesaj ve gelen yanıt görünür kalır', (tester) async {
+      await ekraniAc(tester, sahteClaude((sira) => metinYaniti('$uzunYanit $sira')), boyut: kucukEkran);
+      await konuSec(tester, 'Small Talk');
+
+      for (var i = 1; i <= 4; i++) {
+        await yazVeGonder(tester, 'My message number $i.');
+        expect(liste(tester).extentAfter, 0, reason: '$i. yanıttan sonra liste en altta olmalı');
+        expect(find.text('$uzunYanit $i').hitTestable(), findsOneWidget, reason: '$i. yanıt görünmeli');
+      }
+      expect(liste(tester).maxScrollExtent, greaterThan(0), reason: 'liste ekrana sığmamalı');
+    });
+
+    testWidgets('yanıt beklenirken yazma göstergesi çıkınca gönderilen mesaj görünür kalır', (tester) async {
+      Completer<http.Response>? bekleyen;
+      await ekraniAc(
+        tester,
+        sahteClaude((sira) => sira <= 3 ? metinYaniti('$uzunYanit $sira') : (bekleyen = Completer<http.Response>()).future),
+        boyut: kucukEkran,
+      );
+      await konuSec(tester, 'Small Talk');
+      for (var i = 1; i <= 3; i++) {
+        await yazVeGonder(tester, 'My message number $i.');
+      }
+
+      await yazVeGonder(tester, 'Waiting for you.');
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(liste(tester).extentAfter, 0);
+      expect(find.text('Waiting for you.').hitTestable(), findsOneWidget);
+
+      bekleyen!.complete(metinYaniti('Done.'));
+      await bekle(tester);
+      expect(find.text('Done.').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('kullanıcı yukarı kaydırmış okurken gelen yanıt listeyi aşağı çekmez', (tester) async {
+      Completer<http.Response>? bekleyen;
+      await ekraniAc(
+        tester,
+        sahteClaude((sira) => sira <= 3 ? metinYaniti('$uzunYanit $sira') : (bekleyen = Completer<http.Response>()).future),
+        boyut: kucukEkran,
+      );
+      await konuSec(tester, 'Small Talk');
+      for (var i = 1; i <= 3; i++) {
+        await yazVeGonder(tester, 'My message number $i.');
+      }
+      await yazVeGonder(tester, 'Waiting for you.');
+
+      // Yanıt beklenirken eski mesajlara bakmak için yukarı kaydırır.
+      await tester.drag(find.byType(ListView), const Offset(0, 300));
+      await bekle(tester);
+      final double okunanYer = liste(tester).pixels;
+      expect(liste(tester).extentAfter, greaterThan(200));
+
+      bekleyen!.complete(metinYaniti('Late reply.'));
+      await bekle(tester);
+      expect(liste(tester).pixels, okunanYer, reason: 'okuyan kullanıcı zorla aşağı çekilmemeli');
+
+      // Kendi mesajını gönderince liste yine en alta gelir.
+      await yazVeGonder(tester, 'I am back.');
+      expect(liste(tester).extentAfter, 0);
+
+      // Liste yeniden en altta olduğu için sonraki yanıt yine izlenir.
+      bekleyen!.complete(metinYaniti('Welcome back.'));
+      await bekle(tester);
+      expect(liste(tester).extentAfter, 0);
+      expect(find.text('Welcome back.').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('klavye açılınca son mesaj klavyenin arkasında kalmaz', (tester) async {
+      await ekraniAc(tester, sahteClaude((sira) => metinYaniti('$uzunYanit $sira')), boyut: kucukEkran);
+      await konuSec(tester, 'Small Talk');
+      for (var i = 1; i <= 3; i++) {
+        await yazVeGonder(tester, 'My message number $i.');
+      }
+      expect(liste(tester).extentAfter, 0);
+
+      // Klavye ekranın alt yarısını kaplar.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+      addTearDown(tester.view.resetViewInsets);
+      await bekle(tester);
+
+      expect(liste(tester).extentAfter, 0);
+      expect(tester.takeException(), isNull);
+
+      // Klavye kapalıyken yukarı kaydırıp okuyan kullanıcı klavye açılınca aşağı çekilmez.
+      tester.view.resetViewInsets();
+      await bekle(tester);
+      await tester.drag(find.byType(ListView), const Offset(0, 300));
+      await bekle(tester);
+      final double okunanYer = liste(tester).pixels;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+      await bekle(tester);
+      expect(liste(tester).pixels, okunanYer);
+
+      // Elle en alta dönünce liste yeniden son mesajı izler.
+      tester.view.resetViewInsets();
+      await bekle(tester);
+      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await bekle(tester);
+      expect(liste(tester).extentAfter, 0);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+      await bekle(tester);
+      expect(liste(tester).extentAfter, 0);
+    });
+
+    testWidgets('kayıtlı uzun sohbet son mesajından açılır', (tester) async {
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayitliSohbet(60)});
+      await ekraniAc(tester, sahteClaude(), boyut: kucukEkran);
+      await kayitliSohbetiAc(tester, 'Party Stories');
+
+      expect(liste(tester).extentAfter, 0);
+      expect(find.text('eski mesaj 59').hitTestable(), findsOneWidget);
     });
   });
 }

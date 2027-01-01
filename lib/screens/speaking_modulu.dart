@@ -75,6 +75,13 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
   String _dinlemeOncesiMetin = '';
 
   final List<Map<String, String>> _mesajlar = [];
+  // Sohbet listesinin kaydırması (bkz. speaking/sohbet_gorunumu.dart, _altaKaydir).
+  final ScrollController _kaydirma = ScrollController();
+  // Liste en altta mı duruyor. Kullanıcı eski mesajları okumak için yukarı kaydırdıysa false
+  // olur; o zaman gelen yanıt listeyi zorla aşağı çekmez.
+  bool _altaYapisik = true;
+  // Listenin son çizilen yüksekliği; klavye ya da yazma göstergesi daraltınca fark edilir.
+  double _listeYuksekligi = 0;
   bool _aiDusunuyor = false;
   bool _ipucuBekleniyor = false;
   bool _konuSecimEkraninda = true;
@@ -229,6 +236,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _acikKayit = null;
     _saklananUzunluk = 0;
 
+    _altaYapisik = true;
     setState(() {
       _mesajlar.clear();
       _sohbetGecmisi.clear();
@@ -278,6 +286,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
         ..addAll(kayit.gecmis.map((m) => Map<String, dynamic>.from(m)));
     });
     _sohbetleriKaydet();
+    // Sohbet son mesajından açılır.
+    _altaKaydir(zorla: true, aninda: true);
     Navigator.pop(context);
   }
 
@@ -312,7 +322,11 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
   }
 
   void _mesajEkle(String gonderen, String metin) {
-    if (mounted) setState(() => _mesajlar.add({"gonderen": gonderen, "metin": metin, "ceviriGoster": "false"}));
+    if (!mounted) return;
+    setState(() => _mesajlar.add({"gonderen": gonderen, "metin": metin, "ceviriGoster": "false"}));
+    // Kullanıcının kendi mesajı her zaman görünür; gelen yanıt, kullanıcı yukarıda eski
+    // mesajları okumuyorsa görünür.
+    _altaKaydir(zorla: gonderen == "Sen");
   }
 
   Future<void> _ceviriYap(int index, String metin) async {
@@ -330,7 +344,10 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
         istem: metin,
         maxTokens: 800,
       );
-      if (mounted) setState(() { mesaj["ceviri"] = ceviri; mesaj["ceviriGoster"] = "true"; });
+      if (!mounted) return;
+      setState(() { mesaj["ceviri"] = ceviri; mesaj["ceviriGoster"] = "true"; });
+      // Son mesajın çevirisi ekranın altında kalmasın.
+      if (identical(_mesajlar.lastOrNull, mesaj)) _altaKaydir();
     } on ClaudeHatasi catch (e) {
       if (!mounted) return;
       setState(() => mesaj["ceviriGoster"] = "false");
@@ -473,6 +490,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _sessizlikSayaci?.cancel();
     _speechToText.cancel();
     _flutterTts.stop();
+    _kaydirma.dispose();
     _yazi.dispose();
     _yaziOdak.dispose();
     _sesDuzeyi.dispose();
