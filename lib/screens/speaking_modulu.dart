@@ -88,6 +88,12 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   int _sohbetNo = 0;
   final List<KayitliSohbet> _kayitliSohbetler = [];
   static const String _kayitAnahtari = 'konusmaKayitlari';
+  // Açık sohbetin kayıtlı sohbetler listesindeki kaydı; sohbet henüz saklanmadıysa null.
+  // Sohbet her öğretmen yanıtında saklandığı için aynı sohbet listeye ikinci kez eklenmesin
+  // diye tutulur: kayıt varsa yerinde güncellenir.
+  KayitliSohbet? _acikKayit;
+  // Açık sohbetin en son saklanan geçmiş uzunluğu; yeni yanıt gelmediyse yeniden yazılmaz.
+  int _saklananUzunluk = 0;
 
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
@@ -177,7 +183,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     }
   }
 
-  /// Açık sohbette kullanıcı en az bir şey söylediyse onu kayıtlı sohbetlere ekler.
+  /// Açık sohbette kullanıcı en az bir yanıt aldıysa onu kayıtlı sohbetlere yazar. Her öğretmen
+  /// yanıtından sonra, başka sohbete geçerken, uygulama arka plana geçerken ve ekrandan
+  /// çıkarken çağrılır; uygulama yarıda kapansa da o ana kadarki konuşma kaybolmaz.
   void _acikSohbetiSakla() {
     // Yanıtı gelmemiş son mesaj ile hata/uyarı balonları saklanmaz; kullanıcı hiç yanıt
     // almadıysa (yalnızca açılış cümlesi varsa) saklanacak bir sohbet yoktur.
@@ -188,8 +196,17 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       sistem: _aktifSistem,
       gecmis: _sohbetGecmisi,
     );
-    if (kayit == null) return;
-    _kayitliSohbetler.add(kayit);
+    // Son saklamadan beri yeni yanıt yoksa yazılacak bir şey de yoktur.
+    if (kayit == null || kayit.gecmis.length == _saklananUzunluk) return;
+    final KayitliSohbet? onceki = _acikKayit;
+    final int yer = onceki == null ? -1 : _kayitliSohbetler.indexOf(onceki);
+    if (yer >= 0) {
+      _kayitliSohbetler[yer] = kayit;
+    } else {
+      _kayitliSohbetler.add(kayit);
+    }
+    _acikKayit = kayit;
+    _saklananUzunluk = kayit.gecmis.length;
     _sohbetleriKaydet();
   }
 
@@ -206,6 +223,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _acikSohbetiSakla();
     _dinlemeyiIptalEt();
     _sohbetNo++;
+    // Yeni sohbetin henüz kaydı yoktur.
+    _acikKayit = null;
+    _saklananUzunluk = 0;
 
     setState(() {
       _mesajlar.clear();
@@ -219,11 +239,16 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
 
   void _eskiSohbetiYukle(int index) {
     if (index < 0 || index >= _kayitliSohbetler.length) return;
-    // Açık sohbet kaybolmasın; eklenen kayıt listenin sonuna gider, index değişmez.
+    // Açık sohbet kaybolmasın; kaydı yerinde güncellenir ya da sona eklenir, index değişmez.
     _acikSohbetiSakla();
     _dinlemeyiIptalEt();
     _flutterTts.stop();
+    // Açılan sohbet listeden silinmez (uygulama kapanırsa kaybolmasın); en yeni sohbet olarak
+    // sona taşınır ve sohbet sürdükçe aynı kayıt güncellenir.
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
+    _kayitliSohbetler.add(kayit);
+    _acikKayit = kayit;
+    _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
     setState(() {
@@ -256,6 +281,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
 
   void _sohbetiSil(int index) {
     if (index < 0 || index >= _kayitliSohbetler.length) return;
+    final KayitliSohbet silinen = _kayitliSohbetler[index];
+    // Açık sohbetin kaydı silindiyse yeni bir yanıt gelmedikçe yeniden saklanmaz.
+    if (identical(silinen, _acikKayit)) _acikKayit = null;
     setState(() => _kayitliSohbetler.removeAt(index));
     _sohbetleriKaydet();
   }
@@ -392,6 +420,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       if (!guncel()) return;
       _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
       _mesajEkle("AI", yanit.metin);
+      // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
+      _acikSohbetiSakla();
       _sesliOku(yanit.metin);
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;

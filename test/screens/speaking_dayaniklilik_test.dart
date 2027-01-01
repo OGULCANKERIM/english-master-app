@@ -151,4 +151,90 @@ void main() {
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
     });
   });
+
+  group('konuşmanın saklanması', () {
+    Future<List<dynamic>> kayitlar() async {
+      final prefs = await SharedPreferences.getInstance();
+      final String? ham = prefs.getString('konusmaKayitlari');
+      return ham == null ? <dynamic>[] : jsonDecode(ham) as List<dynamic>;
+    }
+
+    testWidgets('her öğretmen yanıtından sonra saklanır; ekrandan çıkmak gerekmez', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      expect(await kayitlar(), isEmpty, reason: 'yalnızca açılış cümlesi olan sohbet saklanmaz');
+
+      await yazVeGonder(tester, 'I like football.');
+      // Ekran hâlâ açık: uygulama şimdi kapansa da konuşma cihazdadır.
+      final ilk = await kayitlar();
+      expect(ilk.length, 1);
+      expect(ilk.single['konu'], 'Small Talk');
+      expect((ilk.single['gecmis'] as List).last, {'role': 'assistant', 'content': 'Reply 1.'});
+    });
+
+    testWidgets('aynı sohbet iki kez kaydedilmez: yanıtlar ve çıkış tek kaydı günceller', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+
+      await yazVeGonder(tester, 'First.');
+      await yazVeGonder(tester, 'Second.');
+      expect((await kayitlar()).length, 1);
+      expect(((await kayitlar()).single['gecmis'] as List).length, 6);
+
+      // Konu ekranına dönüp ekrandan çıkınca da kayıt tektir.
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      final son = await kayitlar();
+      expect(son.length, 1);
+      expect((son.single['gecmis'] as List).last, {'role': 'assistant', 'content': 'Reply 2.'});
+    });
+
+    testWidgets('yeni sohbete geçince önceki sohbet bir kez kalır, yenisi ayrı kaydedilir', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First.');
+
+      // Yeni sohbet düğmesi (aynı konu, yeni konuşma).
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await bekle(tester);
+      expect((await kayitlar()).length, 1);
+
+      await yazVeGonder(tester, 'Another start.');
+      final son = await kayitlar();
+      expect(son.length, 2);
+      expect((son[0]['gecmis'] as List).last['content'], 'Reply 1.');
+      expect((son[1]['gecmis'] as List)[2]['content'], 'Another start.');
+    });
+
+    testWidgets('açılan kayıtlı sohbet listeden silinmez; sürdükçe aynı kayıt güncellenir', (tester) async {
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayitliSohbet(4)});
+      await ekraniAc(tester, sahteClaude());
+      await kayitliSohbetiAc(tester, 'Party Stories');
+
+      // Sohbet açılır açılmaz uygulama kapansa da kayıt yerindedir.
+      final acilinca = await kayitlar();
+      expect(acilinca.length, 1);
+      expect((acilinca.single['gecmis'] as List).length, 4);
+
+      await yazVeGonder(tester, 'My friends.');
+      final son = await kayitlar();
+      expect(son.length, 1);
+      expect((son.single['gecmis'] as List).length, 6);
+      expect((son.single['gecmis'] as List).last, {'role': 'assistant', 'content': 'Reply 1.'});
+    });
+
+    testWidgets('yanıt alınamayan mesaj kaydı bozmaz', (tester) async {
+      await ekraniAc(tester, sahteClaude((sira) => sira == 2 ? http.Response('{}', 500) : metinYaniti('Reply $sira.')));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First.');
+      await yazVeGonder(tester, 'This one fails.');
+
+      final son = await kayitlar();
+      expect(son.length, 1);
+      expect((son.single['gecmis'] as List).length, 4);
+      expect((son.single['gecmis'] as List).last, {'role': 'assistant', 'content': 'Reply 1.'});
+    });
+  });
 }
