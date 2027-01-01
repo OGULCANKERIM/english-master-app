@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yeni_english/core/uzak_ayar.dart';
 
@@ -130,18 +132,87 @@ void main() {
   });
 
   group('içerik adresi kancası', () {
-    test('adres doluysa oturumda bir kez verilir', () async {
+    // Eski beklenti "oturumda bir kez" idi; yanlış yazılan adresin düzeltmesi oturum içinde
+    // inmediği için "değişmedikçe bir kez" oldu.
+    test('adres değişmedikçe bir kez verilir', () async {
       var simdi = DateTime(2027, 1, 1, 10);
       UzakAyar.saat = () => simdi;
       final verilen = <String>[];
       UzakAyar.icerikAdresiDinleyici = verilen.add;
-      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanIcerikAdresi: 'https://ornek.test/p.json'});
+      final okuyucu = SahteUzakAyarOkuyucu(
+        sakli: {uzakAlanIcerikAdresi: 'https://ornek.test/p.json'},
+        guncel: {uzakAlanIcerikAdresi: 'https://ornek.test/p.json'},
+      );
+      UzakAyar.okuyucu = okuyucu;
       await UzakAyar.yukle();
       expect(verilen, ['https://ornek.test/p.json']);
 
       simdi = simdi.add(const Duration(hours: 1));
       await UzakAyar.yukle();
+      expect(okuyucu.cekimSayisi, 2);
       expect(verilen, hasLength(1));
+    });
+
+    test('sonraki tazelemede değişen adres oturum içinde yeniden verilir', () async {
+      var simdi = DateTime(2027, 1, 1, 10);
+      UzakAyar.saat = () => simdi;
+      final verilen = <String>[];
+      UzakAyar.icerikAdresiDinleyici = verilen.add;
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanIcerikAdresi: 'https://ornek.test/yanlis'});
+      UzakAyar.okuyucu = okuyucu;
+      await UzakAyar.yukle();
+
+      okuyucu.guncel = {uzakAlanIcerikAdresi: 'https://ornek.test/dogru'};
+      simdi = simdi.add(uzakAyarTazelemeAraligi + const Duration(seconds: 1));
+      await UzakAyar.yukle();
+      expect(verilen, ['https://ornek.test/yanlis', 'https://ornek.test/dogru']);
+    });
+
+    test('dolu adres verildikten sonra boşaltılan değer de verilir (varsayılana dönüş)', () async {
+      var simdi = DateTime(2027, 1, 1, 10);
+      UzakAyar.saat = () => simdi;
+      final verilen = <String>[];
+      UzakAyar.icerikAdresiDinleyici = verilen.add;
+      final okuyucu = SahteUzakAyarOkuyucu(guncel: {uzakAlanIcerikAdresi: 'https://ornek.test/yanlis'});
+      UzakAyar.okuyucu = okuyucu;
+      await UzakAyar.yukle();
+
+      okuyucu.guncel = {uzakAlanIcerikAdresi: ''};
+      simdi = simdi.add(uzakAyarTazelemeAraligi + const Duration(seconds: 1));
+      await UzakAyar.yukle();
+      expect(verilen, ['https://ornek.test/yanlis', '']);
+
+      simdi = simdi.add(uzakAyarTazelemeAraligi + const Duration(seconds: 1));
+      await UzakAyar.yukle();
+      expect(verilen, hasLength(2));
+    });
+
+    test('saklı adres çekim bitmeden verilir; çekimle değişen adres yeniden verilir', () async {
+      final verilen = <String>[];
+      UzakAyar.icerikAdresiDinleyici = verilen.add;
+      final bekletici = Completer<void>();
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(
+        sakli: {uzakAlanIcerikAdresi: 'https://ornek.test/sakli'},
+        guncel: {uzakAlanIcerikAdresi: 'https://ornek.test/guncel'},
+      )..cekimBekletici = bekletici;
+      final yukleme = UzakAyar.yukle();
+      await pumpEventQueue();
+      expect(verilen, ['https://ornek.test/sakli']);
+
+      bekletici.complete();
+      expect(await yukleme, isTrue);
+      expect(verilen, ['https://ornek.test/sakli', 'https://ornek.test/guncel']);
+    });
+
+    test('saklı adres verildikten sonra çekim boş dönerse varsayılana dönüş için boş verilir', () async {
+      final verilen = <String>[];
+      UzakAyar.icerikAdresiDinleyici = verilen.add;
+      UzakAyar.okuyucu = SahteUzakAyarOkuyucu(
+        sakli: {uzakAlanIcerikAdresi: 'https://ornek.test/sakli'},
+        guncel: {uzakAlanIcerikAdresi: ''},
+      );
+      await UzakAyar.yukle();
+      expect(verilen, ['https://ornek.test/sakli', '']);
     });
 
     test('adres boşsa kanca çağrılmaz', () async {

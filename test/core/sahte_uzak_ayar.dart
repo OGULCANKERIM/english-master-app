@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:yeni_english/core/uzak_ayar.dart';
 
 /// Firebase'in yerine geçen Remote Config okuyucusu.
@@ -16,6 +18,9 @@ class SahteUzakAyarOkuyucu implements UzakAyarOkuyucu {
   /// true ise çekim hata atar (internet yok).
   bool cekimHatasi;
 
+  /// Verilirse çekim bu tamamlanana kadar bekler (yavaş bağlantı).
+  Completer<void>? cekimBekletici;
+
   int cekimSayisi = 0;
 
   @override
@@ -25,6 +30,7 @@ class SahteUzakAyarOkuyucu implements UzakAyarOkuyucu {
   Future<Map<String, String>?> cek() async {
     if (!hazir) return null;
     cekimSayisi++;
+    await cekimBekletici?.future;
     if (cekimHatasi) throw Exception('internet yok');
     return guncel ?? const {};
   }

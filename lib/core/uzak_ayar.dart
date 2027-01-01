@@ -95,7 +95,7 @@ class UzakAyarlar {
   /// Boş değilse ana menüde şerit olarak gösterilir.
   final String duyuru;
 
-  /// Boş değilse açılışta [UzakAyar.icerikAdresiDinleyici]'ye verilir.
+  /// Değiştikçe [UzakAyar.icerikAdresiDinleyici]'ye verilir; boş değer varsayılan adres demektir.
   final String icerikAdresi;
 
   @override
@@ -190,15 +190,18 @@ class UzakAyar {
   static Future<bool>? _suren;
   static DateTime? _sonBasari;
   static bool _sakliOkundu = false;
-  static bool _ilkYuklemeBitti = false;
-  static bool _icerikVerildi = false;
+  static String? _sonVerilenAdres;
   static void Function(String adres)? _icerikDinleyici;
 
-  /// `icerik_adresi` boş değilse oturumda bir kez, ilk yükleme bitince bu kancaya verilir.
-  /// Kanca yüklemeden sonra atanırsa adres atandığı anda verilir.
+  /// `icerik_adresi` bu kancaya telefonda saklı değer okunur okunmaz, sonra da her çekimde
+  /// yalnızca değiştiyse verilir. Dolu bir adres verildikten sonra değer boşaltılırsa boş metin
+  /// de verilir (varsayılan adrese dönüş); hiç dolu adres verilmediyse boş değer için çağrılmaz.
+  /// Kanca yüklemeden sonra atanırsa eldeki adres atandığı anda verilir.
   static void Function(String adres)? get icerikAdresiDinleyici =>
       _icerikDinleyici;
   static set icerikAdresiDinleyici(void Function(String adres)? dinleyici) {
+    // Yeni kanca öncekine verileni görmedi; eldeki adres ona baştan verilir.
+    if (!identical(dinleyici, _icerikDinleyici)) _sonVerilenAdres = null;
     _icerikDinleyici = dinleyici;
     _icerikAdresiniVer();
   }
@@ -226,6 +229,8 @@ class UzakAyar {
         if (sakli != null) {
           _sakliOkundu = true;
           degisim.value = UzakAyarlar.hamdan(sakli);
+          // Çekim yavaş sürerken açılan içerik ekranı da saklı adresi kullansın.
+          _icerikAdresiniVer();
         }
       }
       final Map<String, String>? guncel = await kaynak.cek();
@@ -238,7 +243,6 @@ class UzakAyar {
       // İnternet yok ya da Remote Config yanıt vermedi: eldeki değerlerle sürer.
       if (kDebugMode) debugPrint("Uzak ayar okunamadı: $e");
     }
-    _ilkYuklemeBitti = true;
     _icerikAdresiniVer();
     return basarili;
   }
@@ -246,9 +250,10 @@ class UzakAyar {
   static void _icerikAdresiniVer() {
     final dinleyici = _icerikDinleyici;
     final String adres = deger.icerikAdresi;
-    final bool verilmez = dinleyici == null || adres.isEmpty || _icerikVerildi || !_ilkYuklemeBitti;
-    if (verilmez) return;
-    _icerikVerildi = true;
+    if (dinleyici == null || adres == _sonVerilenAdres) return;
+    // Hiç dolu adres verilmediyse boş değer zaten geçerli olan varsayılandır.
+    if (_sonVerilenAdres == null && adres.isEmpty) return;
+    _sonVerilenAdres = adres;
     try {
       dinleyici(adres);
     } catch (e) {
@@ -265,8 +270,7 @@ class UzakAyar {
     _suren = null;
     _sonBasari = null;
     _sakliOkundu = false;
-    _ilkYuklemeBitti = false;
-    _icerikVerildi = false;
+    _sonVerilenAdres = null;
     _icerikDinleyici = null;
   }
 }
