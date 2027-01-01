@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/ayarlar.dart';
+import '../core/destek_bilgisi.dart';
 import '../core/globals.dart';
 import '../core/nova_dili.dart';
 import '../core/temalar.dart';
 
 // ==========================================
-// AYARLAR (tema, ses ve Nova'nın dili) — giriş gerektirmez
+// AYARLAR (tema, ses, Nova'nın dili ve destek bilgisi) — giriş gerektirmez
 // ==========================================
 class AyarlarEkrani extends StatefulWidget {
-  const AyarlarEkrani({super.key});
+  const AyarlarEkrani({super.key, this.destekBilgisiTopla});
+
+  /// Destek bilgisini toplayan işlev; verilmezse [DestekBilgisi.topla]. Testte değiştirilir.
+  final Future<DestekBilgisi> Function()? destekBilgisiTopla;
 
   @override
   State<AyarlarEkrani> createState() => _AyarlarEkraniState();
@@ -23,11 +28,27 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
   double _hiz = varsayilanTtsHiz;
   bool _yuklendi = false;
   NovaDili _novaDili = varsayilanNovaDili;
+  late final Future<DestekBilgisi> _destekBilgisi;
 
   @override
   void initState() {
     super.initState();
+    _destekBilgisi = (widget.destekBilgisiTopla ?? DestekBilgisi.topla)();
     _ayarlariYukle();
+  }
+
+  Future<void> _destekBilgisiniKopyala(DestekBilgisi bilgi) async {
+    String mesaj = "Destek bilgisi kopyalandı. Mesaj olarak yapıştırıp gönderebilirsin.";
+    try {
+      await Clipboard.setData(ClipboardData(text: bilgi.duzMetin));
+    } catch (e) {
+      debugPrint("Destek bilgisi kopyalanamadı: $e");
+      mesaj = "Kopyalanamadı. Bu bölümün ekran görüntüsünü gönderebilirsin.";
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mesaj)));
   }
 
   Future<void> _ayarlariYukle() async {
@@ -183,6 +204,9 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
               ],
             ),
           ),
+          const SizedBox(height: 25),
+          _baslik("Destek bilgisi", yazi),
+          _destekKarti(theme, yazi),
           const SizedBox(height: 24),
           // Hata bildirirken hangi sürümün kurulu olduğu buradan okunur.
           Center(
@@ -190,6 +214,60 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> {
                 style: GoogleFonts.poppins(color: yazi.withValues(alpha: 0.5), fontSize: 12)),
           ),
         ],
+      ),
+    );
+  }
+
+  // Bir şey bozulduğunda eğitmene ya da uygulamayı verene gönderilecek bilgi.
+  Widget _destekKarti(ThemeData theme, Color yazi) {
+    final TextStyle soluk = GoogleFonts.poppins(color: yazi.withValues(alpha: 0.6), fontSize: 12);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(20)),
+      child: FutureBuilder<DestekBilgisi>(
+        future: _destekBilgisi,
+        builder: (context, durum) {
+          final bilgi = durum.data;
+          if (bilgi == null) {
+            if (durum.hasError) return Text("Destek bilgisi okunamadı. Sürüm: $uygulamaSurumu", style: soluk);
+            return const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()));
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("Bir şey çalışmazsa bu bilgiyi kopyalayıp eğitmenine ya da uygulamayı sana verene gönder. Şifre ve anahtar içermez.",
+                  style: soluk),
+              const SizedBox(height: 12),
+              for (final satir in bilgi.satirlar)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 120, child: Text(satir.etiket, style: soluk)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(satir.deger, style: GoogleFonts.poppins(color: yazi, fontSize: 12))),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _destekBilgisiniKopyala(bilgi),
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text("Kopyala", style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.primaryColor,
+                    side: BorderSide(color: theme.primaryColor),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
