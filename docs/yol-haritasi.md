@@ -28,6 +28,10 @@ kapanması gerekenler:
 - Konsoldaki Firestore kurallarının depodaki `firestore.rules` ile karşılaştırılması.
 - Teslimden önce açılmış hesapların seviyesi A1 kaldı; her öğrenci Profilim'den seviyesini bir kez
   seçmeli.
+- `CHANGELOG.md` içindeki "Yayımlanmamış" başlığının, sürüm `main`'e alınmadan önce
+  `## 1.2.0 – YYYY-AA-GG` yapılması ve üstüne boş bir "Yayımlanmamış" başlığı açılması
+  ([sürüm süreci](surum-sureci.md), 2. adım). Etiketlenen commit'te başlık sürüm numarasıyla
+  başlamazsa sınıfın gördüğü sürüm notu yalnızca etiketin adını taşır.
 - Remote Config'te `current_version` değerinin, sınıfa dağıtılan sürüm numarası yapılması.
 
 ## Sıradaki özellikler
@@ -64,10 +68,10 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 ## Teknik borç
 
-- Ekran (widget) testleri Ayarlar, ana menü, giriş ve randevu formu, Reading ile Voice Studio'nun
-  dinleme akışı için var; kelime modülleri, Cinematic Mode ve Firebase'e bağlı ekranların (profil
-  formu, eğitmen paneli, sohbet) widget testi yok. Ana menünün gerçek oturum ve profil yolu da
-  testsiz.
+- Ekran (widget) testleri Ayarlar, ana menü, giriş, profil ve randevu formu, mesaj rozeti, Word
+  Vault'un quiz ekranı, Reading ve Voice Studio için var; Word Vault'un kart ekranı, Word Match,
+  Cinematic Mode ve Firebase'e bağlı ekranların (eğitmen paneli, sohbet) widget testi yok. Ana
+  menünün gerçek oturum ve profil yolu da testsiz.
 - Reading ve Voice Studio'nun dinleme mantığı iki ekranda benzer kodla duruyor; ekrandan bağımsız
   ortak bir yardımcıya çıkarılmalı.
 - Seviye listesi dört öğrenme ekranında hâlâ kopya; `lib/core/seviye.dart` içindeki ortak listeye

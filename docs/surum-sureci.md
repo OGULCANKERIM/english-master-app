@@ -38,8 +38,10 @@ kayıttır. Sınıf yalnızca etiketlenen sürümleri görür. Yalnızca doküma
    `uygulamaSurumu` aynı sürüme çekilir; `version` satırındaki `+DERLEME` sayısı bir artırılır.
 2. **Değişiklik günlüğünü kapat.** `CHANGELOG.md` içindeki "Yayımlanmamış" başlığı sürüm
    numarasına ve tarihe çevrilir (`## 1.2.0 – 2027-01-15` gibi), üstüne yeni boş bir
-   "Yayımlanmamış" başlığı açılır. Sınıfın App Tester'da gördüğü sürüm notu bu bölümden alınır;
-   başlık sürüm numarasıyla başlamazsa nota yalnızca etiketin adı yazılır.
+   "Yayımlanmamış" başlığı açılır. Sınıfın App Tester'da gördüğü sürüm notu bu bölümden alınır
+   ve en çok 4000 karakterdir: bölüm daha uzunsa not sığan son maddede kesilir ve sonuna
+   "(Not kısaltıldı.)" yazılır. Başlık sürüm numarasıyla başlamazsa nota yalnızca etiketin adı
+   yazılır.
 3. **Kuralları yayımla.** Bu sürümde `firestore.rules` değiştiyse kuralları APK'dan önce konsoldan
    yayımla ([kurulum](kurulum.md#firebase)). Yayımlanan kural, eski sürümü kullanan telefonları da
    o an bağlar. Değişiklik yalnızca ekleme ise (yeni koleksiyon, yeni alan, yeni izin) eski APK

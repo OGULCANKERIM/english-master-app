@@ -10,9 +10,6 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 
 ## Yayımlanmamış
 
-Bu bölüm 1.2.0 sürümünde çıkacak; sürüm numarası 1.2.0 olarak ayarlandı, başlık sınıfa dağıtım
-sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
-
 ### Eklendi
 
 - Kayıt formu seviyeyi sorar (A2 seçili gelir); seçilen seviye profile yazılır ve sonradan
@@ -73,9 +70,10 @@ sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
 - Reading ve Voice Studio'da uzun, duraklamalı okuma ya da konuşma yarıda kesilmez. Reading'de
   cümleyi okur okumaz durdurmak okumayı kaybettirmez; değerlendirme sürerken aynı mikrofona basmak
   okumayı silmez.
-- Yapay zekâ yanıt veremediğinde Reading, Voice Studio ve Nova İngilizce teknik metin ya da
-  sunucunun ham mesajı yerine ne yapılacağını söyleyen kısa bir Türkçe mesaj gösterir. Voice
-  Studio'da ipucu alınamadığında hata, ipucu penceresinde değil kısa bir uyarı olarak çıkar.
+- Yapay zekâ yanıt veremediğinde Reading ve Voice Studio İngilizce teknik metin ya da sunucunun
+  ham mesajı yerine ne yapılacağını söyleyen kısa bir Türkçe mesaj gösterir; Nova aynı durumda ham
+  metin yerine seçili dilde kısa bir cümle yazar. Voice Studio'da ipucu alınamadığında hata, ipucu
+  penceresinde değil kısa bir uyarı olarak çıkar.
 - Yeni hesaplar sorulmadan A1 olmaz; eğitmen öğrencisinin kayıtta seçtiği seviyeyi görür.
 - Eğitmen Paneli'ndeki randevu listesi "Elif Kaya" ve "Can Demir" adlı örnek öğrencilerle dolmaz;
   eski sürümden kalan, dokunulmamış örnek kayıtlar da listeden kalkar.

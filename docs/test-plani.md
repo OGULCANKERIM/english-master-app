@@ -25,7 +25,8 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   kadar okunan değerlendirilir; son kelimeler kaybolmaz.
 - 1.5 FULL PASSAGE kartında tam metni 30–40 saniye boyunca duraklayarak oku: cümle aralarında 2
   saniye kadar nefes al. Okuma yarıda puanlanmaz, "You said" altındaki yazı birikerek uzar ve
-  atlanmış cümle olmaz; puan ancak okumayı bitirip 3–4 saniye susunca ya da durdur'a basınca gelir.
+  atlanmış cümle olmaz; puan ancak okumayı bitirip yaklaşık 5 saniye (en çok 7) susunca ya da
+  durdur'a basınca gelir.
 - 1.6 Ana menüye çık, Reading'e yeniden gir ve bir cümle oku. İkinci girişte de puan gelir. Sonra
   Voice Studio'da mikrofonla bir mesaj gönder, Reading'e dön ve yine oku: puan gelir.
 - 1.7 Mikrofon iznini reddet. Ekranda Telefon Ayarları yolunu söyleyen açıklama kalır. Ayarlardan
@@ -60,7 +61,8 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 
 - 3.1 Mikrofona bas, bir iki cümle söyle. Ses dalgası oynar, sözlerin yazı kutusuna düşer.
 - 3.2 Cümle arasında kısa dur. Dinleme kesilmez, yazılanlar silinmez.
-- 3.3 Yaklaşık 3 saniye sus. Mesaj kendiliğinden gönderilir ve karakter yanıt verir.
+- 3.3 Konuşmayı bitirip yaklaşık 5 saniye (en çok 7) sus. Mesaj kendiliğinden gönderilir ve
+  karakter yanıt verir.
 - 3.4 Otomatik göndermeyi kapat, tekrar konuş. Yazı kutuda bekler; gönder'e basınca gider.
 - 3.5 Klavyeyle bir mesaj yaz ve gönder.
 - 3.6 Bir mesajın çevirisini iste. Türkçe çeviri gelir.
@@ -82,8 +84,8 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 3.14 Uçak modunda bir mesaj gönder: turuncu çerçeveli balonda Türkçe bağlantı mesajı çıkar,
   balon seslendirilmez. Uçak modunda ipucu iste: "You can say:" penceresi açılmaz, altta Türkçe
   kısa bir uyarı çıkar.
-- 3.15 Reading'de bir cümle okuduktan sonra Voice Studio'ya gir ve konuş: 3 saniye susunca mesaj
-  yine kendiliğinden gider (3.3), mikrofon hataları uyarı olarak görünür.
+- 3.15 Reading'de bir cümle okuduktan sonra Voice Studio'ya gir ve konuş: yaklaşık 5 saniye susunca
+  mesaj yine kendiliğinden gider (3.3), mikrofon hataları uyarı olarak görünür.
 - 3.16 30–40 saniye boyunca cümle aralarında 2–3 saniye düşünerek konuş. Dinleme yarıda kapanmaz;
   susunca söylenenin tamamı tek mesaj olarak gider. Mesajın gitmesi eskisine göre belirgin
   gecikmez.
@@ -129,9 +131,9 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 7.8 Eğitmen hesabıyla gir. En üstteki kart "My Students / Message your students" yazar ve
   Eğitmen Paneli'ni açar; iki öğrenciden toplam 5 okunmamış mesaj varken başlıktaki rozet "5"
   yazar. Çıkış yapınca kart "My Tutor"a, karşılama "Welcome, Guest"e döner, rozet kaybolur.
-- 7.9 Adı emojiyle başlayan ("🌸Ayşe") bir öğrenci hesabı aç ve bir eğitmen seç. Profilim'de,
-  eğitmenin öğrenci listesinde ve sohbet başlığında avatar emojiyi gösterir; hata kutusu çıkmaz,
-  liste boş kalmaz.
+- 7.9 Adı emojiyle başlayan ("🌸Ayşe") bir öğrenci hesabı aç ve bir eğitmen seç. Profilim'de ve
+  eğitmenin öğrenci listesinde avatar emojiyi gösterir; sohbet başlığında ad emojisiyle birlikte
+  yazar (orada avatar yoktur). Hata kutusu çıkmaz, liste boş kalmaz.
 - 7.10 Eğitmen hesabıyla Profilim'i aç: altta "Seviye" seçici ve seçimin yalnızca bu telefonda
   saklandığını söyleyen açıklama görünür. B2 seç, kaydet, uygulamayı kapatıp aç: Reading ve Voice
   Studio B2 ile açılır, Profilim'de B2 seçili gelir. Hiç seçim yapılmamış telefonda seviye A2'dir.
@@ -155,8 +157,8 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 9.2 Uçak modunda uygulamayı aç. Çökmez; internet isteyen ekranlar anlaşılır bir mesaj verir.
 - 9.3 Girişsiz kullan. My Tutor ve My Profile dışındaki her şey çalışır. Başlıktaki mesaj düğmesi
   rozetsizdir; düğme de "My Tutor" kartı da giriş ekranını açar.
-- 9.4 Ana menünün başlığına küçük ekranlı bir telefonda bak: "ENGLISH MASTER" iki satırdır, dört
-  düğme ve profil resmi üst üste binmez, sağdan taşmaz. Kayıt, profil ve randevu formlarındaki
+- 9.4 Ana menünün başlığına küçük ekranlı bir telefonda bak: "ENGLISH MASTER" iki satırdır, üç
+  düğme (mesaj, ayarlar, tema) ve profil resmi üst üste binmez, sağdan taşmaz. Kayıt, profil ve randevu formlarındaki
   seviye seçenekleri açık temalarda da okunur.
 
 ## 10. Derleme ve dağıtım
@@ -174,11 +176,12 @@ Bu bölümü uygulamayı derleyip dağıtan kişi dener; adımların kurulumu [k
 - 10.4 `main`'e sıradan bir kod push'unda `sinif` grubundaki hesapta yeni kayıt çıkmaz; yalnızca
   `testerlar` grubunda çıkar.
 - 10.5 Etiketten önceki son `main` derlemesinin Annotations bölümünde "Claude anahtari yok",
-  "Claude anahtari denenmedi" ya da "Imza denetlenemedi" uyarısı yoktur; varsa etiket derlemesi
-  aynı yerde durur.
+  "Imza anahtari eksik" ya da "Imza denetlenemedi" uyarısı yoktur; varsa etiket derlemesi aynı
+  yerde durur. "Claude anahtari denenmedi" uyarısı varsa anahtar o derlemede denenmemiştir: etiket
+  derlemesi anahtarı her zaman dener ve anahtar çalışmıyorsa durur.
 - 10.6 Telefonda denenen `main` commit'ine sürüm etiketi atılınca ayrı bir çalışma başlar; "Surum
   Etiketini Denetle" adımı yeşildir. `sinif` grubundaki hesap App Tester'da sürümü ve sürüm notunu
-  ("English Master v<sürüm>" ve CHANGELOG bölümü) görür; sürüm önceki kalıcı imzalı sürümün
+  ("English Master v<sürüm>" ve CHANGELOG bölümünün ilk 4000 karakteri) görür; sürüm önceki kalıcı imzalı sürümün
   üzerine kurulur.
 - 10.7 Herhangi bir yeni çalışmanın sayfasında "Artifacts" bölümünde APK yoktur.
 
