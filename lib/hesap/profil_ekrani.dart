@@ -51,6 +51,8 @@ class _ProfilFormuState extends State<ProfilFormu> {
   late String _seviye;
   late final Set<String> _gunler;
 
+  // Eğitmende seviye telefondan okunur; okunmadan ya da seçilmeden kaydedilirse yazılmaz.
+  late bool _seviyeHazir;
   bool _kaydediliyor = false;
   bool _cikiliyor = false;
 
@@ -67,6 +69,22 @@ class _ProfilFormuState extends State<ProfilFormu> {
     _diller = TextEditingController(text: k.diller);
     _seviye = k.seviye;
     _gunler = k.musaitGunler.toSet();
+    _seviyeHazir = !k.egitmenMi;
+    if (k.egitmenMi) {
+      // Eğitmenin belgesindeki seviye onun seçimi değildir; modüllerin kullandığı telefondaki kayıt gösterilir.
+      _seviye = varsayilanSeviye;
+      unawaited(_yerelSeviyeyiYukle());
+    }
+  }
+
+  Future<void> _yerelSeviyeyiYukle() async {
+    final seviye = await yerelSeviye();
+    // Kayıt okunurken bir çipe dokunulduysa o seçim kalır.
+    if (!mounted || _seviyeHazir) return;
+    setState(() {
+      _seviye = seviye;
+      _seviyeHazir = true;
+    });
   }
 
   @override
@@ -87,6 +105,9 @@ class _ProfilFormuState extends State<ProfilFormu> {
     String mesaj = 'Profilin kaydedildi.';
     try {
       if (_egitmen) {
+        // Eğitmenin seviyesi Firestore'a yazılmaz, yalnızca bu telefonda durur; bu yüzden
+        // profil kaydı başarısız olsa da (ör. internet yokken) saklanır.
+        if (_seviyeHazir) await yerelSeviyeyiKaydet(_seviye);
         await HesapServisi.egitmenProfiliniGuncelle(
           ad: _ad.text,
           tanitim: _tanitim.text,
@@ -273,6 +294,15 @@ class _ProfilFormuState extends State<ProfilFormu> {
               ),
             ),
         ],
+      ),
+      const SizedBox(height: 16),
+      HesapSeviyeSecici(
+        secili: _seviye,
+        onDegisti: (seviye) => setState(() {
+          _seviye = seviye;
+          _seviyeHazir = true;
+        }),
+        aciklama: 'Reading, Voice Studio ve Nova bu seviyeyle açılır. Yalnızca bu telefonda saklanır.',
       ),
     ];
   }

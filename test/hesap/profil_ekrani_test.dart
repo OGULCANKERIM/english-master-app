@@ -50,8 +50,75 @@ void main() {
         await formuAc(tester, egitmen, tema: tema);
 
         expect(find.byType(FilterChip), findsNWidgets(haftaGunleri.length));
-        cipleriDenetle(tester, beklenenSayi: haftaGunleri.length, ortam: temaAdlari[tema]);
+        cipleriDenetle(tester, beklenenSayi: haftaGunleri.length + seviyeler.length, ortam: temaAdlari[tema]);
       });
     }
+  });
+
+  group('eğitmenin seviyesi', () {
+    const aciklama = 'Reading, Voice Studio ve Nova bu seviyeyle açılır. Yalnızca bu telefonda saklanır.';
+
+    ChoiceChip cip(WidgetTester tester, String seviye) =>
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, seviye));
+
+    Future<void> kaydet(WidgetTester tester) async {
+      await tester.tap(find.text('Kaydet'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('formda seviye seçilir; belgedeki A1 değil telefondaki kayıt seçili gelir', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      await formuAc(tester, egitmen);
+
+      expect(find.text('Seviye'), findsOneWidget);
+      expect(find.text(aciklama), findsOneWidget);
+      for (final seviye in seviyeler) {
+        expect(cip(tester, seviye).selected, seviye == 'C1', reason: seviye);
+      }
+    });
+
+    testWidgets('telefonda kayıt yoksa A2 seçili gelir', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await formuAc(tester, egitmen);
+
+      expect(cip(tester, 'A2').selected, isTrue);
+      expect(cip(tester, 'A1').selected, isFalse);
+    });
+
+    testWidgets('seçilen seviye Kaydet ile telefona yazılır (profil kaydı başarısız olsa da)', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      await formuAc(tester, egitmen);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'B2'));
+      await tester.pump();
+      expect(cip(tester, 'B2').selected, isTrue);
+      // Kaydet'e basılmadan telefondaki kayıt değişmez.
+      expect(await yerelSeviye(), 'C1');
+
+      await kaydet(tester);
+      expect(await yerelSeviye(), 'B2');
+      // Testte Firebase yok; profilin kalanı kaydedilemez ama seviye telefonda durur.
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsOneWidget);
+      // Modüllerin okuduğu yer de aynı kaydı verir; belgedeki A1 kullanılmaz.
+      expect(await mevcutSeviye(profilOku: () async => egitmen), 'B2');
+    });
+
+    testWidgets('seviyeye dokunmadan Kaydet telefondaki kaydı değiştirmez', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      await formuAc(tester, egitmen);
+
+      await kaydet(tester);
+      expect(await yerelSeviye(), 'C1');
+    });
+
+    testWidgets('öğrenci formunda profildeki seviye seçili gelir, telefon açıklaması yoktur', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      await formuAc(tester, ogrenci);
+
+      expect(find.byType(ChoiceChip), findsNWidgets(seviyeler.length));
+      expect(cip(tester, 'B1').selected, isTrue);
+      expect(find.text(aciklama), findsNothing);
+    });
   });
 }

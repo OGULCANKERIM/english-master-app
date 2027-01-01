@@ -12,7 +12,8 @@ const String _seviyeAnahtari = 'userLevel';
 
 /// Profildeki seviye modüllerde kullanılacaksa onu, kullanılmayacaksa null döner.
 /// Eğitmenin belgesindeki seviye onun seçimi değildir (hesap öğrenci olarak açılırken
-/// yazılır, eğitmen formunda seviye alanı yoktur); eğitmen telefondaki kaydı kullanır.
+/// yazılır; eğitmenin Profilim'de seçtiği seviye belgeye değil telefona yazılır). Eğitmen
+/// telefondaki kaydı kullanır.
 String? kullanilacakProfilSeviyesi(Kullanici? profil) =>
     profil == null || profil.egitmenMi ? null : profil.seviye;
 
