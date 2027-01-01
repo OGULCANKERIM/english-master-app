@@ -11,6 +11,7 @@ import '../core/dikte.dart';
 import '../core/globals.dart';
 import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
+import '../hesap/ilerleme_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 /// Claude'un telaffuz değerlendirmesini güvenli şekilde okur: puan 0-100 arasına çekilir,
@@ -590,6 +591,8 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
       kayit['geribildirim'] = geriBildirim;
       kayit['degerlendiriliyor'] = false;
     });
+    // İlerleme özeti: yalnızca puan kaydedilir; okunan metin ve geri bildirim kaydedilmez.
+    if (basarili) IlerlemeServisi.varsayilan.okumaDegerlendirildi(skor);
     // Öğrenci bu arada başka bir kartı kaydediyorsa geri bildirim seslendirilmez (mikrofon onu yazardı).
     if (basarili && _aktifDinlemeIndex == null) {
       try { await _flutterTts.speak(geriBildirim); } catch (e) { debugPrint("Okuma hatası: $e"); }

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/dikte.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/reading_modulu.dart';
 
 import 'sahte_konusma_tanima.dart';
@@ -839,6 +840,48 @@ void main() {
       expect(find.textContaining('Could not'), findsNothing);
       expect(find.text('70%'), findsOneWidget);
       expect(ttsCagrilari.where((c) => c.method == 'speak'), isEmpty);
+      await ekraniKapat(tester);
+    });
+  });
+  group('ilerleme kaydı', () {
+    late IlerlemeServisi ilerleme;
+    setUp(() => ilerleme = IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false));
+
+    Future<void> okuVeBitir(WidgetTester tester) async {
+      await tester.tap(mikrofon(1));
+      await bekle(tester);
+      await kanal.soz('hello there');
+      await kanal.parcayiBitir('hello there');
+      await bekle(tester);
+      await sessizlik();
+      await bekle(tester);
+    }
+
+    testWidgets('değerlendirilen okumanın puanı ilerlemeye yazılır', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+      expect(ilerleme.ozet.value.okumaSayisi, 0, reason: 'metin üretmek okuma sayılmaz');
+      await okuVeBitir(tester);
+      expect(find.text('90%'), findsOneWidget);
+
+      expect(ilerleme.ozet.value.okumaSayisi, 1);
+      expect(ilerleme.ozet.value.okumaSonPuan, 90);
+      expect(ilerleme.ozet.value.okumaOrtalamasi, 90);
+      expect(ilerleme.ozet.value.sonTur, 'okuma');
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('değerlendirme alınamazsa okuma sayılmaz', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([
+          () => yanit(metin),
+          () => http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529),
+        ]),
+      );
+      await okuVeBitir(tester);
+      expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(ilerleme.ozet.value.bosMu, isTrue);
       await ekraniKapat(tester);
     });
   });
