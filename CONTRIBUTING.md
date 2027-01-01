@@ -24,8 +24,8 @@ adımlar izlenir; amaç her değişikliğin izinin kalması ve bozuk sürümün 
    APK'yı derler ve testerlara dağıtır. CI kırmızıysa testerlara sürüm gitmez; hemen düzelt.
 8. **Telefonda dene.** Kullanıcıya görünen her değişiklik [test planındaki](docs/test-plani.md)
    ilgili maddelerle App Tester'a düşen sürümde denenir. Geçmeyen madde yeni bir düzeltmeyle kapanır.
-9. **Sürüm çıkar.** Değişiklik testerlara yeni bir sürüm olarak duyurulacaksa sürüm numarası
-   gönderilmeden önce yükseltilir, deneme geçince etiket atılır; adımlar
+9. **Sürüm çıkar.** Değişiklik sınıfa (hoca ve öğrencilere) gidecekse sürüm numarası gönderilmeden
+   önce yükseltilir, deneme geçince `v*` etiketi atılır. Etiket APK'yı sınıfa dağıtır; adımlar
    [sürüm sürecindedir](docs/surum-sureci.md).
 
 ## Göndermeden önce

@@ -1,7 +1,7 @@
 # English Master
 
 Flutter ile yazılmış, yapay zekâ destekli İngilizce öğrenme uygulaması. Android'de çalışır;
-testerlara Firebase App Distribution ile dağıtılır.
+testerlara ve sınıfa (hoca ve öğrenciler) Firebase App Distribution ile dağıtılır.
 
 Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında, bütün dokümanların dizini
 [docs/README.md](docs/README.md) dosyasındadır.
@@ -85,7 +85,8 @@ servisler [docs/mimari.md](docs/mimari.md) dosyasında anlatılır.
 `main` dalına her kod push'unda GitHub Actions önce Claude anahtarını dener, sonra
 `flutter analyze` ve `flutter test` çalıştırır, APK'yı derler ve Firebase App Distribution'daki
 `testerlar` grubuna yükler. Yalnızca doküman değişen push'ta derleme çalışmaz; pull request'lerde
-yalnızca analiz ve testler koşar. Yeni sürüm çıkarma ve geri alma adımları
+yalnızca analiz ve testler koşar. `v*` sürüm etiketi atılınca aynı adımlar çalışır ve APK `sinif`
+grubuna (hoca ve öğrenciler) da gider. Yeni sürüm çıkarma ve geri alma adımları
 [docs/surum-sureci.md](docs/surum-sureci.md) dosyasındadır.
 
 ## Katkı

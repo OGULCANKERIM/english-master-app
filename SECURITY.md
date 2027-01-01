@@ -15,14 +15,19 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
 | `ANTHROPIC_API_KEY` | GitHub → Settings → Secrets | Kod, `.env`, asset, sohbet, issue |
 | `PIXABAY_API_KEY` (isteğe bağlı) | GitHub Secrets | aynı |
 | `FIREBASE_TOKEN`, `FIREBASE_APP_ID` | GitHub Secrets | aynı |
+| İmza anahtarı: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | GitHub Secrets; dosyanın yedeği sahibinde, depo dışında | aynı |
 
 - `ANTHROPIC_API_KEY` ve `PIXABAY_API_KEY` derlemeye `--dart-define` ile geçer. Bu, anahtarı
   depodan uzak tutar ama APK'nın içine gömer (Firebase değerleri yalnızca dağıtım adımında
-  kullanılır, APK'ya girmez): APK'yı eline alan biri anahtarı çıkarabilir. Uygulama yalnızca güvenilen testerlara
-  dağıtıldığı sürece kabul edilen bir risktir ([karar kaydı 0001](docs/kararlar/0001-claude-ve-anahtarlar.md)).
+  kullanılır, APK'ya girmez): APK'yı eline alan biri anahtarı çıkarabilir. Uygulama yalnızca App
+  Distribution'a davet edilen kişilere (testerlar ile sınıf: hoca ve öğrenciler) dağıtıldığı sürece
+  kabul edilen bir risktir (karar kayıtları [0001](docs/kararlar/0001-claude-ve-anahtarlar.md) ve
+  [0005](docs/kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)).
   Herkese açık yayından önce çağrılar bir sunucu üzerinden geçirilmelidir
   ([yol haritası](docs/yol-haritasi.md)).
 - Anthropic Console'da aylık harcama sınırı tanımlı olmalıdır.
+- APK, GitHub Actions artifact'ı olarak yüklenmez: depo herkese açıktır ve artifact'ı GitHub'a giriş
+  yapan herkes indirebilir. APK yalnızca App Distribution'daki davetli gruplara gider.
 - `android/app/google-services.json` depodadır. İçindeki Firebase anahtarı gizli değildir; erişimi
   `firestore.rules` ve Firebase Authentication sınırlar.
 

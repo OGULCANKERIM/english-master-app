@@ -30,10 +30,15 @@ Depo → Settings → Secrets and variables → Actions:
 | `FIREBASE_APP_ID` | Evet | Firebase konsolu → Project settings → Android uygulaması → App ID |
 | `FIREBASE_TOKEN` | Evet | `firebase login:ci` komutunun çıktısı |
 | `PIXABAY_API_KEY` | Hayır | pixabay.com/api/docs |
+| `ANDROID_KEYSTORE_BASE64` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 2. adım |
+| `ANDROID_KEYSTORE_PASSWORD` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 1. adım |
+| `ANDROID_KEY_ALIAS` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 1. adım |
+| `ANDROID_KEY_PASSWORD` | Sınıfa dağıtım için evet | [Kalıcı imza anahtarı](#kalıcı-imza-anahtarı), 1. adım |
 
 `ANTHROPIC_API_KEY` eksikse derleme uyarı verip devam eder ve yapay zekâ özellikleri telefonda
 "Yapay zekâ bu sürümde bağlı değil" mesajı gösterir. `FIREBASE_APP_ID` ya da `FIREBASE_TOKEN`
-eksikse APK derlenir ama testerlara dağıtılamaz.
+eksikse APK derlenir ama dağıtılamaz. Dört `ANDROID_` secret'ı eksikken ne olduğu
+[Kalıcı imza anahtarı](#kalıcı-imza-anahtarı) bölümündedir.
 
 `FIREBASE_TOKEN` almak ve kuralları komut satırından yayımlamak için Firebase CLI gerekir:
 
@@ -42,7 +47,7 @@ npm install -g firebase-tools
 firebase login:ci
 ```
 
-## İmza anahtarı
+## Kalıcı imza anahtarı
 
 Android bir güncellemeyi ancak önceki sürümle aynı anahtarla imzalanmışsa mevcut kurulumun üzerine
 kurar. Bu yüzden anahtar bir kez üretilir, GitHub Secrets'a konur ve bir daha değişmez. Anahtarı
@@ -95,7 +100,8 @@ dosyası olmadığı için yerel derleme de debug anahtarıyla imzalanır; bir �
 
 Kalıcı anahtarla imzalanan ilk sürüm, debug anahtarıyla imzalanmış eski kurulumların üzerine
 kurulmaz: o sürümde herkes son bir kez uygulamayı kaldırıp yeniden kurar ve telefondaki veri
-silinir. Sonraki sürümler üzerine kurulur.
+silinir. Sonraki sürümler üzerine kurulur. Bu yüzden secret'lar, hocaya ve öğrencilere ilk APK
+gitmeden ve hoca gerçek randevu girmeden önce girilmelidir.
 
 ## Firebase
 
@@ -109,8 +115,8 @@ silinir. Sonraki sürümler üzerine kurulur.
    Komut satırından: `firebase deploy --only firestore:rules --project english-master-devops`
 4. **Remote Config:** Remote Config → `current_version` adında bir parametre ekle, değeri
    yayımdaki sürüm numarası olsun (ör. `1.1.1`).
-5. **App Distribution:** App Distribution → Testers & Groups → `testerlar` adında bir grup aç ve
-   testerları ekle.
+5. **App Distribution:** App Distribution → Testers & Groups → `testerlar` ve `sinif` adında iki
+   grup aç ([tester eklemek](#tester-eklemek), [sınıfı eklemek](#sınıfı-eklemek)).
 
 `firestore.rules` dosyası her değiştiğinde 3. adım tekrarlanır; dosyanın depoya girmesi kuralları
 yayımlamaz.
@@ -128,6 +134,29 @@ listesindeki "User UID" ile aynıdır.
 
 ## Tester eklemek
 
-Firebase konsolu → App Distribution → Testers & Groups → `testerlar` grubuna kişinin e-postasını
-ekle. Kişi davet e-postasındaki bağlantıdan App Tester uygulamasını kurar; sonraki her sürüm ona
-bildirim olarak gelir.
+`testerlar` grubu, `main` dalına gelen her kod push'unun APK'sını alır; sürümü sınıftan önce deneyen
+kişiler içindir. Firebase konsolu → App Distribution → Testers & Groups → `testerlar` grubuna
+kişinin e-postasını ekle. Kişi davet e-postasındaki bağlantıdan App Tester uygulamasını kurar;
+sonraki her sürüm ona bildirim olarak gelir.
+
+## Sınıfı eklemek
+
+`sinif` grubu hoca ve öğrenciler içindir; yalnızca sürüm etiketiyle (`v*`) çıkan sürümleri alır
+([sürüm süreci](surum-sureci.md)). Grubu uygulama sahibi konsoldan bir kez açar:
+
+1. **Grubu aç.** Firebase konsolu → App Distribution → Testers & Groups → Add group → grup adı
+   `sinif` (küçük harf, `i` ile). Konsol grubun altında bir takma ad (alias) gösterir; CI grubu bu
+   takma adla arar, `sinif` olduğunu denetle. Grubu ilk sürüm etiketinden önce aç: grup yoksa
+   etiket derlemesinin dağıtım adımı hata verir.
+2. **Hocayı ekle.** Hocanın e-postasını `sinif` grubuna ekle.
+3. **Davet bağlantısı üret.** App Distribution → Invite links → New invite link → grup olarak
+   `sinif` seç → bağlantıyı kopyala ve hocaya ver. Hoca bağlantıyı öğrencilerle paylaşır; böylece
+   öğrencilerin e-postalarını tek tek konsola girmek gerekmez.
+4. **Öğrenci ne yapar.** Bağlantıyı Android telefonunda açar, Google hesabının e-postasını yazar,
+   gelen e-postadaki daveti kabul eder ve App Tester uygulamasını kurar. Sonraki her etiketli sürüm
+   ona bildirim olarak gelir.
+
+App Tester'a Google hesabıyla girilir; uygulamanın içindeki kayıt (e-posta ve şifre) bundan
+ayrıdır ve aynı e-posta olması gerekmez. Bağlantıyı bilen herkes gruba katılabilir: bağlantıyı
+yalnızca sınıfla paylaş, dönem bitince konsoldan sil. Gruptan çıkarılan kişi yeni sürüm alamaz ama
+telefonundaki kurulu sürüm çalışmaya devam eder.
