@@ -114,14 +114,30 @@ void main() {
       expect(eposta.focusNode.hasPrimaryFocus, isTrue);
     });
 
-    testWidgets('küçük ekranda (320x568) altı seviye çipi taşmadan sığar', (tester) async {
-      tester.view.physicalSize = const Size(320, 568);
+    testWidgets('küçük ekranda (320x568) altı seviye çipi kartın içinde, en çok iki satırda durur', (tester) async {
+      const ekran = Size(320, 568);
+      tester.view.physicalSize = ekran;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
       await kayitFormunuAc(tester);
       expect(tester.takeException(), isNull);
-      expect(find.byType(ChoiceChip), findsNWidgets(seviyeler.length));
+
+      // Çipler satır kırar, form da kaydırılır; taşma hatası hiç çıkmaz. Bu yüzden yerleşim ölçülür.
+      final Rect alan = tester.getRect(find.byType(HesapSeviyeSecici));
+      expect(alan.left, greaterThanOrEqualTo(0));
+      expect(alan.right, lessThanOrEqualTo(ekran.width));
+      final cipler = [for (final seviye in seviyeler) tester.getRect(find.widgetWithText(ChoiceChip, seviye))];
+      for (var i = 0; i < cipler.length; i++) {
+        expect(cipler[i].left, greaterThanOrEqualTo(alan.left), reason: seviyeler[i]);
+        expect(cipler[i].right, lessThanOrEqualTo(alan.right), reason: seviyeler[i]);
+        for (var j = i + 1; j < cipler.length; j++) {
+          expect(cipler[i].overlaps(cipler[j]), isFalse, reason: '${seviyeler[i]} ile ${seviyeler[j]} üst üste');
+        }
+      }
+      expect({for (final cip in cipler) cip.top}, hasLength(lessThanOrEqualTo(2)), reason: 'satır sayısı');
+      // Seviye alanı e-posta alanını ilk ekranın dışına itmez.
+      expect(tester.getRect(find.widgetWithText(TextFormField, 'E-posta')).bottom, lessThanOrEqualTo(ekran.height));
     });
 
     testWidgets('Firebase yokken gönderince çökmeden hata mesajı gösterir', (tester) async {
