@@ -293,10 +293,10 @@ class _OgrenciFormuState extends State<_OgrenciFormu> {
                 spacing: 8,
                 children: [
                   for (final seviye in randevuSeviyeleri)
-                    ChoiceChip(
-                      label: Text(seviye),
-                      selected: _seviye == seviye,
-                      onSelected: (_) => setState(() => _seviye = seviye),
+                    HesapSecimCipi(
+                      etiket: seviye,
+                      secili: _seviye == seviye,
+                      onSecildi: () => setState(() => _seviye = seviye),
                     ),
                 ],
               ),
@@ -308,10 +308,10 @@ class _OgrenciFormuState extends State<_OgrenciFormu> {
                 runSpacing: 4,
                 children: [
                   for (var i = 0; i < randevuGunleri.length; i++)
-                    ChoiceChip(
-                      label: Text(randevuGunleri[i]),
-                      selected: _gun == i + 1,
-                      onSelected: (_) => setState(() => _gun = i + 1),
+                    HesapSecimCipi(
+                      etiket: randevuGunleri[i],
+                      secili: _gun == i + 1,
+                      onSecildi: () => setState(() => _gun = i + 1),
                     ),
                 ],
               ),

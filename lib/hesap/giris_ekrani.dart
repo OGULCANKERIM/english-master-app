@@ -204,6 +204,30 @@ class HesapDugmesi extends StatelessWidget {
   }
 }
 
+/// Koyu hesap zemininde tek seçimlik çip (seviye, gün). Renkleri sabittir, uygulama
+/// temasından etkilenmez; böylece açık temalarda da okunur ve seçili olan ayırt edilir.
+class HesapSecimCipi extends StatelessWidget {
+  const HesapSecimCipi({super.key, required this.etiket, required this.secili, required this.onSecildi});
+
+  final String etiket;
+  final bool secili;
+  final VoidCallback onSecildi;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(etiket),
+      selected: secili,
+      onSelected: (_) => onSecildi(),
+      labelStyle: hesapYazi(kalinlik: FontWeight.w600),
+      selectedColor: hesapVurgu,
+      backgroundColor: Colors.white.withValues(alpha: 0.08),
+      checkmarkColor: Colors.white,
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+    );
+  }
+}
+
 /// Boş durum / hata / bilgi gösterimi; isteğe bağlı düğmelerle.
 class HesapBilgi extends StatelessWidget {
   const HesapBilgi({super.key, required this.ikon, required this.mesaj, this.dugmeler = const []});
