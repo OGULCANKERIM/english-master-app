@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../hesap/hesap_servisi.dart';
 import 'ayarlar.dart';
+import 'claude_servisi.dart';
+import 'uzak_ayar.dart';
 
 // ==========================================
 // DESTEK BİLGİSİ VE HATA YAKALAMA
@@ -19,6 +21,7 @@ import 'ayarlar.dart';
 const String _sonHataOzetAnahtari = 'son_hata_ozeti';
 const String _sonHataZamanAnahtari = 'son_hata_zamani';
 const int _enUzunHataMesaji = 100;
+const int _enUzunYapayZekaAyrintisi = 160;
 
 /// Çöken ekranın yerinde gösterilen metin.
 const String cokenEkranMesaji =
@@ -220,6 +223,26 @@ String hesapDurumu({
   return '$adres ($rolMetni)';
 }
 
+/// Destek bilgisindeki "Son yapay zekâ hatası" satırı: zaman ve örtülmüş, kısa teknik ayrıntı
+/// (ör. "HTTP 400 - invalid_request_error - ..."). Sohbet metni ve anahtar taşımaz.
+String yapayZekaHatasiSatiri(SonClaudeHatasi? hata) {
+  if (hata == null) return 'yok';
+  String ayrinti = gizliyiOrt(hata.ayrinti);
+  if (ayrinti.length > _enUzunYapayZekaAyrintisi) {
+    ayrinti = '${ayrinti.substring(0, _enUzunYapayZekaAyrintisi)}…';
+  }
+  return '${_zamanMetni(hata.zaman)} — ${ayrinti.isEmpty ? 'ayrıntı yok' : ayrinti}';
+}
+
+/// Telefonun o an gördüğü uzak ayarların (Remote Config) özeti. Konsoldaki değer telefona
+/// gecikmeyle indiği için ikisi farklı olabilir. Duyurunun metni ve içerik adresi yazılmaz.
+String uzakAyarOzeti(UzakAyarlar ayar) => [
+  'yapay zekâ ${ayar.aiAcik ? 'açık' : 'kapalı'}',
+  'model: ${ayar.claudeModel.isEmpty ? 'derlemedeki' : ayar.claudeModel}',
+  'içerik adresi: ${ayar.icerikAdresi.isEmpty ? 'varsayılan' : 'özel'}',
+  'duyuru: ${ayar.duyuru.isEmpty ? 'yok' : 'var'}',
+].join(' | ');
+
 String _derlemeTuru() {
   if (kReleaseMode) return 'yayın';
   if (kProfileMode) return 'profil';
@@ -282,6 +305,8 @@ class DestekBilgisi {
     required this.telefonDili,
     required this.platform,
     required this.sonHata,
+    required this.sonYapayZekaHatasi,
+    required this.uzakAyar,
   });
 
   final String surum;
@@ -292,6 +317,8 @@ class DestekBilgisi {
   final String telefonDili;
   final String platform;
   final String sonHata;
+  final String sonYapayZekaHatasi;
+  final String uzakAyar;
 
   /// Telefonun o anki durumunu toplar. Firebase yokken ve girişsiz de çalışır.
   static Future<DestekBilgisi> topla({
@@ -316,6 +343,8 @@ class DestekBilgisi {
       telefonDili: _telefonDili(),
       platform: _platform(),
       sonHata: hata?.toString() ?? 'yok',
+      sonYapayZekaHatasi: yapayZekaHatasiSatiri(sonClaudeHatasi),
+      uzakAyar: uzakAyarOzeti(UzakAyar.deger),
     );
   }
 
@@ -329,6 +358,8 @@ class DestekBilgisi {
     (etiket: 'Telefon dili', deger: telefonDili),
     (etiket: 'Platform', deger: platform),
     (etiket: 'Son hata', deger: sonHata),
+    (etiket: 'Son yapay zekâ hatası', deger: sonYapayZekaHatasi),
+    (etiket: 'Uzak ayar', deger: uzakAyar),
   ];
 
   /// Panoya konan düz metin.

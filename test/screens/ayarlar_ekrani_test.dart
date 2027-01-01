@@ -153,6 +153,8 @@ void main() {
       telefonDili: 'tr_TR',
       platform: 'android 14',
       sonHata: '2027-01-05 09:07 — StateError: Bad state: bozuldu',
+      sonYapayZekaHatasi: '2027-01-05 09:10 — HTTP 401 - authentication_error',
+      uzakAyar: 'yapay zekâ açık | model: derlemedeki | içerik adresi: varsayılan | duyuru: yok',
     );
 
     testWidgets('Firebase yokken ve girişsiz çökmeden görünür', (tester) async {

@@ -308,6 +308,86 @@ void main() {
     });
   });
 
+  group('son hata kaydı (destek bilgisi için)', () {
+    setUp(sonClaudeHatasiniUnut);
+    tearDown(sonClaudeHatasiniUnut);
+
+    test('başarılı istek kayıt bırakmaz', () async {
+      final servis = _servis((_) async => _yanit({
+            'content': [
+              {'type': 'text', 'text': 'ok'}
+            ]
+          }));
+      await servis.gonder(sistem: 's', mesajlar: _mesajlar);
+      expect(sonClaudeHatasi, isNull);
+    });
+
+    test('kalıcı hata zamanı ve teknik ayrıntısıyla kaydedilir', () async {
+      final once = DateTime.now();
+      await _hataAl(400, tur: 'invalid_request_error', sunucuMetni: 'credit balance\n is too low');
+      final kayit = sonClaudeHatasi!;
+      expect(kayit.ayrinti, 'HTTP 400 - invalid_request_error - credit balance is too low');
+      expect(kayit.gecici, isFalse);
+      expect(kayit.zaman.isBefore(once), isFalse);
+    });
+
+    test('ağ kesintisi ve servis yoğunluğu kalıcı arızanın kaydını ezmez', () async {
+      await _hataAl(401, tur: 'authentication_error', sunucuMetni: 'invalid x-api-key');
+      final servis = _servis((_) async => throw const SocketException('Failed host lookup'));
+      await expectLater(servis.gonder(sistem: 's', mesajlar: _mesajlar), throwsA(isA<ClaudeHatasi>()));
+      await _hataAl(529, tur: 'overloaded_error');
+      expect(sonClaudeHatasi!.ayrinti, 'HTTP 401 - authentication_error - invalid x-api-key');
+    });
+
+    test('kalıcı kayıt yokken geçici hata kaydedilir; sonraki kalıcı hata onu ezer', () async {
+      await _hataAl(529, tur: 'overloaded_error', sunucuMetni: 'Overloaded');
+      expect(sonClaudeHatasi!.ayrinti, 'HTTP 529 - overloaded_error - Overloaded');
+      expect(sonClaudeHatasi!.gecici, isTrue);
+      await _hataAl(404, tur: 'not_found_error', sunucuMetni: 'model: x');
+      expect(sonClaudeHatasi!.ayrinti, 'HTTP 404 - not_found_error - model: x');
+    });
+
+    test('yeniden denemeyle düzelen geçici hata kayda geçmez', () async {
+      var istek = 0;
+      final servis = ClaudeServisi(
+        istemci: MockClient((_) async {
+          istek++;
+          if (istek == 1) return _yanit({'type': 'error', 'error': {'type': 'overloaded_error', 'message': 'x'}}, 529);
+          return _yanit({
+            'content': [
+              {'type': 'text', 'text': 'ok'}
+            ]
+          });
+        }),
+        anahtar: 'test-anahtar',
+        enCokYenidenDeneme: 2,
+        bekle: (_) async {},
+        uzakAyar: () => const UzakAyarlar(),
+      );
+      await servis.gonder(sistem: 's', mesajlar: _mesajlar);
+      expect(istek, 2);
+      expect(sonClaudeHatasi, isNull);
+    });
+
+    test('ayrıntıdaki anahtar biçimli metin örtülür, uzun ayrıntı kesilir', () async {
+      await _hataAl(400, sunucuMetni: 'bad key sk-ant-api03-AbCdEf_12-xyz in header ${'y' * 400}');
+      final String ayrinti = sonClaudeHatasi!.ayrinti;
+      expect(ayrinti, startsWith('HTTP 400 - api_error - bad key <anahtar> in header yyy'));
+      expect(ayrinti, isNot(contains('sk-ant-')));
+      expect(ayrinti.length, lessThanOrEqualTo(201));
+    });
+
+    test('uzaktan kapatma ve anahtarsız derleme de kaydedilir', () async {
+      final kapali = ClaudeServisi(
+        istemci: MockClient((_) async => _yanit({})),
+        anahtar: 'test-anahtar',
+        uzakAyar: () => const UzakAyarlar(aiAcik: false),
+      );
+      await expectLater(kapali.gonder(sistem: 's', mesajlar: _mesajlar), throwsA(isA<ClaudeHatasi>()));
+      expect(sonClaudeHatasi!.ayrinti, contains('ai_acik'));
+    });
+  });
+
   group('yeniden deneme', () {
     http.Response tamam() => _yanit({
           'content': [

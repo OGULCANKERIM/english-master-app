@@ -24,6 +24,35 @@ class ClaudeHatasi implements Exception {
   String toString() => 'ClaudeHatasi: $kullaniciMesaji';
 }
 
+/// Kullanıcıya dönen son yapay zekâ hatası: ne zaman oldu ve teknik ayrıntısı (tek satır, kısa).
+typedef SonClaudeHatasi = ({DateTime zaman, String ayrinti, bool gecici});
+
+SonClaudeHatasi? _sonClaudeHatasi;
+
+/// Bu oturumda kullanıcıya dönen son yapay zekâ hatası; yoksa null. Destek bilgisi okur.
+/// Yalnızca bellekte durur, uygulama kapanınca silinir. Geçici bir hata (internet yok, servis
+/// yoğun) kalıcı bir arızanın (anahtar, bakiye, model) kaydını ezmez.
+SonClaudeHatasi? get sonClaudeHatasi => _sonClaudeHatasi;
+
+/// Testler arasında son hata kaydını siler.
+@visibleForTesting
+void sonClaudeHatasiniUnut() => _sonClaudeHatasi = null;
+
+const int _enUzunAyrinti = 200;
+final RegExp _anahtarDeseni = RegExp(r'sk-ant-[A-Za-z0-9_\-]*');
+
+// Ayrıntıda anahtar yer almaz; yine de kayda geçmeden önce anahtara benzeyen her şey örtülür.
+ClaudeHatasi _kaydet(ClaudeHatasi hata) {
+  final SonClaudeHatasi? onceki = _sonClaudeHatasi;
+  if (hata.baglantiSorunu && onceki != null && !onceki.gecici) return hata;
+  String ayrinti = (hata.ayrinti ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (claudeApiKey.isNotEmpty) ayrinti = ayrinti.replaceAll(claudeApiKey, '<anahtar>');
+  ayrinti = ayrinti.replaceAll(_anahtarDeseni, '<anahtar>');
+  if (ayrinti.length > _enUzunAyrinti) ayrinti = '${ayrinti.substring(0, _enUzunAyrinti)}…';
+  _sonClaudeHatasi = (zaman: DateTime.now(), ayrinti: ayrinti, gecici: hata.baglantiSorunu);
+  return hata;
+}
+
 /// Claude'un bir yanıtı.
 class ClaudeYaniti {
   const ClaudeYaniti({required this.metin, required this.icerik, this.kesildi = false});
@@ -183,14 +212,14 @@ class ClaudeServisi {
         // Zaman aşımı bir dakika sürdüğü için yalnızca bir kez yeniden denenir.
         hata = _hata(zamanAsimiMesaji, "60 saniyede yanıt gelmedi", baglantiSorunu: true);
         bekleme = deneme == 0 ? yenidenDenemeBeklemesi(deneme) : null;
-        if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+        if (bekleme == null || deneme >= enCokYenidenDeneme) throw _kaydet(hata);
         await _bekle(bekleme);
         deneme++;
         continue;
       } catch (e) {
         hata = _hata(baglantiMesaji, "Bağlantı hatası: $e", baglantiSorunu: true);
         bekleme = yenidenDenemeBeklemesi(deneme);
-        if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+        if (bekleme == null || deneme >= enCokYenidenDeneme) throw _kaydet(hata);
         await _bekle(bekleme);
         deneme++;
         continue;
@@ -225,7 +254,7 @@ class ClaudeServisi {
       final bool gecici = kod == 429 || kod >= 500;
       hata = _hata(mesaj, _apiAyrintisi(kod, govde), baglantiSorunu: gecici);
       bekleme = gecici ? yenidenDenemeBeklemesi(deneme, retryAfter: response.headers['retry-after']) : null;
-      if (bekleme == null || deneme >= enCokYenidenDeneme) throw hata;
+      if (bekleme == null || deneme >= enCokYenidenDeneme) throw _kaydet(hata);
       await _bekle(bekleme);
       deneme++;
     }
@@ -341,8 +370,11 @@ String _apiAyrintisi(int kod, dynamic govde) {
 }
 
 /// Hatayı kurar. Teknik ayrıntı yalnızca hata ayıklama kipinde günlüğe yazılır; yayın sürümünde
-/// telefon günlüğüne düşmez, yalnızca [ClaudeHatasi.ayrinti] alanında kalır.
+/// telefon günlüğüne düşmez, [ClaudeHatasi.ayrinti] alanında ve [sonClaudeHatasi] kaydında kalır.
+/// Kalıcı hata hemen kayda geçer; geçici hata yeniden denenebildiği için ancak kullanıcıya
+/// dönerken ([ClaudeServisi.gonder] içinde) kaydedilir.
 ClaudeHatasi _hata(String kullaniciMesaji, String ayrinti, {bool baglantiSorunu = false}) {
   if (kDebugMode) debugPrint("Claude hatası: $ayrinti");
-  return ClaudeHatasi(kullaniciMesaji, baglantiSorunu: baglantiSorunu, ayrinti: ayrinti);
+  final hata = ClaudeHatasi(kullaniciMesaji, baglantiSorunu: baglantiSorunu, ayrinti: ayrinti);
+  return baglantiSorunu ? hata : _kaydet(hata);
 }

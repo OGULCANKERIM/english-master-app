@@ -1,9 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/ayarlar.dart';
+import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/destek_bilgisi.dart';
+import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 
 void main() {
@@ -12,8 +16,11 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     sonHatayiUnut();
+    sonClaudeHatasiniUnut();
+    UzakAyar.sifirla();
     firebaseBaslatmaHatasi = null;
   });
+  tearDown(UzakAyar.sifirla);
 
   group('gizliyiOrt', () {
     test('adresi, e-postayı ve anahtara benzeyen uzun diziyi örter', () {
@@ -108,6 +115,52 @@ void main() {
       expect(bilgi.telefonDili, isNotEmpty);
       expect(bilgi.platform, isNotEmpty);
       expect(bilgi.sonHata, '2027-01-05 09:07 — StateError: Bad state: bozuldu');
+      expect(bilgi.sonYapayZekaHatasi, 'yok');
+      expect(bilgi.uzakAyar, 'yapay zekâ açık | model: derlemedeki | içerik adresi: varsayılan | duyuru: yok');
+    });
+
+    test('telefonun gördüğü uzak ayarları özetler; duyuru metni ve içerik adresi yazılmaz', () async {
+      UzakAyar.degisim.value = const UzakAyarlar(
+        aiAcik: false,
+        claudeModel: 'claude-deneme-1',
+        duyuru: 'Cuma günü ders yok.',
+        icerikAdresi: 'https://ornek.example/tablo',
+      );
+      final bilgi = await DestekBilgisi.topla();
+      expect(bilgi.uzakAyar, 'yapay zekâ kapalı | model: claude-deneme-1 | içerik adresi: özel | duyuru: var');
+      expect(bilgi.duzMetin, contains('Uzak ayar: yapay zekâ kapalı'));
+      expect(bilgi.duzMetin, isNot(contains('Cuma')));
+      expect(bilgi.duzMetin, isNot(contains('ornek.example')));
+    });
+
+    test('son yapay zekâ hatası zamanıyla, örtülmüş ve kısaltılmış yazılır', () async {
+      expect(yapayZekaHatasiSatiri(null), 'yok');
+      final satir = yapayZekaHatasiSatiri((
+        zaman: DateTime(2027, 1, 5, 9, 10),
+        ayrinti: 'HTTP 400 - invalid_request_error - ogrenci.adi@gmail.com https://api.example.com/v1 ${'x' * 300}',
+        gecici: false,
+      ));
+      expect(satir, startsWith('2027-01-05 09:10 — HTTP 400 - invalid_request_error - <e-posta> <adres> <gizli>'));
+      expect(satir.length, lessThan(200));
+    });
+
+    test('yapay zekâ isteği kalıcı hatayla dönerse destek bilgisinde görünür', () async {
+      final servis = ClaudeServisi(
+        istemci: MockClient((_) async => http.Response(
+              '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}',
+              400,
+            )),
+        anahtar: 'test-anahtar',
+        uzakAyar: () => const UzakAyarlar(),
+      );
+      await expectLater(
+        servis.sor(sistem: 's', istem: 'ogrencinin yazdigi gizli cumle'),
+        throwsA(isA<ClaudeHatasi>()),
+      );
+      final bilgi = await DestekBilgisi.topla();
+      expect(bilgi.sonYapayZekaHatasi, endsWith('— HTTP 400 - invalid_request_error - Your credit balance is too low'));
+      expect(bilgi.duzMetin, isNot(contains('gizli cumle')));
+      expect(bilgi.duzMetin, isNot(contains('test-anahtar')));
     });
 
     test('düz metin başlıkla başlar ve her satırı "etiket: değer" biçiminde taşır', () {
@@ -120,6 +173,8 @@ void main() {
         telefonDili: 'tr_TR',
         platform: 'android 14',
         sonHata: 'yok',
+        sonYapayZekaHatasi: '2027-01-05 09:10 — HTTP 400 - invalid_request_error',
+        uzakAyar: 'yapay zekâ kapalı | model: claude-x | içerik adresi: özel | duyuru: var',
       );
       expect(
         bilgi.duzMetin,
@@ -131,7 +186,9 @@ void main() {
         'Firebase: başlatıldı\n'
         'Telefon dili: tr_TR\n'
         'Platform: android 14\n'
-        'Son hata: yok',
+        'Son hata: yok\n'
+        'Son yapay zekâ hatası: 2027-01-05 09:10 — HTTP 400 - invalid_request_error\n'
+        'Uzak ayar: yapay zekâ kapalı | model: claude-x | içerik adresi: özel | duyuru: var',
       );
     });
   });
