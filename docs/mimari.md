@@ -13,7 +13,7 @@ flowchart LR
   T -->|metin üretme, puanlama, sohbet| C[Claude Messages API]
   T -->|giriş| A[Firebase Authentication]
   T -->|profil, mesajlar| F[Cloud Firestore]
-  T -->|güncel sürüm numarası| R[Firebase Remote Config]
+  T -->|güncel sürüm, uzaktan yönetim değerleri| R[Firebase Remote Config]
   T -->|kelime ve video listesi| S[Google Sheets, opensheet.elk.sh üzerinden]
   T -->|kelime resmi, isteğe bağlı| P[Pixabay]
   T -->|video dosyaları| V[Listedeki video adresleri]
@@ -26,34 +26,37 @@ flowchart LR
 
 | Klasör | İçerik | Kural |
 |---|---|---|
-| `lib/main.dart` | Firebase'i başlatır, temayı ve favorileri yükler, açılış ekranını açar | Mantık içermez |
+| `lib/main.dart` | Hata yakalamayı kurar, ekranı dikeye kilitler, Firebase'i başlatır, temayı ve favorileri yükler, açılış ekranını açar ([açılış sırası](#açılış-sırası)) | Mantık içermez |
 | `lib/core/` | Ekranlardan bağımsız mantık ve ortak servisler | Ekran içermez (tema tanımı, sayfa geçişi ve güncelleme penceresi buradadır); birim testi burada yoğunlaşır |
 | `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün parçaları kendi alt klasöründe (`speaking/`, `kelime/`) |
 | `lib/services/` | Nova yapay zekâ koçu | |
 | `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
 | `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar, ana menü, giriş, profil ve randevu formu, mesaj rozeti, Word Vault quiz'i, Reading ve Voice Studio için widget testleri | Testler Firebase'e ve ağa bağlanmaz (sahte servis ve akışlarla çalışır); eğitmen paneli, sohbet, Word Vault kartları, Word Match ve Cinematic Mode için widget testi yok |
 
-Firebase'i `lib/hesap` dışında üç dosya daha kullanır: `lib/main.dart` (başlatma),
-`lib/core/guncelleme.dart` (Remote Config) ve `lib/services/ai_coach_system.dart` (girişli
-kullanıcının adı).
+Firebase'i `lib/hesap` dışında dört dosya daha kullanır: `lib/main.dart` (başlatma),
+`lib/core/uzak_ayar.dart` (Remote Config), `lib/core/destek_bilgisi.dart` (Firebase'in başlayıp
+başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcının adı).
 
 ### `lib/core` dosyaları
 
 | Dosya | Görev |
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
-| `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste` |
-| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil) ve ipucu için sohbet dökümü |
+| `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste`; yanıt sınırları, yeniden deneme, uzaktan kapatma ve model seçimi |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil), Claude'a giden geçmişin sınırı ve ipucu için sohbet dökümü |
 | `konusma_tanima.dart` | Konuşma tanıma dinleyicilerini ekrana bağlama ve bırakma, dinleme dilini seçme (zaman aşımı, yedek `en_US`), sessizlik ve hata bekleme süreleri; Reading ve Voice Studio ortak kullanır |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
+| `icerik_onbellek.dart` | Kelime ve video listesini indirme, son başarılı yanıtı telefonda saklama, taban adres ve liste yokken çıkan "Tekrar dene" görünümü |
+| `uzak_ayar.dart` | Remote Config'in tek okuma noktası: değerleri indirme, doğrulama ve dinleyenlere duyurma |
+| `destek_bilgisi.dart` | Yakalanmamış hataları kısa özetle telefona yazma, yayın derlemesinde çöken ekranın yerine çıkan kutu, Ayarlar'daki "Destek bilgisi" metni |
 | `nova_dili.dart` | Nova'nın yanıt dili (Türkçe ya da İngilizce) ve saklanması |
 | `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
 | `temalar.dart` | 5 tema ve seçili temanın saklanması |
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
-| `guncelleme.dart` | Remote Config'teki `current_version` ile karşılaştırıp güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
+| `guncelleme.dart` | `uzak_ayar.dart` üzerinden gelen `current_version` ile karşılaştırıp güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
 
 ### Ekranlar
 
@@ -83,9 +86,10 @@ alt klasördeki dosyalardadır. `part` ile bağlanan dosyalar aynı kütüphaned
 | `lib/screens/speaking/konusma_panelleri.dart` (part) | İpucu penceresi, karakter ve ses ayar paneli, kayıtlı sohbetler menüsü |
 | `lib/screens/speaking/konusma_vitrini.dart` (part) | Konu seçim ekranı |
 | `lib/screens/speaking/sohbet_gorunumu.dart` (part) | Mesaj balonları, yazı ve ses çubuğu, ses dalgası |
-| `lib/screens/kelime_modulu.dart` | `SeviyeliKelimeEkrani`: durum, kelimeleri getirme, deste, sesli okuma, `build`; alttaki iki bağımsız dosyayı dışa aktarır |
+| `lib/screens/kelime_modulu.dart` | `SeviyeliKelimeEkrani`: durum, kelimeleri getirme, deste, sesli okuma, `build`; alttaki üç bağımsız dosyayı dışa aktarır |
 | `lib/screens/kelime/kelime_verisi.dart` | Satırları düzenleme, filtreleme, türe göre dizme, Pixabay resmi (ekrandan bağımsız) |
 | `lib/screens/kelime/test_ekrani.dart` | `TestEkrani` (quiz) |
+| `lib/screens/kelime/kelime_basligi.dart` | `KelimeBasligi`: kartta ve quizde uzun kelimeyi harf ortasından bölmeden sığdıran başlık |
 | `lib/screens/kelime/kelime_kartlari.dart` (part) | Kartın ön ve arka yüzü, çevirme, arka plan kartları |
 | `lib/screens/kelime/kelime_panelleri.dart` (part) | İlerleme, kaydırma hedefleri, alt düğmeler, yan menü, filtre penceresi, istatistikler |
 
@@ -101,12 +105,145 @@ kendisi kurmaz; böylece model, zaman aşımı ve hata mesajları tek yerden de�
 | Nova | Bulunulan ekrana göre, Ayarlar'da seçilen tek dilde kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
 
 - Varsayılan model `claude-haiku-5-5`; derlemede `CLAUDE_MODEL` ile değiştirilir. CI bu değeri
-  vermez, yani dağıtılan APK her zaman varsayılan modeli kullanır.
+  vermez, yani dağıtılan APK'ya her zaman varsayılan model derlenir. Remote Config'teki
+  `claude_model` doluysa istekler o modelle gider ([uzaktan yönetim](#uzaktan-yönetim)); sunucu o
+  modeli bulamazsa (404) istek bir kez derlemedeki modelle yinelenir.
 - Varsayılan dışındaki modellerde, model güvenlik nedeniyle yanıt vermezse istek sunucuda yedek modelle yeniden
   denenir; `--dart-define=CLAUDE_YEDEK_KAPALI=true` bunu kapatır.
 - Anahtar derlemede verilmemişse servis istek atmaz, ekranda "Yapay zekâ bu sürümde bağlı değil"
-  mesajı çıkar.
+  mesajı çıkar. Remote Config'te `ai_acik` kapalıysa da istek atılmaz; ekranda "Yapay zekâ şu an
+  geçici olarak kapalı. Daha sonra tekrar dene." çıkar.
 - İstek zaman aşımı 60 saniyedir.
+
+### Yanıt sınırları
+
+Her yanıt ücretlidir; yanıtın en çok kaç token olacağı (`max_tokens`) çağrıya göre seçilir.
+
+| Çağrı | Sınır |
+|---|---|
+| Voice Studio sohbet yanıtı (`gonder` ve `sor` varsayılanı) | 800 |
+| Voice Studio mesaj çevirisi | 800 |
+| Voice Studio ipucu | 400 |
+| Reading metni | 600 |
+| Reading değerlendirmesi (`jsonIste` varsayılanı) | 600 |
+| Nova tavsiyesi | 400 |
+
+Yanıt sınıra takılıp yarıda kesilirse (`stop_reason: max_tokens`) `ClaudeYaniti.kesildi` true olur.
+Reading metninde ve `jsonIste` çağrılarında bu, "Yapay zekânın yanıtı yarıda kesildi. Tekrar dene."
+hatasına çevrilir. Voice Studio sohbetinde yarım metin olduğu gibi gösterilir.
+
+Voice Studio her istekte sohbetin yalnızca son 20 mesajını gönderir (`konusma_istemi.dart`,
+`gonderilenGecmisSiniri`); pencere öğretmen mesajıyla başlıyorsa o mesaj da atılır, böylece ilk
+mesaj hep öğrencinindir. İpucu isteğinin dökümü de aynı sınırı kullanır. Ekranda ve kayıtta
+sohbetin tamamı kalır.
+
+### Yeniden deneme
+
+Uygulamanın kullandığı servis (`ClaudeServisi.varsayilan`) geçici hatalarda isteği kendiliğinden
+yeniden dener; kurucunun varsayılanı 0'dır (testler beklemesin diye).
+
+| Hata | Davranış |
+|---|---|
+| 429, 500 ve üstü (529 dahil), bağlantı kurulamadı | 1 saniye, sonra 3 saniye bekleyip en çok 2 kez yeniden dener |
+| 60 saniyelik zaman aşımı | 1 saniye bekleyip yalnızca 1 kez yeniden dener |
+| 400, 401, 403, 404 | Yeniden denemez |
+
+Sunucu `retry-after` başlığıyla daha uzun bir süre isterse ona uyulur; 10 saniyeden uzun isterse
+beklenmez, hata hemen gösterilir. Yeniden deneme, hatanın ekrana çıkmasını geciktirir: internet
+hiç yokken bağlantı mesajı yaklaşık 4 saniye sonra, yanıt hiç gelmiyorsa zaman aşımı mesajı
+yaklaşık 2 dakika sonra çıkar.
+
+## Kelime ve video listesi önbelleği
+
+Kelime (`WORD`) ve video (`VIDEO`) listesi yalnızca `lib/core/icerik_onbellek.dart` içindeki
+`IcerikOnbellek.getir` üzerinden indirilir; Word Vault, Word Match ve Cinematic Mode HTTP isteğini
+kendisi kurmaz.
+
+- **Önce ağ, olmazsa önbellek.** İnternet varken hocanın tabloya eklediği içerik ilk açılışta
+  görünür. İstek 12 saniyede yanıtlanmazsa ya da başarısız olursa telefondaki son başarılı liste
+  gösterilir.
+- **Neyin başarı sayıldığı.** Yanıt 200 ise ve en az bir kullanılabilir satır taşıyorsa ham yanıt
+  telefona yazılır. Boş liste, çözülemeyen gövde, hata kodu ya da tek geçerli satırı olmayan yanıt
+  önbelleğin üstüne yazılmaz.
+- **Ekrandaki not.** Liste önbellekten geldiyse kısa bir uyarı çıkar: sunucuya ulaşılamadıysa
+  "İnternete ulaşılamadı. Son indirilen liste gösteriliyor.", sunucu yanıt verip liste boş ya da
+  kullanılamaz geldiyse "Sunucudan kullanılabilir liste gelmedi. Son indirilen liste gösteriliyor."
+- **Hiç veri yoksa** üç ekranda da ortak `IcerikYokGorunumu` çıkar: Türkçe açıklama ve "Tekrar
+  dene" düğmesi.
+- **Taban adres** `varsayilanIcerikTabanAdresi` sabitidir. Remote Config'teki `icerik_adresi`
+  doluysa `icerikTabanAdresiniAyarla` ile değişir; yalnızca `https` adres kabul edilir, geçersiz
+  değer varsayılana döndürür. Önbellek adrese göre değil sayfa adına göre tutulur: yeni adres yanıt
+  vermezse eski adresten inen son liste gösterilir.
+
+Önbellekten gelen video listesindeki videoların kendisi yine internet ister; yalnızca daha önce
+inmiş videolar (`video_onbellek.dart`) oynar.
+
+## Uzaktan yönetim
+
+Remote Config yalnızca `lib/core/uzak_ayar.dart` içinde okunur (`UzakAyar`). Parametrelerin konsolda
+nasıl açılacağı ve sahibin hangisini ne zaman değiştireceği
+[kurulum](kurulum.md#uzaktan-yönetim-remote-config) dosyasındadır; Remote Config'te gizli bilgi
+durmaz ([karar 0006](kararlar/0006-uzaktan-yonetim-remote-config.md)).
+
+| Değer | Kullanan | Doğrulama |
+|---|---|---|
+| `current_version` | `guncelleme.dart` | Telefondaki sürümden yeni değilse ya da boşsa pencere çıkmaz |
+| `ai_acik` | `ClaudeServisi`, Nova | Yalnızca açıkça kapalı yazılırsa (`false`, `0`, `hayır`, `kapalı`, `off`) kapanır; boş ya da tanınmayan değer açık sayılır |
+| `claude_model` | `ClaudeServisi.gecerliModel` | Model adına benzemeyen değer (boşluk, tırnak, cümle) yok sayılır |
+| `duyuru` | Ana menüdeki `DuyuruSeridi` | Tek satıra indirilir, 200 karakterde kırpılır |
+| `icerik_adresi` | `main.dart` içindeki `uzakAyarlariBagla` → `icerikTabanAdresiniAyarla` | Yalnızca `https` ve alan adı olan adres |
+
+- **Ne zaman indirilir.** Yükleme ana menü açılırken (güncelleme denetimiyle birlikte) başlar;
+  ayrıca her yapay zekâ isteği arka planda tazeleme başlatır, isteği bekletmez. Önce telefonda
+  saklı son değerler, sonra sunucudaki değerler okunur; aynı anda gelen çağrılar tek isteği
+  paylaşır.
+- **Geçerlilik süresi.** Sunucuya en sık 15 dakikada bir gidilir (`uzakAyarTazelemeAraligi`,
+  Remote Config'in `minimumFetchInterval` değeri). Konsoldaki değişiklik çoğunlukla bu süre
+  dolduktan sonraki ilk açılışta ya da ilk yapay zekâ isteğinde telefona iner; en kötü durumda
+  yaklaşık 30 dakika sürer, çünkü Remote Config'in sayacı telefonda kalıcıdır ama koddaki sayaç
+  uygulama her açıldığında yeniden başlar.
+- **İndirilemezse** telefonda saklı son değerler, o da yoksa koddaki varsayılanlar
+  (`uzakAyarVarsayilanlari`) geçerlidir. `UzakAyar` hiçbir durumda hata atmaz; Firebase
+  başlatılamamışsa varsayılanlarla sürer.
+- **`icerik_adresi`** oturumda bir kez, ilk yükleme bitince uygulanır; sonradan değişen adres
+  uygulamanın bir sonraki açılışında geçerli olur.
+- **Duyuru** kapatılınca metni telefonda saklanır; aynı metin yeniden gösterilmez.
+
+## Açılış sırası
+
+`lib/main.dart` şu sırayla çalışır:
+
+1. `hataYakalamayiKur()`: yakalanmamış hatalar (`FlutterError.onError`,
+   `PlatformDispatcher.onError`) kısa bir özetle telefona yazılır, sonra önceki dinleyiciye
+   iletilir. Yalnızca yayın derlemesinde çöken ekranın yerine "Bu bölüm açılamadı" kutusu
+   (`CokenEkranKutusu`) çizilir; hata ayıklama derlemesinde Flutter'ın kırmızı ekranı kalır.
+2. `uzakAyarlariBagla()`: `icerik_adresi` kancası bağlanır.
+3. `uygulamayiHazirla()`: ekran dikeye kilitlenir (`SystemChrome`; `AndroidManifest.xml` içinde yön
+   kilidi yoktur), `Firebase.initializeApp` en çok 15 saniye beklenir, favoriler ve tema yüklenir.
+   Firebase başlatılamazsa uygulama girişsiz açılır ve neden Destek bilgisi'nde görünür.
+4. `runApp`.
+
+Hata özeti hatanın türünü, ilk satırının en çok 100 karakterini ve uygulama kodundaki ilk
+dosya:satır konumunu taşır; içindeki adres, e-posta, uzun diziler ve derlemedeki anahtarlar
+örtülür. Yalnızca son hata saklanır. Hiçbir şey dışarı gönderilmez
+([güvenlik](../SECURITY.md#destek-bilgisi)).
+
+## Voice Studio: saklama ve yaşam döngüsü
+
+- **Saklama.** Açık sohbet her öğretmen yanıtından sonra, uygulama arka plana geçerken, başka
+  sohbete geçerken ve ekrandan çıkarken `konusmaKayitlari` anahtarına yazılır; en yeni 30 sohbet
+  tutulur. Açık sohbetin kaydı yerinde güncellenir, yeni yanıt yoksa yeniden yazılmaz. Açılan
+  kayıtlı sohbet listeden silinmez, listenin sonuna taşınır. Yanıtı alınamayan mesaj ve hata
+  balonları kayda girmez.
+- **Yaşam döngüsü.** Ekran `WidgetsBindingObserver` ile uygulamanın durumunu izler. `resumed`
+  dışındaki her durumda (başka uygulama, ekran kilidi, üstüne açılan sistem penceresi) dinleme
+  iptal edilir, sesli okuma durur ve konuşma saklanır. Söylenen yazı kutusunda kalır ama
+  gönderilmez; geri gelince dinleme kendiliğinden başlamaz.
+- **Seslendirme.** Uygulama arka plandayken ya da kullanıcı konu ekranına döndükten sonra gelen
+  yanıt sohbete yazılır ve saklanır ama okunmaz.
+- **Kaydırma.** Liste yeni mesajda, yazma göstergesi çıkınca ve klavye açılınca en alta kayar.
+  Kullanıcı listeyi elle yukarı kaydırdıysa gelen yanıt listeyi çekmez; kendi mesajını gönderince
+  ya da elle en alta dönünce izleme yeniden başlar.
 
 ## Veri modeli
 
@@ -151,9 +288,19 @@ değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılama
 | `tts_perde`, `tts_hiz` | Sesli okuma ayarları |
 | `nova_dili` | Nova'nın yanıt dili: `tr` (varsayılan) ya da `en` |
 | `aiVoice`, `aiMode`, `speakingAutoSend` | Voice Studio tercihleri |
+| `kapatilan_duyuru` | Kapatılan son duyurunun metni |
+| `son_hata_ozeti`, `son_hata_zamani` | Yakalanan son hatanın özeti ve zamanı (Destek bilgisi'nde görünür) |
 
-Bu veriler uygulama silinince ya da telefon değişince kaybolur. İndirilen videolar uygulamanın
-önbellek klasöründe durur.
+`egitmen_ogrencileri_<uid>` dışındaki anahtarlar hesaba bağlı değildir; hiçbiri çıkış yapınca
+silinmez. Veriler uygulama silinince ya da telefon değişince kaybolur.
+
+SharedPreferences dışında telefonda duranlar:
+
+| Ne | Nerede |
+|---|---|
+| Son başarılı kelime ve video listesi (ham sunucu yanıtı) | Uygulamanın kalıcı klasöründe `icerik/WORD.json` ve `icerik/VIDEO.json` ([içerik önbelleği](#kelime-ve-video-listesi-önbelleği)) |
+| İndirilen videolar | Uygulamanın önbellek klasörü |
+| Remote Config'ten son indirilen değerler | Firebase'in kendi deposu |
 
 ### Firebase Authentication
 
@@ -208,14 +355,26 @@ yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürü
 - **Yalnızca Android.** iOS ve web için Firebase ayarı yapılmadı; web derlemesinde hesap ve mesajlaşma
   çalışmaz.
 - **Kelime ve video listesi üçüncü taraf bir köprüden gelir** (`opensheet.elk.sh`). O servis
-  kapanırsa Word Vault, Word Match ve Cinematic Mode boş kalır.
+  kapanırsa listeyi daha önce indirmiş telefonlar son listeyle çalışır; adres Remote Config'teki
+  `icerik_adresi` ile değiştirilebilir. Uygulamaya gömülü bir liste yoktur: listeyi hiç indirmemiş
+  telefonda (ilk açılışta internet ya da köprü yoksa) Word Vault, Word Match ve Cinematic Mode
+  "Tekrar dene" ekranında kalır.
+- **Uzaktan yönetim anında etkili değildir**; değişikliğin telefona inmesi 30 dakikayı bulabilir
+  ([uzaktan yönetim](#uzaktan-yönetim)).
+- **Hata kaydı yalnızca telefonda durur.** Uzaktan çökme bildirimi yoktur; kullanıcı Destek
+  bilgisi'ni kopyalayıp göndermezse sahibi hatayı görmez. Yalnızca son hata saklanır.
+- **Yalnızca dikey kullanım.** Yön kilidi Dart tarafındadır; tablette ve bölünmüş ekranda Android
+  bunu yok sayabilir, telefon yan tutulurken açılışta ekran kısa süre yatay görünebilir.
+- **Voice Studio sohbet yanıtı 800 token'da kesilirse** yarım cümle gösterilir ve seslendirilir.
 - **Videolar listedeki adreslerden doğrudan indirilir.** Adresler kodda değil tablodadır; o
   sunucu kapanırsa ya da adres değişirse video açılmaz.
 - **Konuşma tanıma telefonun kendi servisidir** (`speech_to_text`); telefonun ayarına göre ses
   Google'a gidebilir ve internetsiz çalışmayabilir.
 - **Yazı tipleri `google_fonts` paketiyle gelir**; uygulamaya gömülü değildir, ilk kullanımda
   internetten inebilir.
-- **Randevular ve favoriler telefonda durur**; hesapla eşitlenmez, başka telefona taşınmaz.
+- **Randevular, favoriler ve kayıtlı Voice Studio sohbetleri telefonda durur**; hesapla eşitlenmez,
+  başka telefona taşınmaz. Sohbetler hesaba bağlı değildir: aynı telefonda başka hesapla girilince
+  de görünür.
 - **Telefona bildirim gelmez.** Mesajlar yalnızca uygulama açıkken görünür.
 
 Bunların ne zaman ele alınacağı [yol haritasında](yol-haritasi.md) yazılıdır.

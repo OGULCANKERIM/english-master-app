@@ -15,7 +15,7 @@ Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında, bütün dokümanlar�
 - **Reading Lounge** – seviyeye göre üretilen metni cümle cümle sesli okuma ve telaffuz puanı
 - **Word Match** – İngilizce–Türkçe kelime eşleştirme oyunu
 - **Nova** – ana menüde ve öğrenme modüllerinde (kelime, quiz, eşleştirme, okuma, konuşmada konu seçimi) duruma göre kısa tavsiye veren yapay zekâ koçu
-- **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı, Nova'nın dili (giriş gerektirmez)
+- **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı, Nova'nın dili, kopyalanabilir destek bilgisi (giriş gerektirmez)
 - **My Tutor / My Profile** – e-posta ve şifreyle hesap, öğrenci ve eğitmen profilleri, eğitmen seçme
 
 ## Hesaplar ve eğitmenler
@@ -53,7 +53,8 @@ flutter run --dart-define=ANTHROPIC_API_KEY=ANAHTARINIZ --dart-define=PIXABAY_AP
 - `PIXABAY_API_KEY` isteğe bağlıdır (kelime kartlarındaki resimler için). Verilmezse kartlar
   resimsiz gösterilir.
 - `--dart-define=CLAUDE_MODEL=claude-opus-5-5` ile model değiştirilebilir (varsayılan
-  `claude-haiku-5-5`).
+  `claude-haiku-5-5`). Kurulu uygulamada model, yapay zekâyı açıp kapama, duyuru ve içerik adresi
+  Firebase Remote Config'ten de yönetilir ([uzaktan yönetim](docs/kurulum.md#uzaktan-yönetim-remote-config)).
 
 Firebase, GitHub Secrets ve tester kurulumu için [docs/kurulum.md](docs/kurulum.md) dosyasına bak.
 
@@ -71,7 +72,8 @@ Telefonda elle yapılan kontroller [docs/test-plani.md](docs/test-plani.md) dosy
 ```text
 lib/
   main.dart      başlatma ve tema
-  core/          Claude servisi, derleme ayarları, temalar, seviye, kalıcılık, güncelleme kontrolü
+  core/          Claude servisi, derleme ayarları, temalar, seviye, kalıcılık, içerik önbelleği,
+                 uzaktan yönetim, destek bilgisi, güncelleme kontrolü
   services/      Nova koçu
   screens/       açılış, ana menü, ayarlar ve öğrenme modülleri
   hesap/         giriş, profil, eğitmenler, mesajlaşma, randevular
