@@ -48,6 +48,16 @@ String? firebaseBaslatmaHatasi;
 final RegExp _adresDeseni = RegExp(r'[a-zA-Z][a-zA-Z0-9+.-]*://\S+');
 final RegExp _epostaDeseni = RegExp(r'[\w.+-]+@[\w-]+(\.[\w-]+)+');
 final RegExp _uzunDiziDeseni = RegExp(r'[A-Za-z0-9_\-]{24,}');
+final RegExp _modelAdiDeseni = RegExp(r'^[A-Za-z0-9._:@-]{1,100}$');
+const int _yerTutucuTabani = 0xE000;
+final RegExp _yerTutucuDeseni = RegExp('[\uE000-\uF8FF]');
+
+bool _anahtarTasimiyor(String metin) {
+  for (final anahtar in const [claudeApiKey, pixabayApiKey]) {
+    if (anahtar.isNotEmpty && metin.contains(anahtar)) return false;
+  }
+  return !metin.contains('sk-');
+}
 final RegExp _konumDeseni = RegExp(r'package:yeni_english/([\w/]+\.dart:\d+)');
 
 /// Metindeki anahtarı, adresleri, e-postaları ve anahtara benzeyen uzun dizileri örter.
@@ -225,9 +235,38 @@ String hesapDurumu({
 
 /// Destek bilgisindeki "Son yapay zekâ hatası" satırı: zaman ve örtülmüş, kısa teknik ayrıntı
 /// (ör. "HTTP 400 - invalid_request_error - ..."). Sohbet metni ve anahtar taşımaz.
-String yapayZekaHatasiSatiri(SonClaudeHatasi? hata) {
+///
+/// Derlemedeki ve uzak ayardaki model adı örtülmez: tarihli model adları 24 karakteri geçer ve
+/// "model bulunamadı" hatasında asıl gereken bilgi odur. [bilinenModeller] yalnızca test içindir.
+String yapayZekaHatasiSatiri(
+  SonClaudeHatasi? hata, {
+  Iterable<String>? bilinenModeller,
+}) {
   if (hata == null) return 'yok';
-  String ayrinti = gizliyiOrt(hata.ayrinti);
+  final List<String> modeller = [
+    for (final model
+        in bilinenModeller ?? [claudeModel, UzakAyar.deger.claudeModel])
+      if (_modelAdiDeseni.hasMatch(model) && _anahtarTasimiyor(model)) model,
+  ];
+  // Model adı yalnızca tek başına bir sözcükse korunur; bir adresin, e-postanın ya da daha uzun
+  // bir dizinin parçasıysa örtme kuralları olduğu gibi işler. Yer tutucu özel kullanım
+  // alanından tek bir karakterdir; metinde zaten varsa önce silinir.
+  String ayrinti = hata.ayrinti.replaceAll(_yerTutucuDeseni, ' ');
+  for (var i = 0; i < modeller.length; i++) {
+    ayrinti = ayrinti.replaceAll(
+      RegExp(
+        '(?<![\\w.@+\\-])${RegExp.escape(modeller[i])}(?![\\w@\\-]|\\.\\w)',
+      ),
+      String.fromCharCode(_yerTutucuTabani + i),
+    );
+  }
+  ayrinti = gizliyiOrt(ayrinti);
+  for (var i = 0; i < modeller.length; i++) {
+    ayrinti = ayrinti.replaceAll(
+      String.fromCharCode(_yerTutucuTabani + i),
+      modeller[i],
+    );
+  }
   if (ayrinti.length > _enUzunYapayZekaAyrintisi) {
     ayrinti = '${ayrinti.substring(0, _enUzunYapayZekaAyrintisi)}…';
   }

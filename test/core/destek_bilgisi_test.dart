@@ -144,6 +144,56 @@ void main() {
       expect(satir.length, lessThan(200));
     });
 
+    test('yapay zekâ hatasındaki bilinen model adı uzun olsa da örtülmez', () async {
+      const uzunModel = 'claude-deneme-9-5-20270101';
+      const anahtarGibi = 'abcdefghijklmnopqrstuvwxyz012345';
+      expect(uzunModel.length, greaterThanOrEqualTo(24));
+      final zaman = DateTime(2027, 1, 5, 9, 10);
+
+      // Model bilinmiyorsa eskisi gibi örtülür.
+      expect(
+        yapayZekaHatasiSatiri((zaman: zaman, ayrinti: 'HTTP 404 - not_found_error - model: $uzunModel', gecici: false)),
+        endsWith('model: <gizli>'),
+      );
+
+      // Uzak ayardaki model.
+      UzakAyar.degisim.value = const UzakAyarlar(claudeModel: uzunModel);
+      expect(
+        yapayZekaHatasiSatiri((
+          zaman: zaman,
+          ayrinti: 'HTTP 404 - not_found_error - model: $uzunModel. $anahtarGibi',
+          gecici: false,
+        )),
+        endsWith('HTTP 404 - not_found_error - model: $uzunModel. <gizli>'),
+      );
+
+      // Model adı bir adresin, e-postanın ya da daha uzun bir dizinin parçasıysa korunmaz.
+      final parca = yapayZekaHatasiSatiri(
+        (
+          zaman: zaman,
+          ayrinti: 'a https://x.example/$uzunModel b ali@$uzunModel.com c $uzunModel@x.com d gizli$uzunModel${'k' * 30}',
+          gecici: false,
+        ),
+      );
+      expect(parca, isNot(contains(uzunModel)));
+      expect(parca, endsWith('a <adres> b <e-posta> c <e-posta> d <gizli>'));
+
+      // Kısa bir "model adı" uzun bir diziyi parçalayıp açığa çıkaramaz.
+      final kisa = yapayZekaHatasiSatiri(
+        (zaman: zaman, ayrinti: 'kod a-$anahtarGibi-a a', gecici: false),
+        bilinenModeller: const ['a', 'bozuk ad', ''],
+      );
+      expect(kisa, endsWith('kod <gizli> a'));
+
+      // Anahtara benzeyen bir "model adı" korunmaz.
+      const anahtarBenzeri = 'sk-ornek-abcdefghijklmnopqrstuvwxyz';
+      final anahtarli = yapayZekaHatasiSatiri(
+        (zaman: zaman, ayrinti: 'model: $anahtarBenzeri', gecici: false),
+        bilinenModeller: const [anahtarBenzeri],
+      );
+      expect(anahtarli, endsWith('model: <gizli>'));
+    });
+
     test('yapay zekâ isteği kalıcı hatayla dönerse destek bilgisinde görünür', () async {
       final servis = ClaudeServisi(
         istemci: MockClient((_) async => http.Response(
