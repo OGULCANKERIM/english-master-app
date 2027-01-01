@@ -10,6 +10,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
+import '../core/ekran_acik.dart';
 import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/konusma_tanima.dart';
@@ -225,6 +226,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       _seciliKonu = konu;
       _konuSecimEkraninda = false;
     });
+    // Sohbet boyunca ekrana dokunulmasa da ekran kapanmaz; kapanırsa ses ve mikrofon kesilir.
+    ekraniAcikTut(true);
     _yeniSohbetBaslat();
   }
 
@@ -261,6 +264,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
+    ekraniAcikTut(true);
     setState(() {
       _konuSecimEkraninda = false;
       // Sohbet kendi konusu, karakteri ve seviyesiyle açılır; eski kayıtlarda bunlar yoksa
@@ -522,6 +526,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _sessizlikSayaci?.cancel();
     _speechToText.cancel();
     _flutterTts.stop();
+    // Ekran başka ekranlarda telefonun kendi zaman aşımıyla kapanır.
+    ekraniAcikTut(false);
     _kaydirma.dispose();
     _yazi.dispose();
     _yaziOdak.dispose();
@@ -549,10 +555,12 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     );
   }
 
-  /// Sohbetten konu ekranına döner; öğretmen susar, mikrofon kapanır.
+  /// Sohbetten konu ekranına döner; öğretmen susar, mikrofon kapanır, ekran yeniden telefonun
+  /// kendi zaman aşımıyla kapanır.
   void _konuEkraninaDon() {
     _dinlemeyiIptalEt();
     _flutterTts.stop();
+    ekraniAcikTut(false);
     setState(() => _konuSecimEkraninda = true);
   }
 }

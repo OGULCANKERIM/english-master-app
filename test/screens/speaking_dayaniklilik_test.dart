@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/ekran_acik.dart';
 import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
@@ -553,6 +554,52 @@ void main() {
       expect(kanal.dinliyor, isFalse);
       expect(ttsCagrilari.map((c) => c.method), contains('stop'));
       expect(istekler, isEmpty);
+    });
+  });
+
+  group('sohbet açıkken ekran açık tutulur', () {
+    // Android tarafına giden "acikTut" çağrılarının değerleri, sırayla.
+    final List<Object?> ekranCagrilari = [];
+
+    setUp(() {
+      ekranCagrilari.clear();
+      mesajci.setMockMethodCallHandler(ekranKanali, (cagri) async {
+        if (cagri.method == 'acikTut') ekranCagrilari.add(cagri.arguments);
+        return null;
+      });
+    });
+
+    tearDown(() => mesajci.setMockMethodCallHandler(ekranKanali, null));
+
+    testWidgets('konu ekranında istenmez; sohbet açılınca açılır, konu ekranına dönünce kapanır', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      expect(ekranCagrilari, isEmpty, reason: 'konu ekranında ekran telefonun ayarıyla kapanmalı');
+
+      await konuSec(tester, 'Small Talk');
+      expect(ekranCagrilari, [true]);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.text('Discovery'), findsOneWidget);
+      expect(ekranCagrilari, [true, false]);
+    });
+
+    testWidgets('kayıtlı sohbet açılınca da açılır', (tester) async {
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayitliSohbet(4)});
+      await ekraniAc(tester, sahteClaude());
+      await kayitliSohbetiAc(tester, 'Party Stories');
+
+      expect(ekranCagrilari, [true]);
+    });
+
+    testWidgets('sohbet açıkken ekrandan çıkılınca kapanır', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      expect(ekranCagrilari, [true]);
+
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      expect(ekranCagrilari.last, false);
     });
   });
 
