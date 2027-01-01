@@ -257,15 +257,17 @@ class _ProfilFormuState extends State<_ProfilFormu> {
         runSpacing: 4,
         children: [
           for (final gun in haftaGunleri)
-            FilterChip(
-              label: Text(gun),
-              selected: _gunler.contains(gun),
-              onSelected: (secili) => setState(() => secili ? _gunler.add(gun) : _gunler.remove(gun)),
-              labelStyle: hesapYazi(boyut: 13, kalinlik: FontWeight.w500),
-              selectedColor: hesapVurgu,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              checkmarkColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+            HesapCipTemasi(
+              child: FilterChip(
+                label: Text(gun),
+                selected: _gunler.contains(gun),
+                onSelected: (secili) => setState(() => secili ? _gunler.add(gun) : _gunler.remove(gun)),
+                labelStyle: hesapYazi(boyut: 13, kalinlik: FontWeight.w500),
+                selectedColor: hesapVurgu,
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                checkmarkColor: Colors.white,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+              ),
             ),
         ],
       ),

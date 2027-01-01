@@ -205,8 +205,22 @@ class HesapDugmesi extends StatelessWidget {
   }
 }
 
-/// Koyu hesap zemininde tek seçimlik çip (seviye, gün). Renkleri sabittir, uygulama
-/// temasından etkilenmez; böylece açık temalarda da okunur ve seçili olan ayırt edilir.
+/// Hesap ekranlarındaki çipleri sarar. Çip, verilen renklerin altına kendi Material'i ile
+/// temanın zeminini (canvasColor) opak boyar; açık temalarda bu neredeyse beyazdır ve beyaz
+/// yazı okunmaz. Zemin saydam yapılınca çipin altında sayfanın koyu zemini kalır.
+class HesapCipTemasi extends StatelessWidget {
+  const HesapCipTemasi({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(data: Theme.of(context).copyWith(canvasColor: Colors.transparent), child: child);
+  }
+}
+
+/// Koyu hesap zemininde tek seçimlik çip (seviye, gün). Renkleri sabittir ve [HesapCipTemasi]
+/// sayesinde uygulama temasından etkilenmez; açık temalarda da okunur, seçili olan ayırt edilir.
 class HesapSecimCipi extends StatelessWidget {
   const HesapSecimCipi({super.key, required this.etiket, required this.secili, required this.onSecildi});
 
@@ -216,15 +230,17 @@ class HesapSecimCipi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(etiket),
-      selected: secili,
-      onSelected: (_) => onSecildi(),
-      labelStyle: hesapYazi(kalinlik: FontWeight.w600),
-      selectedColor: hesapVurgu,
-      backgroundColor: Colors.white.withValues(alpha: 0.08),
-      checkmarkColor: Colors.white,
-      side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+    return HesapCipTemasi(
+      child: ChoiceChip(
+        label: Text(etiket),
+        selected: secili,
+        onSelected: (_) => onSecildi(),
+        labelStyle: hesapYazi(kalinlik: FontWeight.w600),
+        selectedColor: hesapVurgu,
+        backgroundColor: Colors.white.withValues(alpha: 0.08),
+        checkmarkColor: Colors.white,
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+      ),
     );
   }
 }
