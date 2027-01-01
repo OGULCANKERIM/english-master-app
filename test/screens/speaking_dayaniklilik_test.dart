@@ -537,4 +537,67 @@ void main() {
       expect(find.text('eski mesaj 59').hitTestable(), findsOneWidget);
     });
   });
+
+  group('kayıtlı sohbeti silme', () {
+    Future<List<dynamic>> kayitlar() async {
+      final prefs = await SharedPreferences.getInstance();
+      return jsonDecode(prefs.getString('konusmaKayitlari') ?? '[]') as List<dynamic>;
+    }
+
+    Future<void> menuyuAc(WidgetTester tester) async {
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+    }
+
+    testWidgets('silme onay ister; Vazgeç sohbeti korur, Sil siler', (tester) async {
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayitliSohbet(4)});
+      await ekraniAc(tester, sahteClaude());
+      await menuyuAc(tester);
+
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await bekle(tester);
+      expect(find.text('Sohbet silinsin mi?'), findsOneWidget);
+      expect(find.textContaining('"Party Stories" sohbeti'), findsOneWidget);
+      expect(find.textContaining('geri getirilemez'), findsOneWidget);
+      expect((await kayitlar()).length, 1, reason: 'onaylanmadan silinmemeli');
+
+      await tester.tap(find.text('Vazgeç'));
+      await bekle(tester);
+      expect(find.text('Sohbet silinsin mi?'), findsNothing);
+      expect(find.text('Party Stories'), findsOneWidget);
+      expect((await kayitlar()).length, 1);
+
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Sil'));
+      await bekle(tester);
+      expect(find.text('Party Stories'), findsNothing);
+      expect(find.text('No past conversations'), findsOneWidget);
+      expect(await kayitlar(), isEmpty);
+    });
+
+    testWidgets('açık sohbetin kaydı silinince yeni sohbete geçerken geri gelmez', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First.');
+      expect((await kayitlar()).length, 1);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      await menuyuAc(tester);
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Sil'));
+      await bekle(tester);
+      expect(await kayitlar(), isEmpty);
+
+      // Menü kapanır, başka bir konu seçilir: silinen sohbet yeniden kaydedilmez.
+      await tester.tap(find.text('Topic Library'));
+      await bekle(tester);
+      await konuSec(tester, 'Friendship Dynamics');
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      expect(await kayitlar(), isEmpty);
+    });
+  });
 }

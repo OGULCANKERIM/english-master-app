@@ -291,12 +291,27 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     Navigator.pop(context);
   }
 
-  void _sohbetiSil(int index) {
+  /// Kayıtlı sohbeti onay alarak siler; silinen sohbet geri getirilemez.
+  Future<void> _sohbetiSil(int index) async {
     if (index < 0 || index >= _kayitliSohbetler.length) return;
     final KayitliSohbet silinen = _kayitliSohbetler[index];
+    final String ad = silinen.konu.isNotEmpty ? '"${silinen.konu}" sohbeti' : 'Bu sohbet';
+    final bool? onay = await showDialog<bool>(
+      context: context,
+      builder: (diyalog) => AlertDialog(
+        title: const Text('Sohbet silinsin mi?'),
+        content: Text('$ad bu telefondan silinir ve geri getirilemez.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    // Pencere açıkken liste değişmiş olabilir; sıra numarasıyla değil kaydın kendisiyle silinir.
+    if (onay != true || !mounted || !_kayitliSohbetler.contains(silinen)) return;
     // Açık sohbetin kaydı silindiyse yeni bir yanıt gelmedikçe yeniden saklanmaz.
     if (identical(silinen, _acikKayit)) _acikKayit = null;
-    setState(() => _kayitliSohbetler.removeAt(index));
+    setState(() => _kayitliSohbetler.remove(silinen));
     _sohbetleriKaydet();
   }
 
