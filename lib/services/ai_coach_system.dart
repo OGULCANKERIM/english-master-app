@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -93,12 +94,21 @@ KURALLAR:
     };
   }
 
+  /// Yeniden denemekle düzelmeyen sorunda (anahtar, model, tanınmayan hata) gösterilen cümle.
+  /// Türkçede servisin nedeni ve yapılacak işi söyleyen mesajı ([turkceMesaj]) aynen kullanılır;
+  /// İngilizcede aynı işi söyleyen tek bir cümle vardır. Ham hata metni hiç gösterilmez.
+  static String novaKapaliCumlesi(NovaDili dil, String turkceMesaj) => switch (dil) {
+        NovaDili.turkce => turkceMesaj,
+        NovaDili.ingilizce => "I can't answer right now. Try again a little later; "
+            "if it keeps happening, install the new version of the app or tell your teacher.",
+      };
+
   /// Ekrana özel canlı tavsiye. Hiçbir durumda hata atmaz; sorun olursa yedek bir cümle döner.
   static Future<String> getLiveAdviceForScreen(String screenName, {dynamic data, ClaudeServisi? servis}) async {
     final ClaudeServisi claude = servis ?? ClaudeServisi.varsayilan;
-    if (!claude.anahtarVar) return ClaudeServisi.anahtarYokMesaji;
-
     final NovaDili dil = await novaDiliniOku();
+    if (!claude.anahtarVar) return novaKapaliCumlesi(dil, ClaudeServisi.anahtarYokMesaji);
+
     final String userName = _kullaniciAdi(dil);
     try {
       final String seviye = await mevcutSeviye();
@@ -111,12 +121,12 @@ KURALLAR:
         maxTokens: 400,
       );
     } on ClaudeHatasi catch (e) {
-      debugPrint("Nova yanıt veremedi: ${e.kullaniciMesaji}");
       // Bağlantı sorunu geçicidir; anahtar/model gibi kalıcı sorunlar ise açıkça söylenir.
-      if (!e.baglantiSorunu) return e.kullaniciMesaji;
+      // Teknik ayrıntıyı servis hata ayıklama kipinde günlüğe zaten yazar.
+      if (!e.baglantiSorunu) return novaKapaliCumlesi(dil, e.kullaniciMesaji);
       return novaYedekCumlesi(dil, ad: userName);
     } catch (e) {
-      debugPrint("Nova hatası: $e");
+      if (kDebugMode) debugPrint("Nova hatası: $e");
       return novaYedekCumlesi(dil);
     }
   }
@@ -198,7 +208,7 @@ KURALLAR:
                     } else if (snapshot.hasData) {
                       return _TypingTextWidget(text: snapshot.data!, textStyle: GoogleFonts.lora(fontSize: 18, color: theme.textTheme.bodyLarge?.color, height: 1.5, fontStyle: FontStyle.italic));
                     } else {
-                      return Text("Nova logic loop failed.", style: GoogleFonts.lora(fontSize: 18, color: Colors.redAccent, height: 1.5, fontStyle: FontStyle.italic));
+                      return Text("Nova şu an yanıt veremiyor. Biraz sonra tekrar dene.", style: GoogleFonts.lora(fontSize: 18, color: Colors.redAccent, height: 1.5, fontStyle: FontStyle.italic));
                     }
                   },
                 ),

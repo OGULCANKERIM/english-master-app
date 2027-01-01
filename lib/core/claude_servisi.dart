@@ -6,14 +6,18 @@ import 'package:http/http.dart' as http;
 
 import 'ayarlar.dart';
 
-/// Claude'dan yanıt alınamadığında atılır. [kullaniciMesaji] ekranda gösterilecek metindir.
+/// Claude'dan yanıt alınamadığında atılır. [kullaniciMesaji] ekranda gösterilecek metindir:
+/// Türkçedir, kısadır ve ne yapılacağını söyler; sunucunun ham metnini ya da geliştiriciye dönük talimat içermez.
 class ClaudeHatasi implements Exception {
-  const ClaudeHatasi(this.kullaniciMesaji, {this.baglantiSorunu = false});
+  const ClaudeHatasi(this.kullaniciMesaji, {this.baglantiSorunu = false, this.ayrinti});
 
   final String kullaniciMesaji;
 
   /// Geçici bir sorun mu (internet yok, zaman aşımı, servis meşgul)? Yeniden denemek işe yarayabilir.
   final bool baglantiSorunu;
+
+  /// Teknik ayrıntı (HTTP kodu, hata türü, sunucunun metni). Tanı içindir; ekranda gösterilmez.
+  final String? ayrinti;
 
   @override
   String toString() => 'ClaudeHatasi: $kullaniciMesaji';
@@ -37,9 +41,38 @@ class ClaudeServisi {
 
   static final ClaudeServisi varsayilan = ClaudeServisi();
 
+  // Kullanıcıya gösterilen hata metinleri. Hepsi Türkçedir ve ne yapılacağını söyler.
+
+  /// Uygulama anahtarsız derlenmiş (ör. web önizlemesi).
   static const String anahtarYokMesaji =
-      "⚠️ Yapay zekâ bu sürümde bağlı değil: uygulama Claude anahtarı olmadan derlenmiş. "
-      "GitHub > Settings > Secrets and variables > Actions altına ANTHROPIC_API_KEY ekleyip yeniden derleyin.";
+      "Yapay zekâ bu sürümde bağlı değil. Uygulamanın yeni sürümünü kur; sorun sürerse eğitmenine haber ver.";
+
+  /// 401 ve 403: anahtar geçersiz, süresi dolmuş ya da yetkisiz.
+  static const String anahtarGecersizMesaji =
+      "Yapay zekâ şu an kullanılamıyor (anahtar geçersiz ya da süresi dolmuş). "
+      "Uygulamanın yeni sürümünü kur; sorun sürerse eğitmenine haber ver.";
+
+  /// 404: uygulamaya gömülü model artık yok.
+  static const String modelYokMesaji =
+      "Yapay zekâ şu an kullanılamıyor. Uygulamanın yeni sürümünü kur; sorun sürerse eğitmenine haber ver.";
+
+  /// 429: hız sınırı.
+  static const String cokIstekMesaji = "Şu an çok fazla istek var. Birkaç saniye sonra tekrar dene.";
+
+  /// 500 ve üstü (503, 529 dahil).
+  static const String servisYogunMesaji = "Yapay zekâ servisi şu an yoğun. Biraz sonra tekrar dene.";
+
+  static const String zamanAsimiMesaji = "Yanıt gelmedi. İnternet bağlantını kontrol edip tekrar dene.";
+  static const String baglantiMesaji = "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.";
+
+  /// Tanınmayan bütün hatalar (ör. bakiye bitti).
+  static const String genelHataMesaji =
+      "Yapay zekâ şu an yanıt veremiyor. Biraz sonra tekrar dene; sorun sürerse eğitmenine haber ver.";
+
+  /// Model isteği yanıtlamayı reddetti.
+  static const String yanitlanmadiMesaji = "Yapay zekâ bu isteği yanıtlamadı. Başka bir şey deneyip tekrar dene.";
+  static const String bosYanitMesaji = "Yapay zekâdan boş yanıt geldi. Tekrar dene.";
+  static const String beklenmedikYanitMesaji = "Yapay zekâ beklenmedik bir yanıt verdi. Tekrar dene.";
 
   final http.Client _istemci;
   final String anahtar;
@@ -57,7 +90,7 @@ class ClaudeServisi {
     required List<Map<String, dynamic>> mesajlar,
     int maxTokens = 4096,
   }) async {
-    if (!anahtarVar) throw const ClaudeHatasi(anahtarYokMesaji);
+    if (!anahtarVar) throw _hata(anahtarYokMesaji, "Uygulama ANTHROPIC_API_KEY verilmeden derlenmiş");
 
     final http.Response response;
     try {
@@ -85,10 +118,9 @@ class ClaudeServisi {
           )
           .timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw const ClaudeHatasi("Error: The answer took too long. Please try again.", baglantiSorunu: true);
+      throw _hata(zamanAsimiMesaji, "60 saniyede yanıt gelmedi", baglantiSorunu: true);
     } catch (e) {
-      debugPrint("Claude bağlantı hatası: $e");
-      throw const ClaudeHatasi("Error: Connection problem. Please check your internet.", baglantiSorunu: true);
+      throw _hata(baglantiMesaji, "Bağlantı hatası: $e", baglantiSorunu: true);
     }
 
     dynamic govde;
@@ -99,24 +131,20 @@ class ClaudeServisi {
     }
 
     if (response.statusCode != 200) {
-      final String apiMesaji =
-          (govde is Map && govde['error'] is Map) ? (govde['error']['message'] ?? '').toString() : '';
-      debugPrint("Claude API hatası ${response.statusCode}: $apiMesaji");
-      final String aciklama = switch (response.statusCode) {
-        401 => "API key is invalid, so AI features are off until the app is rebuilt with a new key",
-        403 => "API key is not allowed to use this model",
-        404 => "Model '$model' is not available",
-        429 => "Too many requests, try again in a moment",
-        529 => "The AI service is busy, try again in a moment",
-        _ => apiMesaji.isNotEmpty ? apiMesaji : "Server error (${response.statusCode})",
+      final int kod = response.statusCode;
+      final String mesaj = switch (kod) {
+        401 || 403 => anahtarGecersizMesaji,
+        404 => modelYokMesaji,
+        429 => cokIstekMesaji,
+        >= 500 => servisYogunMesaji,
+        _ => genelHataMesaji,
       };
       // 429, 529 ve 5xx geçicidir; 401/403/404 gibi hatalar yeniden denemekle düzelmez.
-      final int kod = response.statusCode;
-      throw ClaudeHatasi("Error: $aciklama.", baglantiSorunu: kod == 429 || kod >= 500);
+      throw _hata(mesaj, _apiAyrintisi(kod, govde), baglantiSorunu: kod == 429 || kod >= 500);
     }
 
     if (govde is Map && govde['stop_reason'] == 'refusal') {
-      throw const ClaudeHatasi("Sorry, I can't answer that. Let's talk about something else.");
+      throw _hata(yanitlanmadiMesaji, "stop_reason: refusal");
     }
 
     final List<dynamic> icerik =
@@ -127,7 +155,7 @@ class ClaudeServisi {
         .join(' ')
         .trim();
     if (metin.isEmpty) {
-      throw const ClaudeHatasi("I'm listening, but I couldn't form a sentence.");
+      throw _hata(bosYanitMesaji, "Yanıtta metin bloğu yok");
     }
     return ClaudeYaniti(metin: metin, icerik: icerik);
   }
@@ -158,7 +186,23 @@ class ClaudeServisi {
         // aşağıda hata olarak bildirilir
       }
     }
-    debugPrint("Claude JSON yanıtı çözülemedi: $metin");
-    throw const ClaudeHatasi("Error: The AI gave an unexpected answer. Please try again.");
+    // Yanıtın kendisi (ör. öğrencinin okuma değerlendirmesi) ayrıntıya yazılmaz, yalnızca uzunluğu.
+    throw _hata(beklenmedikYanitMesaji, "Yanıtta JSON nesnesi yok (${metin.length} karakter)");
   }
+}
+
+/// Sunucunun hata gövdesinden teknik ayrıntıyı çıkarır: "HTTP 400 - tür - sunucunun metni".
+String _apiAyrintisi(int kod, dynamic govde) {
+  final Object? hata = govde is Map ? govde['error'] : null;
+  if (hata is! Map) return "HTTP $kod";
+  final String tur = (hata['type'] ?? '').toString();
+  final String mesaj = (hata['message'] ?? '').toString();
+  return ["HTTP $kod", if (tur.isNotEmpty) tur, if (mesaj.isNotEmpty) mesaj].join(' - ');
+}
+
+/// Hatayı kurar. Teknik ayrıntı yalnızca hata ayıklama kipinde günlüğe yazılır; yayın sürümünde
+/// telefon günlüğüne düşmez, yalnızca [ClaudeHatasi.ayrinti] alanında kalır.
+ClaudeHatasi _hata(String kullaniciMesaji, String ayrinti, {bool baglantiSorunu = false}) {
+  if (kDebugMode) debugPrint("Claude hatası: $ayrinti");
+  return ClaudeHatasi(kullaniciMesaji, baglantiSorunu: baglantiSorunu, ayrinti: ayrinti);
 }
