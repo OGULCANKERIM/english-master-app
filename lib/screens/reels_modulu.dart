@@ -72,9 +72,22 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
     await favorileriKaydet();
   }
 
-  void _sil(Map<String, dynamic> sahne) {
+  Future<void> _sil(Map<String, dynamic> sahne) async {
+    // Yanlış dokunuşla favori kaybolmasın: önce sor.
+    final bool? onay = await showDialog<bool>(
+      context: context,
+      builder: (diyalog) => AlertDialog(
+        title: const Text("Favorilerden çıkarılsın mı?"),
+        content: Text('"${reelBasligi(sahne)}" favori listenden çıkarılacak.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(false), child: const Text("Vazgeç")),
+          TextButton(onPressed: () => Navigator.of(diyalog).pop(true), child: const Text("Çıkar")),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
     setState(() => globalFavoriSahneler.remove(sahne));
-    favorileriKaydet();
+    await favorileriKaydet();
   }
 
   Future<void> _oynat(int index) async {
@@ -126,7 +139,8 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
                 ),
-                child: ListTile(
+                // Dokunma dalgası arka plan renginin altında kalmasın diye kendi Material katmanı.
+                child: Material(type: MaterialType.transparency, borderRadius: BorderRadius.circular(20), clipBehavior: Clip.antiAlias, child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   // Videonun ilk karesi: ad ile içerik birbirine karışmasın.
                   leading: _ReelOnizleme(url: url),
@@ -148,7 +162,7 @@ class _FavorilerEkraniState extends State<FavorilerEkrani> {
                     ],
                   ),
                   onTap: () => _oynat(index),
-                ),
+                )),
               );
             }
           ),
