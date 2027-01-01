@@ -278,7 +278,15 @@ jobs:
           metin = "\n".join(bolum).strip()
           if not metin:
               print(f"::warning title=Surum notu kisa::CHANGELOG.md icinde '## {surum}' basligi yok; nota yalnizca etiket adi yazildi.")
-          notu = (f"English Master {etiket}\n\n{metin}").strip()[:4000]
+          notu = (f"English Master {etiket}\n\n{metin}").strip()
+          sinir = 4000
+          if len(notu) > sinir:
+              # Cumle ortasinda kesme: sinira sigan son tam maddede dur ve kisaltildigini yaz.
+              ek = "\n\n(Not k\u0131salt\u0131ld\u0131.)"
+              kesik = notu[:sinir - len(ek)]
+              son_madde = kesik.rfind("\n- ")
+              notu = (kesik[:son_madde] if son_madde > 0 else kesik).rstrip() + ek
+              print(f"::warning title=Surum notu kisaltildi::CHANGELOG.md icindeki '## {surum}' bolumu {sinir} karakterden uzun; not son tam maddede kesildi.")
           os.makedirs("build", exist_ok=True)
           with open("build/surum-notu.txt", "w", encoding="utf-8") as dosya:
               dosya.write(notu + "\n")
