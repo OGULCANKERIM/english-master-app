@@ -7,7 +7,37 @@
 /// ile kendisi bağlar ve kapanırken bırakır.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+
+import 'dikte.dart';
+
+/// Telefonda İngilizce konuşma tanıma dili bulunamazsa ya da dil listesi okunamazsa istenen dil.
+/// Dil verilmezse telefon kendi diliyle (Türkçe) dinler; İngilizce pratik Türkçe yazılır.
+const String varsayilanDinlemeDili = 'en_US';
+
+/// Dil listesinin en çok ne kadar bekleneceği. Bazı Android 13+ telefonlarda eklenti bu
+/// soruya hiç yanıt vermez; süre dolunca [varsayilanDinlemeDili] ile devam edilir.
+const Duration dilListesiSuresi = Duration(seconds: 2);
+
+// Konuşma tanıma uygulamada tek nesne olduğundan sonuç uygulama boyunca bir kez hesaplanır;
+// bekleme (zaman aşımı dahil) en çok bir kez yaşanır.
+final Expando<Future<String>> _dinlemeDilleri = Expando<Future<String>>();
+
+/// Mikrofonun dinleyeceği İngilizce dilin kimliği: telefonda yüklü İngilizce, yoksa
+/// [varsayilanDinlemeDili]. Hata fırlatmaz. Konuşma tanıma kurulduktan sonra çağrılır;
+/// Reading ve Voice Studio aynı sonucu paylaşır.
+Future<String> ingilizceDinlemeDili(SpeechToText tanima) => _dinlemeDilleri[tanima] ??= _dinlemeDiliniSec(tanima);
+
+Future<String> _dinlemeDiliniSec(SpeechToText tanima) async {
+  try {
+    final yereller = await tanima.locales().timeout(dilListesiSuresi);
+    return ingilizceYerelSec(yereller.map((yerel) => yerel.localeId)) ?? varsayilanDinlemeDili;
+  } catch (e) {
+    debugPrint('Konuşma dilleri okunamadı: $e');
+    return varsayilanDinlemeDili;
+  }
+}
 
 /// Bir ekranın durum ve hata dinleyicileri.
 ///

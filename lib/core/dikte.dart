@@ -73,7 +73,8 @@ bool sessizlikHatasiMi(String kod) => kod == 'error_no_match' || kod == 'error_s
 /// Mikrofon izninin olmadığını gösteren hata kodları (öğrencinin telefon ayarlarına gitmesi gerekir).
 bool izinHatasiMi(String kod) => kod == 'error_permission' || kod == 'error_insufficient_permissions';
 
-/// Cihazdaki konuşma tanıma dillerinden en uygun İngilizceyi seçer; yoksa null (cihaz varsayılanı).
+/// Cihazdaki konuşma tanıma dillerinden en uygun İngilizceyi seçer; yoksa null döner.
+/// Ekranlar bunu doğrudan değil, `ingilizceDinlemeDili` (core/konusma_tanima.dart) üzerinden kullanır.
 String? ingilizceYerelSec(Iterable<String> yerelKimlikler) {
   String duz(String k) => k.replaceAll('-', '_').toLowerCase();
   final liste = yerelKimlikler.toList();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -18,6 +19,10 @@ class SahteKonusmaKanali {
   /// Telefonda yüklü konuşma tanıma dilleri ("kimlik:ad").
   List<String> yereller = ['tr_TR:Türkçe', 'en_GB:English (UK)'];
 
+  /// true ise `locales` çağrısı hiç yanıt dönmez. Android 13+ eklentisi, cihaz içi konuşma
+  /// tanıma yoksa ya da destek sorgusu hata verirse bu çağrıyı yanıtsız bırakır.
+  bool yerellerDonmez = false;
+
   TestDefaultBinaryMessenger get _mesajci => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   void kur() {
@@ -30,7 +35,7 @@ class SahteKonusmaKanali {
         case 'listen':
           return true;
         case 'locales':
-          return yereller;
+          return yerellerDonmez ? Completer<Object?>().future : yereller;
         default:
           return null;
       }
