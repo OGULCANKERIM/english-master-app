@@ -195,6 +195,32 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
     );
   }
 
+  /// Seçili seviye, tür ve harfe uyan kelime yokken gösterilir (tebrik ekranı değil).
+  Widget _buildBosSuzgecEkrani(ThemeData theme) {
+    final bool suzgecVar = seciliTur != "All" || seciliHarf != "All";
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 30),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.filter_alt_off_rounded, size: 90, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.4)), const SizedBox(height: 20),
+          Text(suzgecVar ? "Bu süzgeçte kelime yok" : "Bu seviyede henüz kelime yok", textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color)), const SizedBox(height: 10),
+          Text(
+            suzgecVar ? "$seciliSeviye seviyesinde seçtiğin tür ve harfe uyan kelime bulunamadı." : "$seciliSeviye seviyesi için kelime eklenmemiş. Sağ üstteki menüden başka bir seviye seçebilirsin.",
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6)),
+          ),
+          if (suzgecVar) ...[
+            const SizedBox(height: 30),
+            ElevatedButton.icon(
+              onPressed: () { _yenile(() { seciliTur = "All"; seciliHarf = "All"; }); _desteyiHazirla(); }, icon: const Icon(Icons.filter_alt_off_rounded), label: const Text("Süzgeçleri temizle", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(backgroundColor: theme.primaryColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)))
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildBottomControls(ThemeData theme, bool isDark) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 25, left: 30, right: 30, top: 10),

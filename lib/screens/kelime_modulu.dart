@@ -250,7 +250,8 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
                         Expanded(
                           child: Center(
                             child: kelimeDestesi.isEmpty
-                                ? _buildTebriklerEkrani(theme)
+                                // Hiç kart çalışılmadan deste boşsa süzgeç boş sonuç vermiştir.
+                                ? (ogrenilenKelimeler.isEmpty ? _buildBosSuzgecEkrani(theme) : _buildTebriklerEkrani(theme))
                                 : Stack(
                                     alignment: Alignment.center,
                                     children: [

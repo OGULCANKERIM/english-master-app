@@ -108,6 +108,51 @@ void main() {
     });
   });
 
+  group('Word Vault boş deste', () {
+    testWidgets('süzgeç boş sonuç verince kupa değil açıklama çıkar; "Süzgeçleri temizle" desteyi geri getirir', (tester) async {
+      agVar = true;
+      govde = kelimeler(5);
+      await ac(tester, const SeviyeliKelimeEkrani());
+
+      // Yan menüden "Z" harfini seç: "word..." kelimelerinin hiçbiri uymaz.
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Letter'));
+      await bekle(tester);
+      await tester.tap(find.text('Z'));
+      await bekle(tester);
+      Navigator.of(tester.element(find.text('FILTERS'))).pop();
+      await bekle(tester);
+
+      expect(find.text('Amazing!'), findsNothing);
+      expect(find.text('Bu süzgeçte kelime yok'), findsOneWidget);
+
+      await tester.tap(find.text('Süzgeçleri temizle'));
+      await bekle(tester);
+      expect(find.text('Bu süzgeçte kelime yok'), findsNothing);
+      expect(find.text('0 / 5 Learned'), findsOneWidget);
+    });
+
+    testWidgets('seviyede hiç kelime yoksa bunu söyler, temizlenecek süzgeç düğmesi göstermez', (tester) async {
+      agVar = true;
+      govde = kelimeler(5).replaceAll('"A1"', '"B1"');
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(find.text('Amazing!'), findsNothing);
+      expect(find.text('Bu seviyede henüz kelime yok'), findsOneWidget);
+      expect(find.text('Süzgeçleri temizle'), findsNothing);
+    });
+
+    testWidgets('bütün kartlar öğrenilince tebrik ekranı eskisi gibi çıkar', (tester) async {
+      agVar = true;
+      govde = kelimeler(1);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      await tester.tap(find.byIcon(Icons.check_circle_rounded));
+      await bekle(tester);
+      expect(find.text('Amazing!'), findsOneWidget);
+      expect(find.text('Bu süzgeçte kelime yok'), findsNothing);
+    });
+  });
+
   testWidgets('Word Vault kartındaki uzun kelime harf ortasından bölünmez', (tester) async {
     agVar = true;
     govde = json.encode([
