@@ -34,6 +34,8 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
     if (_speechHazir) {
       // Kurulum bu ekranda daha önce yapıldı; araya başka bir ekran girmiş olabilir.
       _dinleyiciler.bagla(_speechToText);
+      // İlk dokunuş dil listesini hâlâ bekliyorsa aynı sonuç beklenir; dilsiz dinlenmez.
+      _yerelKimlik = await ingilizceDinlemeDili(_speechToText);
       return true;
     }
     _speechHazir = await _speechToText.initialize(onStatus: _dinleyiciler.durum, onError: _dinleyiciler.hata);
@@ -43,11 +45,9 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
     // bu yüzden sonucu ne olursa olsun burada elle bağlanır.
     _dinleyiciler.bagla(_speechToText);
     if (_speechHazir) {
-      try {
-        _yerelKimlik = ingilizceYerelSec((await _speechToText.locales()).map((l) => l.localeId));
-      } catch (e) {
-        debugPrint("Konuşma dilleri okunamadı: $e");
-      }
+      // Telefondaki İngilizce seçilir; yoksa ya da telefon dil listesini vermezse en_US istenir.
+      // Dil verilmezse telefon kendi diliyle (Türkçe) dinler.
+      _yerelKimlik = await ingilizceDinlemeDili(_speechToText);
     }
     return _speechHazir;
   }
@@ -71,6 +71,8 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
       // Öğretmen konuşurken dinlemeye başlarsak mikrofon öğretmenin sesini yazar.
       await _flutterTts.stop();
       if (!mounted) return;
+      // Hazırlık sürerken gelen ikinci dokunuş mikrofonu açtıysa ikinci bir dinleme başlatılmaz.
+      if (_isListening) return;
       _yaziOdak.unfocus();
       _dikte.basla(_yazi.text);
       _dinlemeOncesiMetin = _yazi.text.trim();

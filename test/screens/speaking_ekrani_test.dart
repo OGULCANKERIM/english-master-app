@@ -461,6 +461,69 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  // Sohbeti sahte konuşma tanıma kanalıyla açar (mikrofon akışını sınayan testler için).
+  Future<void> sohbetiSahteKanallaAc(WidgetTester tester, SahteKonusmaKanali kanal) async {
+    kanal.kur();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppThemes.themes[1],
+      home: KonusmaPratigiEkrani(konusmaTanima: stt.SpeechToText.withMethodChannel()),
+    ));
+    await bekle(tester);
+    await konuSec(tester, 'Small Talk');
+  }
+
+  String? dinlemeDili(SahteKonusmaKanali kanal) =>
+      (kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map)['localeId'] as String?;
+
+  testWidgets('mikrofon: telefonda İngilizce yoksa telefonun diliyle değil en_US ile dinler', (tester) async {
+    final kanal = SahteKonusmaKanali()..yereller = ['tr_TR:Türkçe'];
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    expect(kanal.sayi('listen'), 1);
+    expect(dinlemeDili(kanal), 'en_US');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefonda yüklü İngilizce varsa onunla dinler', (tester) async {
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    expect(dinlemeDili(kanal), 'en_GB');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon dil listesini hiç vermezse 2 sn sonra en_US ile tek dinleme açılır', (tester) async {
+    final kanal = SahteKonusmaKanali()..yerellerDonmez = true;
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 0, reason: 'dil listesi 2 sn beklenir');
+    // Sabırsız ikinci dokunuş: dilsiz (telefonun diliyle) ikinci bir dinleme açmamalı.
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 0);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 1);
+    expect(dinlemeDili(kanal), 'en_US');
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('ekrana ikinci girişte de sessizlik dinlemeyi bitirir ve söylenen gönderilir', (tester) async {
     // Uygulamada konuşma tanıma tek nesnedir; iki giriş de aynı nesneyi kullanır.
     final tanima = stt.SpeechToText.withMethodChannel();
