@@ -51,7 +51,6 @@ class IlerlemeServisi {
   static const String _misafir = 'misafir';
   static const String _ozetAnahtari = 'ilerleme_ozet_';
   static const String _kelimeAnahtari = 'ilerleme_kelimeler_';
-  static const String _yazilanAnahtari = 'ilerleme_yazilan_';
   static const String _hesapKullanildiAnahtari = 'ilerleme_hesap_kullanildi';
 
   final String? Function() _uidOku;
@@ -75,7 +74,8 @@ class IlerlemeServisi {
   String? _kimlik;
   Set<String> _kelimeler = <String>{};
 
-  /// Belgede durduğu bilinen (ya da gönderilmiş) özetin JSON metni.
+  /// Belgede durduğu bilinen (ya da bu oturumda gönderilmiş) özetin JSON metni. Telefonda
+  /// saklanmaz: her oturumun ilk eşitlemesinde belgeden okunan özetle kurulur.
   String? _sonYazilan;
   bool _esitlendi = false;
   bool _yazmaYok = false;
@@ -234,7 +234,6 @@ class IlerlemeServisi {
     final prefs = await _prefs();
     var ozet = _ozetiOku(prefs, kimlik);
     var kelimeler = _kelimeleriOku(prefs, kimlik);
-    String? sonYazilan;
     if (uid != null && prefs != null) {
       try {
         if (prefs.getBool(_hesapKullanildiAnahtari) != true) {
@@ -251,14 +250,13 @@ class IlerlemeServisi {
           }
           await prefs.setBool(_hesapKullanildiAnahtari, true);
         }
-        sonYazilan = prefs.getString('$_yazilanAnahtari$uid');
       } catch (e) {
         debugPrint('İlerleme kaydı hazırlanamadı: $e');
       }
     }
     _kimlik = kimlik;
     _kelimeler = kelimeler;
-    _sonYazilan = sonYazilan;
+    _sonYazilan = null;
     _ozet.value = ozet;
   }
 
@@ -358,8 +356,6 @@ class IlerlemeServisi {
       _sonYazilan = metin;
       gonderilen = metin;
       await _belgeYaz(harita);
-      final prefs = await _prefs();
-      await prefs?.setString('$_yazilanAnahtari$uid', metin);
     } on TimeoutException {
       // İnternet yokken Firestore yazmayı kendi kuyruğunda tutar ve bağlanınca gönderir;
       // aynı özet bu oturumda yeniden gönderilmez.

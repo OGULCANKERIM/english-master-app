@@ -247,6 +247,16 @@ void main() {
       expect(sonraki.ozet.value.eslestirmeSayisi, 1);
     });
 
+    test('belgeye yazınca telefonda yalnızca özet kaydı tutulur; yazılan özetin kopyası saklanmaz', () async {
+      final servis = servisKur();
+      servis.eslestirmeTamamlandi();
+      await servis.simdiYaz();
+      expect(sahte.yazmalar, hasLength(1));
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'ilerleme_ozet_o1', 'ilerleme_hesap_kullanildi'});
+    });
+
     test('boş özet belgeye yazılmaz', () async {
       final servis = servisKur();
       await servis.yukle();
