@@ -21,8 +21,9 @@ kapanması gerekenler:
   Actions artifact'larında duruyor. Anahtar dolarsa öğrenci "Uygulamanın yeni sürümünü kur"
   mesajını görür ve yapay zekâ yeni anahtarlı APK kurulana kadar çalışmaz; derlemedeki anahtar
   denemesi de o günden sonra derlemeyi durdurur. Pixabay anahtarı da aynı APK'larda.
-- Eski Actions çalışmalarındaki APK artifact'larının silinmesi (yeni derlemeler artifact
-  yüklemiyor, eskileri duruyor).
+- Eski Actions çalışmalarındaki APK artifact'larının ve eski iş akışını taşıyan iki birleşmiş dalın
+  silinmesi ([bir kerelik geçiş işi](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi)).
+  Yeni anahtarla ilk derleme bu sürüm `main`'e alındıktan sonra alınmalı.
 - Eski projeden kalan anahtarların iptali (GitHub token, Gemini).
 - Konsoldaki Firestore kurallarının depodaki `firestore.rules` ile karşılaştırılması.
 - Teslimden önce açılmış hesapların seviyesi A1 kaldı; her öğrenci Profilim'den seviyesini bir kez
@@ -71,7 +72,10 @@ kullanıcılara açılmadan önce çözülmelidir.
   ortak bir yardımcıya çıkarılmalı.
 - Seviye listesi dört öğrenme ekranında hâlâ kopya; `lib/core/seviye.dart` içindeki ortak listeye
   bağlanmalı.
-- Eğitmen kendi deneme seviyesini seçemiyor: telefonda kayıtlı son seviye, o da yoksa A2 kullanılır.
+- Konuşma tanımada hata, ekranın sessizlik sayacı parçayı kapattıktan sonra gelirse gösterilemiyor
+  ("Seni duyamadım" çıkar); kullanılan eklenti durdurulduktan sonra gelen hatayı atıyor.
+- Telefon konuşma tanıma dil listesini vermiyorsa uygulama her açılışta ilk mikrofon dokunuşunda
+  2 saniye göstergesiz bekler.
 - Yapay zekâ hata mesajları role bakmıyor; eğitmene de "eğitmenine haber ver" deniyor.
 - Ana menüde "My Profile" kartı küçük ekranlarda içeriğini alttan birkaç piksel taşırıyor.
 - Yapay zekâ yoğunken (429, 529) istek kendiliğinden yeniden denenmiyor.

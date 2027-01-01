@@ -14,7 +14,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 
 - `flutter analyze` ve `flutter test` her değişiklikten sonra temiz geçmeli.
 - Web önizlemesi: `flutter build web --release`, sonra `build/web` klasörünü sun. Bu önizlemede Claude anahtarı ve Firebase web ayarı yoktur; yapay zekâ, giriş ve Eğitmen Paneli çalışmaz.
-- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `main` dalına yapılan, doküman dışında dosya değiştiren her push `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar. Yalnızca `**.md` ve `docs/**` değişen push'ta derleme ve dağıtım çalışmaz. `v*` sürüm etiketi push'u da derlenir ve APK'yı `testerlar` ile `sinif` gruplarına dağıtır; akış `docs/surum-sureci.md` içindedir.
+- APK bu bilgisayarda derlenemez (kurulu JDK 25, proje 17 ister). APK'yı GitHub Actions derler: `main` dalına yapılan, doküman dışında dosya değiştiren her push `.github/workflows/flutter_build.yml` ile derlenir ve Firebase App Distribution'daki `testerlar` grubuna yüklenir. Kullanıcı telefonda App Tester ile kurar. Yalnızca `**.md` ve `docs/**` değişen push'ta derleme ve dağıtım çalışmaz. `v*` sürüm etiketi push'u da derlenir ve APK'yı `testerlar` ile `sinif` gruplarına dağıtır; etiketin adı `pubspec.yaml` sürümüyle aynı ve commit'i `main`'de değilse derleme durur. Akış `docs/surum-sureci.md` içindedir.
 - APK, GitHub Secrets'taki kalıcı anahtarla imzalanır (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Secret'lar yoksa `main` derlemesi uyarı verip debug imzayla sürer, etiket derlemesi durur. Anahtarı yalnızca kullanıcı üretir; kurulum `docs/kurulum.md` içindedir.
 - APK, Actions artifact'ı olarak yüklenmez (depo herkese açık, APK'nın içinde Claude anahtarı var); artifact yükleyen adım ekleme.
 - Pull request'lerde `.github/workflows/pr_kontrol.yml` yalnızca `flutter analyze` ve `flutter test` koşar; APK derlemez, dağıtmaz ve secret kullanmaz.
@@ -23,7 +23,7 @@ Flutter ile yazılmış İngilizce öğrenme uygulaması (paket adı `yeni_engli
 
 - Koda, `.env` dosyasına, asset'lere ya da depoya hiçbir anahtar yazma.
 - Claude anahtarı GitHub Secrets içindeki `ANTHROPIC_API_KEY` değeridir ve derlemeye `--dart-define` ile geçer. `PIXABAY_API_KEY` isteğe bağlıdır.
-- Derleme, `.github/claude_dene.py` ile anahtarı gerçek isteklerle dener; anahtar yoksa uyarı verip devam eder (sürüm etiketi derlemesinde durur), anahtar var ama istek başarısızsa durur.
+- Derleme, `.github/claude_dene.py` ile anahtarı gerçek isteklerle dener; anahtar yoksa `main` derlemesi uyarı verip devam eder, sürüm etiketi (`v*`) derlemesi durur; anahtar var ama istek başarısızsa her derleme durur.
 - Keystore dosyasını, parolasını ya da base64 metnini üretme, okuma, sohbete ya da depoya yazma.
 
 ## Yapı

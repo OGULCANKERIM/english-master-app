@@ -13,7 +13,7 @@ import 'sohbet_ekrani.dart';
 // "MY TUTOR" GİRİŞİ (role göre yönlendirir)
 // ==========================================
 
-/// Ana menüdeki "My Tutor" kartının açtığı ekran.
+/// Ana menüdeki "My Tutor" (eğitmende "My Students") kartının açtığı ekran.
 /// Eğitmende panel, öğrencide seçili eğitmen ya da eğitmen listesi gösterilir.
 class EgitmenimEkrani extends StatelessWidget {
   const EgitmenimEkrani({super.key});

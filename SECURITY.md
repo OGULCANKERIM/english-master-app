@@ -27,7 +27,9 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
   ([yol haritası](docs/yol-haritasi.md)).
 - Anthropic Console'da aylık harcama sınırı tanımlı olmalıdır.
 - APK, GitHub Actions artifact'ı olarak yüklenmez: depo herkese açıktır ve artifact'ı GitHub'a giriş
-  yapan herkes indirebilir. APK yalnızca App Distribution'daki davetli gruplara gider.
+  yapan herkes indirebilir. APK yalnızca App Distribution'daki davetli gruplara gider. Bu
+  değişiklikten önce yüklenmiş artifact'lar silinene ve Claude anahtarı yenilenene kadar açık sürer:
+  [bir kerelik geçiş işi](docs/kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi).
 - `android/app/google-services.json` depodadır. İçindeki Firebase anahtarı gizli değildir; erişimi
   `firestore.rules` ve Firebase Authentication sınırlar.
 

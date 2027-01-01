@@ -24,6 +24,8 @@ sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
   pratiğine dönülür.
 - Voice Studio'da öğretmen, hangi karakter seçilirse seçilsin, dil hatasını yanıtının ilk
   cümlesinde kısaca düzeltir ve dilini öğrencinin seviyesine göre seçer (yeni başlayan sohbetlerde).
+- Eğitmen Profilim'de kendi seviyesini seçebilir. Seçim yalnızca o telefonda saklanır; Reading,
+  Voice Studio ve Nova eğitmen için bu seviyeyle açılır.
 - Ayarlar ekranında "Nova's Language": Nova'nın tavsiyeleri Türkçe ya da İngilizce yazılır;
   varsayılan Türkçedir ve seçim telefonda saklanır.
 
@@ -39,6 +41,8 @@ sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
   yazar. Başlıktaki "ENGLISH MASTER" yazısı düğmelerin yanına sığsın diye iki satırdır.
 - Eğitmen hesabında konuşma, okuma ve Nova profil belgesindeki seviye yerine telefonda kayıtlı
   seviyeyi, o da yoksa A2'yi kullanır.
+- Voice Studio'da ipucu önerileri romantik, cinsel ya da hakaret içeren cümle önermeyecek şekilde
+  sınırlandı.
 - Uygulama kalıcı bir anahtarla imzalanır: yeni sürüm eskisinin üzerine kurulur; telefondaki
   favoriler, kayıtlı sohbetler ve randevular silinmez (kalıcı imzaya geçilen ilk sürümde herkes
   son bir kez kaldırıp yeniden kurar).
@@ -46,6 +50,10 @@ sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
   Distribution'daki `sinif` grubuna sürüm notuyla gider; `main` push'ları yalnızca `testerlar`
   grubuna dağıtılır. Derleme elle başlatılırken Claude anahtarı denemesi atlanabilir. Dağıtım
   eylemi doğrulanmış bir sürüme sabitlendi.
+- Sürüm etiketi derlemesi sınıfa dağıtmadan önce şu durumlarda durur: etiketin adı `pubspec.yaml`
+  sürümüyle aynı değilse, etiketlenen commit `main`'de değilse, imza secret'ları ya da
+  `ANTHROPIC_API_KEY` tanımlı değilse, APK'nın imzası denetlenemiyorsa. `main` derlemesi bu
+  durumlarda uyarı verip sürer; imza doğrulaması başarısızsa her derleme durur.
 - CI: pull request'lerde yalnızca `flutter analyze` ve `flutter test` koşar (APK derlenmez,
   dağıtılmaz, secret kullanılmaz). Yalnızca doküman değişen `main` push'larında APK derlenmez ve
   testerlara boş sürüm gitmez.
@@ -58,8 +66,13 @@ sırasında kapatılır ([sürüm süreci](docs/surum-sureci.md)).
 
 - Reading ve Voice Studio'ya ikinci kez girildiğinde (ya da birinden ötekine geçildiğinde) okuma
   puanlaması, sessizlikte otomatik bitirme ve mikrofon hata uyarıları artık çalışır.
-- Reading'de mikrofon hataları (internet yok, ses duyulmadı, izin yok) Türkçe uyarıyla gösterilir;
-  konuşma tanıma dili telefonda yüklü İngilizceden seçilir.
+- Reading'de mikrofon hataları (internet yok, ses duyulmadı, izin yok) Türkçe uyarıyla gösterilir.
+  Reading ve Voice Studio dinleme dilini telefonda yüklü İngilizceden seçer; telefon dil listesini
+  vermezse mikrofon en çok 2 saniye bekleyip İngilizce (US) ile dinler, telefonun dili Türkçe olsa
+  da Türkçe dinlemez.
+- Reading ve Voice Studio'da uzun, duraklamalı okuma ya da konuşma yarıda kesilmez. Reading'de
+  cümleyi okur okumaz durdurmak okumayı kaybettirmez; değerlendirme sürerken aynı mikrofona basmak
+  okumayı silmez.
 - Yapay zekâ yanıt veremediğinde Reading, Voice Studio ve Nova İngilizce teknik metin ya da
   sunucunun ham mesajı yerine ne yapılacağını söyleyen kısa bir Türkçe mesaj gösterir. Voice
   Studio'da ipucu alınamadığında hata, ipucu penceresinde değil kısa bir uyarı olarak çıkar.

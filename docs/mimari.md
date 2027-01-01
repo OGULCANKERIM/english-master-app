@@ -43,7 +43,8 @@ kullanıcının adı).
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
 | `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste` |
-| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni ve ipucu için sohbet dökümü |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil) ve ipucu için sohbet dökümü |
+| `konusma_tanima.dart` | Konuşma tanıma dinleyicilerini ekrana bağlama ve bırakma, dinleme dilini seçme (zaman aşımı, yedek `en_US`), sessizlik ve hata bekleme süreleri; Reading ve Voice Studio ortak kullanır |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
@@ -121,7 +122,7 @@ tek denetler; `users` belgesinde yalnızca `rol` alanını kilitler, öteki alan
 |---|---|---|
 | `ad` | metin | |
 | `rol` | `ogrenci` ya da `egitmen` | Yalnızca Firebase konsolundan değişir |
-| `seviye` | A1–C1 | |
+| `seviye` | A1–C2 | Kayıtta seçilir; eğitmen hesabında kullanılmaz (eğitmenin seviyesi telefonda saklanır) |
 | `hedef` | metin | Öğrencinin öğrenme hedefi |
 | `egitmenId` | uid | Öğrencinin seçtiği eğitmen; bırakınca silinir |
 | `tanitim`, `uzmanliklar`, `diller`, `musaitGunler` | metin / liste | Eğitmen profili |

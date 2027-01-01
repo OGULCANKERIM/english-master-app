@@ -23,19 +23,27 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 1.3 "Yapay zekâ bu sürümde bağlı değil" mesajı ya da boş ekran çıkmaz.
 - 1.4 Bir cümleyi okurken aynı mikrofona (artık durdur simgesi) ikinci kez bas. Kayıt durur, o ana
   kadar okunan değerlendirilir; son kelimeler kaybolmaz.
-- 1.5 FULL PASSAGE kartında tam metni duraklayarak oku: cümle aralarında 1–2 saniye nefes al, bir
-  yerde 3–4 saniye dur. Okuma yarıda puanlanmaz, "You said" altındaki yazı birikerek uzar; puan
-  ancak okumayı bitirip susunca ya da durdur'a basınca gelir.
+- 1.5 FULL PASSAGE kartında tam metni 30–40 saniye boyunca duraklayarak oku: cümle aralarında 2
+  saniye kadar nefes al. Okuma yarıda puanlanmaz, "You said" altındaki yazı birikerek uzar ve
+  atlanmış cümle olmaz; puan ancak okumayı bitirip 3–4 saniye susunca ya da durdur'a basınca gelir.
 - 1.6 Ana menüye çık, Reading'e yeniden gir ve bir cümle oku. İkinci girişte de puan gelir. Sonra
   Voice Studio'da mikrofonla bir mesaj gönder, Reading'e dön ve yine oku: puan gelir.
 - 1.7 Mikrofon iznini reddet. Ekranda Telefon Ayarları yolunu söyleyen açıklama kalır. Ayarlardan
   izni ver, uygulamaya dön ve ekrandan çıkmadan mikrofona bas: açıklama kalkar, dinleme başlar.
-- 1.8 Mikrofona bas ve hiçbir şey söyleme. "Seni duyamadım" uyarısı çıkar, kart eski hâline döner.
-- 1.9 Uçak modunda bir cümlenin mikrofonuna bas. Türkçe bir uyarı çıkar; kart bekleme çarkında
-  takılı kalmaz. Uçak modunda "Generate New Text" de Türkçe bağlantı mesajı verir; "Error: ..."
-  gibi İngilizce bir metin çıkmaz.
+- 1.8 Mikrofona bas ve hiçbir şey söyleme. 3–4 saniye sonra mikrofon kapanır, "Seni duyamadım"
+  uyarısı çıkar, kart eski hâline döner; mikrofon açık görünüp kalmaz.
+- 1.9 Uçak modunda bir cümlenin mikrofonuna bas ve 5 saniye bekle. Türkçe bir uyarı çıkar; kart
+  bekleme çarkında takılı kalmaz. Çıkan uyarının internet mesajı mı, "Seni duyamadım" mı olduğunu
+  not et (hata geç gelirse ikincisi çıkabilir; bilinen sınır). Uçak modunda "Generate New Text" de
+  Türkçe bağlantı mesajı verir; "Error: ..." gibi İngilizce bir metin çıkmaz.
 - 1.10 Bir cümleyi okurken "Generate New Text"e bas. Yeni metin gelir; eski okuma için puan ya da
   sesli geri bildirim gelmez.
+- 1.11 Uygulamayı yeni açıp ilk kez mikrofona bas. Mikrofon en geç 2 saniye içinde açılır; sonraki
+  dokunuşlarda ve ekrandan çıkıp girince bekleme olmaz.
+- 1.12 Kısa bir cümleyi oku ve biter bitmez durdur'a bas. "Seni duyamadım" çıkmaz, okuma puanlanır.
+- 1.13 Puanlama sürerken (yuvarlak gösterge varken) aynı mikrofona bas. Okuma silinmez, puan gelir.
+  Bir cümle puanlanırken başka bir cümlenin mikrofonuna basıp okursan ilk cümlenin geri bildirimi
+  yazılır ama sesli okunmaz.
 
 ## 2. Nova
 
@@ -76,6 +84,13 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   kısa bir uyarı çıkar.
 - 3.15 Reading'de bir cümle okuduktan sonra Voice Studio'ya gir ve konuş: 3 saniye susunca mesaj
   yine kendiliğinden gider (3.3), mikrofon hataları uyarı olarak görünür.
+- 3.16 30–40 saniye boyunca cümle aralarında 2–3 saniye düşünerek konuş. Dinleme yarıda kapanmaz;
+  susunca söylenenin tamamı tek mesaj olarak gider. Mesajın gitmesi eskisine göre belirgin
+  gecikmez.
+- 3.17 Telefonun dili Türkçe iken İngilizce konuş. Yazı kutusuna Türkçe kelimeler değil İngilizce
+  cümle düşer.
+- 3.18 Uçak modunda mikrofona bas ve 5 saniye bekle. Çıkan uyarının internet mesajı mı, "Seni
+  duyamadım" mı olduğunu not et (1.9 ile aynı bilinen sınır).
 
 ## 4. Cinematic Mode
 
@@ -117,8 +132,10 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 7.9 Adı emojiyle başlayan ("🌸Ayşe") bir öğrenci hesabı aç ve bir eğitmen seç. Profilim'de,
   eğitmenin öğrenci listesinde ve sohbet başlığında avatar emojiyi gösterir; hata kutusu çıkmaz,
   liste boş kalmaz.
-- 7.10 Eğitmen hesabıyla Reading ve Voice Studio'yu aç. Seviye A1 ile değil, o telefonda son
-  kaydedilen seviyeyle (hiç kayıt yoksa A2) açılır.
+- 7.10 Eğitmen hesabıyla Profilim'i aç: altta "Seviye" seçici ve seçimin yalnızca bu telefonda
+  saklandığını söyleyen açıklama görünür. B2 seç, kaydet, uygulamayı kapatıp aç: Reading ve Voice
+  Studio B2 ile açılır, Profilim'de B2 seçili gelir. Hiç seçim yapılmamış telefonda seviye A2'dir.
+- 7.11 Kayıt formunda seviyeye dokunmadan kayıt ol: profilde ve Reading'de seviye A2'dir.
 
 ## 8. Eğitmen Paneli: speaking randevuları
 
@@ -156,9 +173,14 @@ Bu bölümü uygulamayı derleyip dağıtan kişi dener; adımların kurulumu [k
   uyarısı görünür ve APK yine `testerlar` grubuna gider.
 - 10.4 `main`'e sıradan bir kod push'unda `sinif` grubundaki hesapta yeni kayıt çıkmaz; yalnızca
   `testerlar` grubunda çıkar.
-- 10.5 Denenmiş commit'e sürüm etiketi atılınca ayrı bir çalışma başlar; `sinif` grubundaki hesap
-  App Tester'da sürümü ve sürüm notunu ("English Master v<sürüm>" ve CHANGELOG bölümü) görür.
-- 10.6 Herhangi bir yeni çalışmanın sayfasında "Artifacts" bölümünde APK yoktur.
+- 10.5 Etiketten önceki son `main` derlemesinin Annotations bölümünde "Claude anahtari yok",
+  "Claude anahtari denenmedi" ya da "Imza denetlenemedi" uyarısı yoktur; varsa etiket derlemesi
+  aynı yerde durur.
+- 10.6 Telefonda denenen `main` commit'ine sürüm etiketi atılınca ayrı bir çalışma başlar; "Surum
+  Etiketini Denetle" adımı yeşildir. `sinif` grubundaki hesap App Tester'da sürümü ve sürüm notunu
+  ("English Master v<sürüm>" ve CHANGELOG bölümü) görür; sürüm önceki kalıcı imzalı sürümün
+  üzerine kurulur.
+- 10.7 Herhangi bir yeni çalışmanın sayfasında "Artifacts" bölümünde APK yoktur.
 
 ## Hangi değişiklikte hangi bölüm
 

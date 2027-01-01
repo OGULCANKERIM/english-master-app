@@ -36,8 +36,8 @@ Kelime kartları, quiz, reels, favoriler, konuşma, okuma, eşleştirme ve ayarl
   ([nasıl yapılır](docs/kurulum.md#birini-eğitmen-yapmak)).
 
 Profilde ad, seviye, hedef ve şifre değiştirilebilir. Profildeki seviye konuşma, okuma ve Nova
-tarafından kullanılır; giriş yapılmamışsa ya da hesap eğitmense telefonda kayıtlı son seviye, o da
-yoksa A2 kullanılır.
+tarafından kullanılır; giriş yapılmamışsa telefonda kayıtlı son seviye, o da yoksa A2 kullanılır.
+Eğitmen kendi deneme seviyesini Profilim'den seçer; bu seçim yalnızca o telefonda saklanır.
 
 ## Çalıştırma
 
