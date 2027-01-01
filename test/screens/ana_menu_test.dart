@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
 import 'package:yeni_english/hesap/mesaj_rozeti.dart';
 import 'package:yeni_english/hesap/sohbet_ekrani.dart';
 import 'package:yeni_english/screens/ana_menu.dart';
@@ -17,19 +18,39 @@ void main() {
 
   /// Menüyü verilen ekran boyutunda açar; çizim sırasında bildirilen hataları döndürür.
   /// Nova düğmesi sürekli döndüğü için pumpAndSettle yerine sabit pump kullanılır.
-  Future<List<FlutterErrorDetails>> menuyuAc(WidgetTester tester, Size boyut, {Stream<int>? okunmamis}) async {
+  Future<List<FlutterErrorDetails>> menuyuAc(
+    WidgetTester tester,
+    Size boyut, {
+    Stream<int>? okunmamis,
+    Stream<Kullanici?>? profil,
+  }) async {
     tester.view.physicalSize = boyut;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final hatalar = <FlutterErrorDetails>[];
     final eski = FlutterError.onError;
     FlutterError.onError = hatalar.add;
-    await tester.pumpWidget(MaterialApp(home: AnaMenuEkrani(okunmamis: okunmamis ?? Stream<int>.value(0))));
+    await tester.pumpWidget(
+      MaterialApp(home: AnaMenuEkrani(okunmamis: okunmamis ?? Stream<int>.value(0), profil: profil)),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     FlutterError.onError = eski;
     return hatalar;
   }
+
+  Kullanici kullanici({required String rol, String ad = 'Ayşe Yılmaz'}) => Kullanici(
+        uid: 'u1',
+        ad: ad,
+        rol: rol,
+        seviye: 'A2',
+        hedef: '',
+        egitmenId: null,
+        tanitim: '',
+        uzmanliklar: const [],
+        diller: '',
+        musaitGunler: const [],
+      );
 
   /// Başlığı [baslik] olan kartın ekrandaki yeri.
   Rect kart(WidgetTester tester, String baslik) =>
@@ -154,5 +175,121 @@ void main() {
 
     // Testte Firebase yok: Eğitmenim ekranı çökmeden "bu platformda yok" mesajını gösterir.
     expect(find.text('Eğitmenim'), findsOneWidget);
+  });
+
+  group('egitmenKartiMetni', () {
+    test('eğitmen öğrencilerini görür', () {
+      final metin = egitmenKartiMetni(rolEgitmen);
+      expect(metin.baslik, 'My\nStudents');
+      expect(metin.altMetin, 'Message your students');
+    });
+
+    test('öğrenci, bilinmeyen rol ve rol yokken eğitmenini görür', () {
+      for (final rol in [rolOgrenci, 'baska', '', null]) {
+        final metin = egitmenKartiMetni(rol);
+        expect(metin.baslik, 'My\nTutor', reason: 'rol: $rol');
+        expect(metin.altMetin, 'Chat with your tutor', reason: 'rol: $rol');
+      }
+    });
+  });
+
+  group('karsilamaAdi', () {
+    test('giriş yoksa "Guest"', () {
+      expect(karsilamaAdi(uid: null, profil: null), 'Guest');
+    });
+
+    test('giriş var ama profil ya da ad yoksa "Friend"', () {
+      expect(karsilamaAdi(uid: 'u1', profil: null), 'Friend');
+      expect(karsilamaAdi(uid: 'u1', profil: kullanici(rol: rolOgrenci, ad: '')), 'Friend');
+      expect(karsilamaAdi(uid: 'u1', profil: kullanici(rol: rolOgrenci, ad: '   ')), 'Friend');
+    });
+
+    test('ad varsa ilk kelimesi', () {
+      expect(karsilamaAdi(uid: 'u1', profil: kullanici(rol: rolOgrenci)), 'Ayşe');
+      expect(karsilamaAdi(uid: 'u1', profil: kullanici(rol: rolEgitmen, ad: ' Mehmet ')), 'Mehmet');
+    });
+  });
+
+  for (final boyut in const [Size(360, 640), Size(412, 915)]) {
+    final ad = '${boyut.width.toInt()}x${boyut.height.toInt()}';
+
+    testWidgets('$ad: eğitmende kart "My Students" yazar, yerinde durur ve taşmaz', (tester) async {
+      final hatalar = await menuyuAc(tester, boyut, profil: Stream.value(kullanici(rol: rolEgitmen)));
+
+      expect(find.text('My\nStudents'), findsOneWidget);
+      expect(find.text('Message your students'), findsOneWidget);
+      expect(find.text('My\nTutor'), findsNothing);
+      expect(find.text('Chat with your tutor'), findsNothing);
+      expect(find.text('Welcome, Ayşe'), findsOneWidget);
+
+      final ogrenciler = kart(tester, 'My\nStudents');
+      expect(ogrenciler.top, lessThan(kart(tester, 'Cinematic\nMode').top));
+      expect(ogrenciler.top, lessThan(kart(tester, 'Voice\nStudio').top));
+      expect(ogrenciler.bottom, lessThanOrEqualTo(boyut.height), reason: 'kart ilk ekrana sığmıyor');
+      kartaSigiyor(tester, 'My\nStudents', 'Message your students');
+      expect(karttakiTasmalar(tester, hatalar, 'My\nStudents'), isEmpty);
+      expect(hatalar.where(yatayTasma), isEmpty);
+    });
+  }
+
+  testWidgets('öğrencide ve girişsiz kullanımda kart "My Tutor" kalır', (tester) async {
+    await menuyuAc(tester, const Size(412, 915), profil: Stream.value(kullanici(rol: rolOgrenci)));
+    expect(find.text('My\nTutor'), findsOneWidget);
+    expect(find.text('Chat with your tutor'), findsOneWidget);
+    expect(find.text('My\nStudents'), findsNothing);
+    expect(find.text('Welcome, Ayşe'), findsOneWidget);
+
+    // Profil verilmezse Firebase'siz gerçek yol dinlenir: giriş yok.
+    await tester.pumpWidget(const SizedBox());
+    await menuyuAc(tester, const Size(412, 915));
+    expect(find.text('My\nTutor'), findsOneWidget);
+    expect(find.text('My\nStudents'), findsNothing);
+    expect(find.text('Welcome, Guest'), findsOneWidget);
+  });
+
+  testWidgets('rol sonradan gelince kart değişir; nokta ve açtığı ekran aynı kalır', (tester) async {
+    final tutamac = tester.ensureSemantics();
+    final okunmamis = StreamController<int>();
+    final profil = StreamController<Kullanici?>();
+    addTearDown(okunmamis.close);
+    addTearDown(profil.close);
+    await menuyuAc(tester, const Size(412, 915), okunmamis: okunmamis.stream, profil: profil.stream);
+
+    // Profil gelene kadar giriş yok sayılır.
+    expect(find.text('Welcome, Guest'), findsOneWidget);
+    expect(find.text('My\nTutor'), findsOneWidget);
+
+    okunmamis.add(2);
+    await tester.pump();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Okunmamış mesaj var'), findsOneWidget);
+
+    profil.add(kullanici(rol: rolEgitmen, ad: 'Mehmet Hoca'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Welcome, Mehmet'), findsOneWidget);
+    expect(find.text('My\nStudents'), findsOneWidget);
+    expect(find.text('My\nTutor'), findsNothing);
+    // Kartın yazısı değişirken nokta ve rozet sayıyı kaybetmez.
+    expect(find.bySemanticsLabel('Okunmamış mesaj var'), findsOneWidget);
+    expect(find.byTooltip('2 okunmamış mesaj'), findsOneWidget);
+    final nokta = tester.getRect(find.byType(OkunmamisNoktasi));
+    expect(kart(tester, 'My\nStudents').contains(nokta.center), isTrue);
+
+    // Çıkış yapılınca kart öğrenci metnine döner.
+    profil.add(null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Welcome, Guest'), findsOneWidget);
+    expect(find.text('My\nTutor'), findsOneWidget);
+
+    profil.add(kullanici(rol: rolEgitmen));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('My\nStudents'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Eğitmenim'), findsOneWidget);
+    tutamac.dispose();
   });
 }

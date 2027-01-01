@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -20,15 +21,37 @@ import 'reading_modulu.dart';
 import 'reels_modulu.dart';
 import 'speaking_modulu.dart';
 
+/// Ana menünün hesaptan bildiği: oturumun uid'si (giriş yoksa null) ve gelmişse profil.
+typedef _Hesap = ({String? uid, Kullanici? profil});
+
+/// Eğitmen kartının başlığı ve alt metni. Kart öğrencide eğitmenini, eğitmende
+/// Eğitmen Paneli'ni açar; bu yüzden eğitmen "tutor" değil "students" görür.
+/// Rol bilinmiyorsa (giriş yok, profil henüz gelmedi) öğrenci metni kalır.
+({String baslik, String altMetin}) egitmenKartiMetni(String? rol) => rol == rolEgitmen
+    ? (baslik: "My\nStudents", altMetin: "Message your students")
+    : (baslik: "My\nTutor", altMetin: "Chat with your tutor");
+
+/// "Welcome, ..." yazısındaki ad: giriş yoksa "Guest", profilde ad yoksa "Friend",
+/// varsa adın ilk kelimesi.
+String karsilamaAdi({required String? uid, required Kullanici? profil}) {
+  if (uid == null) return "Guest";
+  final String ad = profil?.ad.trim() ?? "";
+  return ad.isEmpty ? "Friend" : ad.split(" ").first;
+}
+
 // ==========================================
 // ANA MENÜ (PREMIUM BENTO BOX / STAGGERED GRID TASARIMI)
 // ==========================================
 class AnaMenuEkrani extends StatefulWidget {
-  const AnaMenuEkrani({super.key, this.okunmamis});
+  const AnaMenuEkrani({super.key, this.okunmamis, this.profil});
 
   /// Okunmamış mesaj sayısı. Uygulamada boş bırakılır ve
   /// [MesajServisi.okunmamisSayisiniIzle] dinlenir; testte Firebase'in yerine geçer.
   final Stream<int>? okunmamis;
+
+  /// Giriş yapan kullanıcının profili; giriş yoksa null yayınlar. Uygulamada boş
+  /// bırakılır ve [HesapServisi] dinlenir; testte Firebase'in yerine geçer.
+  final Stream<Kullanici?>? profil;
 
   @override
   State<AnaMenuEkrani> createState() => _AnaMenuEkraniState();
@@ -41,13 +64,60 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   late final Stream<int> _okunmamis = (widget.okunmamis ?? MesajServisi.okunmamisSayisiniIzle())
       .asBroadcastStream(onCancel: (abonelik) => unawaited(abonelik.cancel()));
 
+  // Oturum ve profil bir kez dinlenir; karşılama yazısı ve eğitmen kartı aynı değeri
+  // okur. Menü yeniden çizildiğinde (ör. tema değişince) Firestore'a yeniden abone olunmaz.
+  final ValueNotifier<_Hesap> _hesap = ValueNotifier<_Hesap>((uid: null, profil: null));
+  StreamSubscription<String?>? _oturumAboneligi;
+  StreamSubscription<Kullanici?>? _profilAboneligi;
+
   @override
   void initState() {
     super.initState();
+    _hesabiDinle();
     // Yeni sürüm varsa (Remote Config) bir kez haber verilir.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) guncellemeKontrolEt(context);
     });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_oturumAboneligi?.cancel());
+    unawaited(_profilAboneligi?.cancel());
+    _hesap.dispose();
+    super.dispose();
+  }
+
+  void _hesabiDinle() {
+    final disaridan = widget.profil;
+    if (disaridan != null) {
+      _profilAboneligi = disaridan.listen((ben) => _hesap.value = (uid: ben?.uid, profil: ben), onError: _hesapHatasi);
+      return;
+    }
+    _oturumAboneligi = HesapServisi.oturumuIzle().listen(_oturumDegisti, onError: _hesapHatasi);
+  }
+
+  /// uid değişince (giriş, çıkış, başka hesap) profil akışı yeniden kurulur.
+  void _oturumDegisti(String? uid) {
+    if (uid == _hesap.value.uid && _profilAboneligi != null) return;
+    unawaited(_profilAboneligi?.cancel());
+    _profilAboneligi = null;
+    _hesap.value = (uid: uid, profil: null);
+    if (uid == null) return;
+    try {
+      _profilAboneligi = HesapServisi.profilimiIzle().listen(
+        (ben) => _hesap.value = (uid: uid, profil: ben),
+        onError: _hesapHatasi,
+      );
+    } catch (e) {
+      // Tam bu anda çıkış yapıldıysa profil akışı kurulamaz; "Friend" gösterilir.
+      debugPrint("Profil akışı kurulamadı: $e");
+    }
+  }
+
+  // Oturum ya da profil okunamazsa menü son bildiğiyle kalır.
+  void _hesapHatasi(Object hata) {
+    if (kDebugMode) debugPrint("Hesap bilgisi okunamadı: $hata");
   }
 
   void _temaDegistir() {
@@ -225,7 +295,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                 // Karşılama kendi satırında: düğmeler adı sıkıştırmasın.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(25, 0, 25, 8),
-                  child: _KarsilamaYazisi(stil: GoogleFonts.playfairDisplay(color: theme.textTheme.bodyLarge!.color, fontSize: 28, fontWeight: FontWeight.bold)),
+                  child: _KarsilamaYazisi(hesap: _hesap, stil: GoogleFonts.playfairDisplay(color: theme.textTheme.bodyLarge!.color, fontSize: 28, fontWeight: FontWeight.bold)),
                 ),
 
                 // 2. BENTO BOX STAGGERED GRID
@@ -246,14 +316,21 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                         // Hesap gerektirir: giriş yapılmamışsa bu ekran giriş ekranını gösterir.
                         Stack(
                           children: [
-                            _buildBentoCard(
-                              context,
-                              title: "My\nTutor",
-                              subtitle: "Chat with your tutor",
-                              icon: Icons.school_rounded,
-                              height: 170,
-                              gradientColors: gradients[2],
-                              route: const EgitmenimEkrani(),
+                            // Eğitmende aynı kart paneli açar; yazısı role göre değişir.
+                            ValueListenableBuilder<_Hesap>(
+                              valueListenable: _hesap,
+                              builder: (context, hesap, _) {
+                                final metin = egitmenKartiMetni(hesap.profil?.rol);
+                                return _buildBentoCard(
+                                  context,
+                                  title: metin.baslik,
+                                  subtitle: metin.altMetin,
+                                  icon: Icons.school_rounded,
+                                  height: 170,
+                                  gradientColors: gradients[2],
+                                  route: const EgitmenimEkrani(),
+                                );
+                              },
                             ),
                             // Okunmamış mesaj varsa kırmızı nokta.
                             Positioned(top: 18, right: 18, child: OkunmamisNoktasi(sayi: _okunmamis)),
@@ -513,60 +590,22 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   }
 }
 /// "Welcome, ad" yazısı: giriş yapılmışsa profildeki ad, yapılmamışsa "Guest".
-class _KarsilamaYazisi extends StatefulWidget {
-  const _KarsilamaYazisi({required this.stil});
+class _KarsilamaYazisi extends StatelessWidget {
+  const _KarsilamaYazisi({required this.hesap, required this.stil});
 
+  final ValueListenable<_Hesap> hesap;
   final TextStyle stil;
 
   @override
-  State<_KarsilamaYazisi> createState() => _KarsilamaYazisiState();
-}
-
-class _KarsilamaYazisiState extends State<_KarsilamaYazisi> {
-  // Akışlar bir kez kurulur; menü her yeniden çizildiğinde (ör. tema değişince)
-  // Firestore'a yeniden abone olunmaz.
-  late final Stream<String?> _oturum = HesapServisi.oturumuIzle();
-  String? _profilUid;
-  Stream<Kullanici?>? _profil;
-
-  Stream<Kullanici?>? _profilAkisi(String uid) {
-    if (_profilUid != uid) {
-      _profilUid = uid;
-      try {
-        _profil = HesapServisi.profilimiIzle();
-      } catch (e) {
-        // Tam bu anda çıkış yapıldıysa profil akışı kurulamaz; "Friend" gösterilir.
-        debugPrint("Profil akışı kurulamadı: $e");
-        _profil = null;
-        _profilUid = null;
-      }
-    }
-    return _profil;
-  }
-
-  Widget _yazi(String ad) => Text("Welcome, $ad", style: widget.stil, maxLines: 1, overflow: TextOverflow.ellipsis);
-
-  @override
   Widget build(BuildContext context) {
-    return StreamBuilder<String?>(
-      stream: _oturum,
-      builder: (context, oturum) {
-        final String? uid = oturum.data;
-        if (uid == null) {
-          _profilUid = null;
-          _profil = null;
-          return _yazi("Guest");
-        }
-        return StreamBuilder<Kullanici?>(
-          // uid değişince (başka hesapla giriş) akış yeniden kurulur.
-          key: ValueKey(uid),
-          stream: _profilAkisi(uid),
-          builder: (context, profil) {
-            final String ad = profil.data?.ad.trim() ?? "";
-            return _yazi(ad.isEmpty ? "Friend" : ad.split(" ").first);
-          },
-        );
-      },
+    return ValueListenableBuilder<_Hesap>(
+      valueListenable: hesap,
+      builder: (context, hesap, _) => Text(
+        "Welcome, ${karsilamaAdi(uid: hesap.uid, profil: hesap.profil)}",
+        style: stil,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }
