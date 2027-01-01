@@ -3,14 +3,34 @@ name: English Master Otomatik Derleme
 # Pull request'lerde bu is akisi calismaz; orada yalnizca pr_kontrol.yml (analiz + test) kosar.
 on:
   push:
+    # main: APK yalnizca "testerlar" grubuna gider.
     branches: [ "main" ]
+    # Surum etiketi (v1.2.0 gibi): APK "testerlar" ve "sinif" (hoca ve ogrenciler) gruplarina gider.
+    tags: [ "v*" ]
     # Yalnizca dokuman degisen push'larda APK derlenmez ve dagitilmaz.
     # Push'ta dokuman disinda tek bir dosya bile degistiyse is akisi calisir.
+    # GitHub bu yol suzgecini etiket push'larina uygulamaz: etiket, gosterdigi commit yalnizca
+    # dokuman degistirmis olsa bile her zaman derlenir ve dagitilir.
     paths-ignore:
       - '**.md'
       - 'docs/**'
   # GitHub > Actions sayfasindan elle de calistirilabilir.
   workflow_dispatch:
+    inputs:
+      anahtar_denemesini_atla:
+        description: "Claude anahtar denemesini atla (anahtar bozukken yapay zeka ile ilgisiz bir duzeltmeyi derlemek icin; surum etiketinde gecersizdir)"
+        type: boolean
+        default: false
+
+# Is akisi depoyu yalnizca okur.
+permissions:
+  contents: read
+
+# Ayni dal ya da etiket icin derlemeler ust uste binmez, sirayla calisir; calisan derleme iptal
+# edilmez. GitHub sirada en cok bir derleme bekletir: beklerken yenisi gelirse bekleyen duser.
+concurrency:
+  group: apk-derleme-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   apk_olustur:
@@ -19,13 +39,58 @@ jobs:
     steps:
       - name: Kodu Buluttan Cek
         uses: actions/checkout@v3
+        with:
+          # Butun gecmis ve dallar: surum etiketinde commit'in main'de oldugu denetlenir.
+          fetch-depth: 0
+
+      - name: Surum Etiketini Denetle
+        # Yalnizca surum etiketinde, APK derlenmeden once. Etiket sinifa dagitim demektir ve geri
+        # alinamaz: etiketin adi pubspec.yaml surumuyle ayni degilse ya da etiketlenen commit main'de
+        # degilse (main derlemesiyle testerlara hic gitmemis kod) derleme durur.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          hata=0
+
+          # pubspec.yaml CRLF satir sonludur: \r temizlenmezse karsilastirma hic tutmaz.
+          surum=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed -E 's/^version:[[:space:]]*//; s/\+.*$//; s/[[:space:]]+$//' || true)
+          if [ -z "$surum" ]; then
+            echo "::error title=Surum okunamadi::pubspec.yaml icinde 'version:' satiri bulunamadi; etiket surumle karsilastirilamadi. Sinifa dagitim durduruldu."
+            hata=1
+          elif [ "$surum" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error title=Etiket ile surum uyusmuyor::Etiket $GITHUB_REF_NAME, pubspec.yaml surumu $surum. Etiketin adi 'v' ile surum numarasi olmali (v$surum). Sinifa dagitim durduruldu: docs/surum-sureci.md"
+            hata=1
+          fi
+
+          # HEAD etiketin gosterdigi commit'tir (aciklamali etikette de).
+          if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' > /dev/null; then
+            echo "::error title=main okunamadi::origin/main bulunamadi; etiketlenen commit'in main'de oldugu denetlenemedi. Sinifa dagitim durduruldu."
+            hata=1
+          elif ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error title=Etiket main'de degil::Etiketlenen commit main dalinda degil; main derlemesiyle denenmemis kod sinifa gitmez. Etiketi main'deki, telefonda denenen commit'e at: docs/surum-sureci.md"
+            hata=1
+          fi
+
+          if [ "$hata" -ne 0 ]; then exit 1; fi
+          echo "::notice title=Surum etiketi::$GITHUB_REF_NAME, pubspec.yaml surumuyle ayni ve main'deki bir commit'i gosteriyor."
 
       - name: Claude Anahtarini ve Baglantisini Dene
-        # Anahtar gecersizse APK derlenmez; hic tanimli degilse uyari verilip devam edilir.
+        # Anahtar gecersizse APK derlenmez. Hic tanimli degilse main derlemesi uyari verip surer;
+        # surum etiketi (v*) derlemesi durur, cunku sinifa yapay zekasi calismayan APK gitmez.
         # Sonuc, calismanin "Annotations" bolumunde gorunur.
+        # Elle baslatirken "anahtar_denemesini_atla" isaretlenirse bu adim atlanir; surum etiketinde
+        # isaret gecersizdir ve deneme her zaman yapilir. Push olayinda "inputs" bos gelir: "!" onu
+        # dogruya cevirir, adim calisir.
+        if: ${{ !inputs.anahtar_denemesini_atla || startsWith(github.ref, 'refs/tags/v') }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python3 .github/claude_dene.py
+
+      - name: Anahtar Denemesi Atlandi
+        # Ustteki adimin tersi: yalnizca deneme gercekten atlandiysa calisir (surum etiketinde hic).
+        if: ${{ inputs.anahtar_denemesini_atla && !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          echo "::warning title=Claude anahtari denenmedi::Anahtar denemesi elle atlandi; bu APK'da yapay zeka (Reading, Nova, Voice Studio) calismayabilir."
 
       - name: Java (Android) Altyapisini Kur
         uses: actions/setup-java@v3
@@ -51,22 +116,189 @@ jobs:
           flutter analyze
           flutter test
 
+      - name: Imza Anahtarini Hazirla
+        # Kalici imza: dort secret da doluysa keystore ve android/key.properties yazilir;
+        # android/app/build.gradle.kts bu dosyayi gorunce APK'yi o anahtarla imzalar. Ayni anahtarla
+        # imzalanan her surum bir oncekinin ustune kurulur.
+        # Secret eksikse: surum etiketi (v*) derlemesi durur, cunku sinifa debug imzali APK gitmez;
+        # oteki derlemeler uyari verip debug imzayla surer.
+        # Anahtarin nasil uretilecegi ve secret'larin adlari: docs/kurulum.md
+        id: imza
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          eksik=""
+          for ad in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!ad}" ]; then eksik="$eksik $ad"; fi
+          done
+          if [ -n "$eksik" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error title=Imza anahtari eksik::Eksik secret:$eksik. Surum etiketi derlemesi durduruldu: sinifa debug imzali APK gitmez. Kurulum: docs/kurulum.md"
+              exit 1
+            fi
+            echo "::warning title=Imza anahtari eksik::Eksik secret:$eksik. Bu APK debug anahtariyla imzalanir ve onceki surumun ustune kurulmaz (kaldirip kurmak gerekir). Kurulum: docs/kurulum.md"
+            exit 0
+          fi
+
+          # key.properties duz metin okunur: bosluk, ters bolu ya da Ingilizce disi harf parolayi bozar.
+          for ad in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            deger="${!ad}"
+            artik=$(printf '%s' "$deger" | LC_ALL=C tr -d '!-~' | wc -c)
+            if [ "$artik" -ne 0 ] || [[ "$deger" == *\\* ]]; then
+              echo "::error title=Imza secret'i kullanilamaz::$ad icinde bosluk, ters bolu ya da Ingilizce disi harf var. Yalnizca Ingilizce harf, rakam ve isaret kullanin (docs/kurulum.md)."
+              exit 1
+            fi
+          done
+
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > android/app/upload-keystore.jks; then
+            echo "::error title=Imza anahtari cozulemedi::ANDROID_KEYSTORE_BASE64 gecerli bir base64 metni degil. Secret'i docs/kurulum.md'deki komutla yeniden uretin."
+            exit 1
+          fi
+
+          # Depo parolasi ya da alias yanlissa Gradle'in anlasilmaz hatasini beklemeden burada dur.
+          # keytool -list anahtar parolasini (ANDROID_KEY_PASSWORD) kullanmaz; o asagida denetlenir.
+          if ! bilgi=$(keytool -list -keystore android/app/upload-keystore.jks -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1); then
+            echo "$bilgi"
+            echo "::error title=Imza anahtari acilamadi::Keystore bu parola ve alias ile acilamadi. ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD ve ANDROID_KEY_ALIAS degerlerini denetleyin."
+            exit 1
+          fi
+
+          # keytool ile uretilen PKCS12 dosyasinda anahtarin ayri parolasi olmaz: ANDROID_KEY_PASSWORD
+          # farkliysa hata ancak Gradle'in imzalama gorevinde, anlasilmaz bicimde cikar. Burada yalnizca
+          # uyarilir, cunku baska araclarla uretilen PKCS12 ayri anahtar parolasi tasiyabilir. Eski JKS
+          # bicimi de ayri parolaya izin verir; denetim yalnizca PKCS12'de yapilir. Parolalar yazdirilmaz.
+          tur=$(keytool -list -keystore android/app/upload-keystore.jks -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1 || true)
+          if grep -qi 'Keystore type: *PKCS12' <<<"$tur" && [ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::warning title=Imza parolalari farkli::ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_PASSWORD ile ayni degil. Keystore docs/kurulum.md'deki keytool komutuyla uretildiyse ikisi ayni olmalidir; derleme imzalama gorevinde hata verirse ANDROID_KEY_PASSWORD secret'ina depo parolasini girin."
+          fi
+
+          {
+            printf '%s\n' "storeFile=upload-keystore.jks"
+            printf '%s\n' "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            printf '%s\n' "keyAlias=$ANDROID_KEY_ALIAS"
+            printf '%s\n' "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+
+          # Sertifikanin parmak izi gizli degildir; her derlemede ayni olmalidir.
+          sha256=$(printf '%s' "$bilgi" | grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f' || true)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Imza::APK kalici anahtarla imzalanacak. Sertifika SHA-256: ${sha256:-okunamadi}"
+
       - name: Android APK Derle
         # Anahtarlar kodda degil, GitHub > Settings > Secrets icinde durur.
         # PIXABAY_API_KEY istege baglidir; yoksa kelime kartlari resimsiz gosterilir.
         run: flutter build apk --release "--dart-define=ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}" "--dart-define=PIXABAY_API_KEY=${{ secrets.PIXABAY_API_KEY }}"
 
-      - name: APK Dosyasini Cantaya Koy (Artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: english-master-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
- 
-      - name: Firebase App Distribution'a Yukle
-        # Elle baslatilan (workflow_dispatch) baska dallardan dagitim yapilmaz.
+      - name: Imzayi Dogrula
+        # build.gradle.kts key.properties'i gormeyip sessizce debug imzaya duserse burada yakalanir.
+        # Kalici anahtar hazirlandiysa calisir; surum etiketinde her zaman calisir (parmak izi
+        # okunamadiysa da). Denetim yapilamazsa (parmak izi yok, apksigner yok, ciktisi taninmiyor)
+        # surum etiketi derlemesi durur: sinifa imzasi denetlenmemis APK gitmez. Oteki derlemeler
+        # uyari verip surer; arac arizasi testerlara dagitimi durdurmaz.
+        if: ${{ steps.imza.outputs.sha256 != '' || startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        env:
+          BEKLENEN: ${{ steps.imza.outputs.sha256 }}
+        run: |
+          denetlenemedi() {
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error title=Imza denetlenemedi::$1 Surum etiketi derlemesi durduruldu: sinifa imzasi denetlenmemis APK gitmez."
+              exit 1
+            fi
+            echo "::warning title=Imza denetlenemedi::$1 APK'nin hangi anahtarla imzalandigi denetlenmedi."
+            exit 0
+          }
+
+          if [ -z "$BEKLENEN" ]; then
+            denetlenemedi "Imza sertifikasinin parmak izi okunamadi."
+          fi
+          apksigner=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$apksigner" ]; then
+            denetlenemedi "apksigner bulunamadi."
+          fi
+          # Sifir disi cikis cogunlukla APK'nin imza dogrulamasindan gecmedigi demektir: her derlemede dur.
+          if ! cikti=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk 2>&1); then
+            echo "$cikti"
+            echo "::error title=Imza dogrulanamadi::apksigner APK'nin imzasini dogrulamadi. Dagitim durduruldu."
+            exit 1
+          fi
+          echo "$cikti"
+          bulunan=$(printf '%s' "$cikti" | tr -d ':' | tr 'A-F' 'a-f')
+          # Karsilastirmalar boru hatti yerine here-string ile: "pipefail" altinda grep -q eslesmeyi
+          # bulup erken cikinca printf'in SIGPIPE'i boru hattini basarisiz gosterebilir.
+          if grep -qF -- "$BEKLENEN" <<<"$bulunan"; then
+            echo "::notice title=Imza::APK kalici anahtarla imzali."
+          elif grep -qi 'sha-256' <<<"$bulunan"; then
+            echo "::error title=Imza yanlis::APK beklenen anahtarla imzalanmamis (debug imzaya dusmus olabilir). Dagitim durduruldu."
+            exit 1
+          else
+            denetlenemedi "apksigner ciktisi taninmadi."
+          fi
+
+      # APK, Actions "artifact"i olarak YUKLENMEZ: depo herkese acik ve APK'nin icinde Claude anahtari
+      # var; artifact'i GitHub'a giris yapan herkes indirebilir. Kurulum App Distribution'dan yapilir.
+      # Elle baslatilan (workflow_dispatch) baska dallardan dagitim yapilmaz: o derleme yalnizca
+      # kodun derlendigini gosterir, APK vermez.
+
+      - name: Firebase App Distribution'a Yukle (testerlar)
         if: github.ref == 'refs/heads/main'
-        uses: w9jds/firebase-action@master
+        # Surum sabit: "@master" her calismada o deponun en yeni kodunu FIREBASE_TOKEN ile calistiriyordu.
+        uses: w9jds/firebase-action@1e119a521bc08f3473e7c7b882df84924449f283 # v16.0.1
         with:
           args: appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk --app ${{ secrets.FIREBASE_APP_ID }} --groups testerlar
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+
+      - name: Surum Notunu Hazirla
+        # Yalnizca surum etiketinde. App Distribution'da gorunen not: ilk satir "English Master <etiket>",
+        # CHANGELOG.md'de o surumun basligi varsa altindaki bolum de eklenir.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+
+          etiket = os.environ["GITHUB_REF_NAME"]
+          surum = etiket[1:] if etiket.startswith("v") else etiket
+          bolum, icinde = [], False
+          with open("CHANGELOG.md", encoding="utf-8") as dosya:
+              for satir in dosya:
+                  if satir.startswith("## "):
+                      if icinde:
+                          break
+                      icinde = re.match(rf"## \[?{re.escape(surum)}\]?(\s|$)", satir) is not None
+                  elif icinde:
+                      satir = satir.rstrip()
+                      bolum.append(satir[4:] + ":" if satir.startswith("### ") else satir)
+          metin = "\n".join(bolum).strip()
+          if not metin:
+              print(f"::warning title=Surum notu kisa::CHANGELOG.md icinde '## {surum}' basligi yok; nota yalnizca etiket adi yazildi.")
+          notu = (f"English Master {etiket}\n\n{metin}").strip()
+          sinir = 4000
+          if len(notu) > sinir:
+              # Cumle ortasinda kesme: sinira sigan son tam maddede dur ve kisaltildigini yaz.
+              ek = "\n\n(Not k\u0131salt\u0131ld\u0131.)"
+              kesik = notu[:sinir - len(ek)]
+              son_madde = kesik.rfind("\n- ")
+              notu = (kesik[:son_madde] if son_madde > 0 else kesik).rstrip() + ek
+              print(f"::warning title=Surum notu kisaltildi::CHANGELOG.md icindeki '## {surum}' bolumu {sinir} karakterden uzun; not son tam maddede kesildi.")
+          os.makedirs("build", exist_ok=True)
+          with open("build/surum-notu.txt", "w", encoding="utf-8") as dosya:
+              dosya.write(notu + "\n")
+          print(notu)
+          PY
+
+      - name: Firebase App Distribution'a Yukle (testerlar + sinif)
+        # Surum etiketi sinifa dagitim demektir. Not dosyadan okunur: bosluklu metin "args" icinden
+        # eylemin kabuguna bozulmadan gecmez.
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: w9jds/firebase-action@1e119a521bc08f3473e7c7b882df84924449f283 # v16.0.1
+        with:
+          args: appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk --app ${{ secrets.FIREBASE_APP_ID }} --groups testerlar,sinif --release-notes-file build/surum-notu.txt
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

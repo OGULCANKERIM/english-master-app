@@ -1,11 +1,20 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/dikte.dart';
+import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
+
+import 'sahte_konusma_tanima.dart';
 
 /// Voice Studio ekranı için koruyucu testler: ekran parçalara bölünürken davranışın
 /// değişmediğini gösterir. Sesli okuma ve konuşma tanıma eklentilerinin yerine sahte
@@ -72,8 +81,11 @@ void main() {
     expect(find.text('Small Talk'), findsOneWidget);
     expect(find.text('Friendship Dynamics'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    // Varsayılan karakter (Toxic Teacher) simgesi sağ üstte.
-    expect(find.byIcon(Icons.sentiment_very_dissatisfied_rounded), findsOneWidget);
+    // Varsayılan karakter (Classic Tutor) simgesi sağ üstte.
+    expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.sentiment_very_dissatisfied_rounded), findsNothing);
+    // Öğrencilere uygun olmayan konu katalogda yok.
+    expect(find.text('Modern Dating'), findsNothing);
   });
 
   testWidgets('varsayılan ses profili (Deep Alpha) açılışta uygulanır', (tester) async {
@@ -184,36 +196,272 @@ void main() {
   });
 
   testWidgets('kayıtlı tercihler açılışta yüklenir (karakter, otomatik gönder)', (tester) async {
-    SharedPreferences.setMockInitialValues({'aiMode': 'classic', 'aiVoice': 'f_gb_elegant', 'speakingAutoSend': false});
+    SharedPreferences.setMockInitialValues({'aiMode': 'coach', 'aiVoice': 'f_gb_elegant', 'speakingAutoSend': false});
     await ekraniAc(tester);
 
-    expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
     expect(ttsCagrilari.where((c) => c.method == 'setPitch').last.arguments, 1.05);
 
     await konuSec(tester, 'Small Talk');
     expect(find.byIcon(Icons.edit_note_rounded), findsOneWidget);
   });
 
-  testWidgets('ayar panelinde beş karakter ve beş ses var; karakter seçimi kaydedilir', (tester) async {
+  testWidgets('kayıtlı karakter kaldırılmışsa (toxic, flirt) varsayılan karakterle açılır', (tester) async {
+    for (final eski in ['toxic', 'flirt']) {
+      SharedPreferences.setMockInitialValues({'aiMode': eski});
+      ttsCagrilari.clear();
+      await tester.pumpWidget(const SizedBox());
+      await ekraniAc(tester);
+
+      expect(find.byIcon(Icons.school_rounded), findsOneWidget, reason: eski);
+      await konuSec(tester, 'Small Talk');
+      expect(tester.takeException(), isNull, reason: eski);
+      // Açılış cümlesi Classic Tutor'ın cümlelerinden biridir.
+      final String acilis = okunanlar().single;
+      expect(
+        ['Hello. Let\'s improve', 'Welcome to today\'s lesson.', 'I am here to help you.'].any(acilis.startsWith),
+        isTrue,
+        reason: '$eski: $acilis',
+      );
+    }
+  });
+
+  testWidgets('ayar panelinde üç karakter ve beş ses var; karakter seçimi kaydedilir', (tester) async {
     await ekraniAc(tester);
 
-    await tester.tap(find.byIcon(Icons.sentiment_very_dissatisfied_rounded));
+    await tester.tap(find.byIcon(Icons.school_rounded));
     await bekle(tester);
 
     expect(find.text('AI Personality'), findsOneWidget);
     expect(find.text('AI Voice'), findsOneWidget);
-    for (final ad in ['Toxic Teacher', 'Charming Partner', 'Funny Bestie', 'Classic Tutor', 'Life Coach']) {
+    for (final ad in ['Funny Bestie', 'Classic Tutor', 'Life Coach']) {
       expect(find.text(ad), findsOneWidget);
     }
-    for (final ad in ['Soft & Sexy (US)', 'Elegant (British)', 'Deep Alpha (US)', 'Charming (British)', 'Tough (Aussie)']) {
+    // Öğrenciyle flört eden ve onu aşağılayan karakterler kaldırıldı.
+    for (final ad in ['Toxic Teacher', 'Charming Partner']) {
+      expect(find.text(ad), findsNothing);
+    }
+    for (final ad in ['Soft (US)', 'Elegant (British)', 'Deep Alpha (US)', 'Charming (British)', 'Tough (Aussie)']) {
       expect(find.text(ad), findsOneWidget);
     }
+    expect(find.textContaining('Sexy'), findsNothing);
 
-    await tester.tap(find.text('Classic Tutor'));
+    await tester.tap(find.text('Life Coach'));
     await bekle(tester);
-    expect((await SharedPreferences.getInstance()).getString('aiMode'), 'classic');
+    expect((await SharedPreferences.getInstance()).getString('aiMode'), 'coach');
     // Konu ekranındayken karakter değiştirmek sohbet başlatmaz.
     expect(okunanlar(), isEmpty);
+  });
+
+  group('kayıtlı sohbet yeniden açılınca', () {
+    // Claude'a giden isteklerin gövdeleri; yanıt hep aynı kısa cümledir.
+    final List<Map<String, dynamic>> istekler = [];
+    ClaudeServisi sahteClaude() => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            istekler.add(jsonDecode(istek.body) as Map<String, dynamic>);
+            return http.Response.bytes(
+              utf8.encode(jsonEncode({
+                'content': [
+                  {'type': 'text', 'text': 'Sounds good.'}
+                ]
+              })),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        );
+
+    String kayit({required String mod, required String sistem}) => jsonEncode([
+          {
+            'konu': 'Party Stories',
+            'mod': mod,
+            'seviye': 'B1',
+            'sistem': sistem,
+            'mesajlar': <Map<String, String>>[],
+            'gecmis': [
+              {'role': 'user', 'content': "Hi! Let's start our conversation about 'Party Stories'."},
+              {'role': 'assistant', 'content': 'Tell me about a party.'},
+              {'role': 'user', 'content': 'I went to a birthday party.'},
+              {'role': 'assistant', 'content': 'Nice! Who was there?'},
+            ],
+          }
+        ]);
+
+    Future<void> sohbetiAcVeYaz(WidgetTester tester) async {
+      istekler.clear();
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: sahteClaude())));
+      await bekle(tester);
+
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Party Stories'));
+      await bekle(tester);
+      expect(find.text('Nice! Who was there?'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'My friends.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+      expect(find.text('Sounds good.'), findsOneWidget);
+    }
+
+    testWidgets('kaldırılan karakterin sohbeti varsayılan karakterin güncel metniyle sürer', (tester) async {
+      const String eskiMetin = 'Öğrenciyle sürekli flört et, iltifatlar et ve sohbeti romantik bir havada tut.';
+      SharedPreferences.setMockInitialValues({'aiMode': 'coach', 'konusmaKayitlari': kayit(mod: 'flirt', sistem: eskiMetin)});
+      await sohbetiAcVeYaz(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, isNot(contains('flört et')));
+      expect(sistem, contains('IELTS/TOEFL eğitmenisin'), reason: 'varsayılan karakter Classic Tutor olmalı');
+      expect(sistem, contains('B1 seviyesinde'));
+      expect(sistem, contains("Konu: 'Party Stories'"));
+      expect(sistem, endsWith(konusmaGuvenlikKurali));
+      // Geçmiş korunur: eski mesajlar ve yeni mesaj sırayla gider.
+      expect((istekler.single['messages'] as List).length, 5);
+
+      // Konu ekranına dönünce karakter simgesi varsayılan karakterinkidir.
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.byIcon(Icons.school_rounded), findsOneWidget);
+    });
+
+    testWidgets('karakteri duran eski sohbet kendi metniyle sürer, güvenlik kuralı eklenir', (tester) async {
+      const String eskiMetin = "Sen komik bir kankasın. Karşındaki kişi B1 seviyesinde. Konu: 'Party Stories'.";
+      SharedPreferences.setMockInitialValues({'konusmaKayitlari': kayit(mod: 'fun', sistem: eskiMetin)});
+      await sohbetiAcVeYaz(tester);
+
+      expect(istekler.single['system'], '$eskiMetin $konusmaGuvenlikKurali');
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.byIcon(Icons.emoji_emotions_rounded), findsOneWidget);
+    });
+
+    testWidgets('yeni sohbetin sistem metni güvenlik kuralıyla biter', (tester) async {
+      istekler.clear();
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: sahteClaude())));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+
+      await tester.enterText(find.byType(TextField), 'Hello.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, startsWith('Sen profesyonel, sabırlı, kibar'));
+      expect(sistem, endsWith(konusmaGuvenlikKurali));
+    });
+  });
+
+  group('yapay zekâ hataları', () {
+    http.Response metinYaniti(String yazi) => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'content': [
+              {'type': 'text', 'text': yazi}
+            ]
+          })),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+
+    Future<void> sohbetiAc(WidgetTester tester, ClaudeServisi claude) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: claude)));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+    }
+
+    ClaudeServisi tekYanit(http.Response yanit) =>
+        ClaudeServisi(anahtar: 'test-anahtar', model: 'claude-haiku-5-5', istemci: MockClient((_) async => yanit));
+
+    testWidgets('ipucu gelince "You can say:" penceresi açılır', (tester) async {
+      await sohbetiAc(tester, tekYanit(metinYaniti('• I am fine.\n• Not bad.\n• Great, thanks.')));
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      expect(find.text('You can say:'), findsOneWidget);
+      expect(find.textContaining('• I am fine.'), findsOneWidget);
+    });
+
+    testWidgets('ipucu isteği güvenlik cümlesini taşır: romantik, cinsel ya da hakaret içeren öneri istenmez',
+        (tester) async {
+      final List<Map<String, dynamic>> istekler = [];
+      await sohbetiAc(
+        tester,
+        ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            istekler.add(jsonDecode(istek.body) as Map<String, dynamic>);
+            return metinYaniti('• I am fine.');
+          }),
+        ),
+      );
+      istekler.clear();
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, contains(ipucuGuvenlikKurali));
+      // Cümlenin kendisi zayıflatılırsa da test kırılsın.
+      expect(ipucuGuvenlikKurali, contains('may be a minor'));
+      expect(ipucuGuvenlikKurali, contains('never suggest romantic, sexual or insulting sentences'));
+      expect(sistem, startsWith('You help an English learner at A2 level'));
+    });
+
+    testWidgets('ipucu alınamazsa pencere açılmaz, Türkçe uyarı çıkar', (tester) async {
+      await sohbetiAc(
+        tester,
+        tekYanit(http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529)),
+      );
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      expect(find.text('You can say:'), findsNothing);
+      expect(find.text('Got it!'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.textContaining('Overloaded'), findsNothing);
+      // Düğme yeniden kullanılabilir.
+      expect(find.byIcon(Icons.lightbulb_rounded), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('beklenmeyen hatada İngilizce metin yerine Türkçe genel mesaj çıkar', (tester) async {
+      await sohbetiAc(tester, _BozukClaude());
+
+      // İpucu: pencere yerine uyarı.
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+      expect(find.text('You can say:'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.genelHataMesaji), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await bekle(tester);
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsNothing);
+
+      // Mesaj: hata balonu Türkçe; seslendirilmez.
+      final int okunan = okunanlar().length;
+      await tester.enterText(find.byType(TextField), 'Hello.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+      expect(find.text(ClaudeServisi.genelHataMesaji), findsOneWidget);
+      expect(find.textContaining('Connection problem'), findsNothing);
+      expect(okunanlar().length, okunan);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
   });
 
   testWidgets('yan menü: kayıtlı sohbet yokken boş durum ve Topic Library', (tester) async {
@@ -241,6 +489,223 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  // Sohbeti sahte konuşma tanıma kanalıyla açar (mikrofon akışını sınayan testler için).
+  Future<void> sohbetiSahteKanallaAc(WidgetTester tester, SahteKonusmaKanali kanal) async {
+    kanal.kur();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppThemes.themes[1],
+      home: KonusmaPratigiEkrani(konusmaTanima: stt.SpeechToText.withMethodChannel()),
+    ));
+    await bekle(tester);
+    await konuSec(tester, 'Small Talk');
+  }
+
+  String? dinlemeDili(SahteKonusmaKanali kanal) =>
+      (kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map)['localeId'] as String?;
+
+  testWidgets('mikrofon: telefonda İngilizce yoksa telefonun diliyle değil en_US ile dinler', (tester) async {
+    final kanal = SahteKonusmaKanali()..yereller = ['tr_TR:Türkçe'];
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    expect(kanal.sayi('listen'), 1);
+    expect(dinlemeDili(kanal), 'en_US');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefonda yüklü İngilizce varsa onunla dinler', (tester) async {
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    expect(dinlemeDili(kanal), 'en_GB');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon dil listesini hiç vermezse 2 sn sonra en_US ile tek dinleme açılır', (tester) async {
+    final kanal = SahteKonusmaKanali()..yerellerDonmez = true;
+    await sohbetiSahteKanallaAc(tester, kanal);
+
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 0, reason: 'dil listesi 2 sn beklenir');
+    // Sabırsız ikinci dokunuş: dilsiz (telefonun diliyle) ikinci bir dinleme açmamalı.
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 0);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 1);
+    expect(dinlemeDili(kanal), 'en_US');
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  // Telefonda hata, parçanın "sonuçsuz bitti" bildiriminden SONRA gelir. Ekran o bildirimde
+  // hemen kapanırsa hata kaybolur ve öğrenci yalnızca "Seni duyamadım" görür.
+  for (final String kod in ['error_network', 'error_permission', 'error_language_unavailable']) {
+    testWidgets('mikrofon: hiç söz tanınmadan gelen $kod kendi mesajını gösterir, "Seni duyamadım" demez', (tester) async {
+      final kanal = SahteKonusmaKanali();
+      await sohbetiSahteKanallaAc(tester, kanal);
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+
+      await kanal.hata(kod);
+      await bekle(tester);
+
+      expect(find.widgetWithText(SnackBar, konusmaHatasiMesaji(kod)!), findsOneWidget);
+      expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsNothing);
+      expect(find.byIcon(Icons.stop_rounded), findsNothing);
+      expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+  }
+
+  testWidgets('ekrana ikinci girişte de sessizlik dinlemeyi bitirir ve söylenen gönderilir', (tester) async {
+    // Uygulamada konuşma tanıma tek nesnedir; iki giriş de aynı nesneyi kullanır.
+    final tanima = stt.SpeechToText.withMethodChannel();
+    final kanal = SahteKonusmaKanali()..kur();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    for (var giris = 1; giris <= 2; giris++) {
+      kanal.cagrilar.clear();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[1],
+        home: KonusmaPratigiEkrani(key: ValueKey(giris), konusmaTanima: tanima),
+      ));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+      expect(kanal.sayi('listen'), 1, reason: '$giris. giriş');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
+
+      // Öğrenci konuşur, telefon kısa sessizlikte parçayı bitirir: dinleme yeni parçayla sürer.
+      await kanal.soz('i like football');
+      await kanal.parcayiBitir('i like football');
+      await bekle(tester);
+      expect(kanal.sayi('listen'), 2, reason: '$giris. giriş: dinleme sürmedi');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
+
+      // İkinci parça boş geçer: dinleme kendiliğinden biter ve söylenen gönderilir.
+      await kanal.hata('error_speech_timeout');
+      await bekle(tester);
+      expect(kanal.sayi('stop'), 1, reason: '$giris. giriş: dinleme bitmedi');
+      expect(find.byIcon(Icons.stop_rounded), findsNothing, reason: '$giris. giriş');
+      expect(find.text('I like football'), findsOneWidget, reason: '$giris. giriş');
+
+      // Eklentinin "son sonuç" zamanlayıcısı (2 sn) ve uyarılar bitsin, sonra ekran kapansın.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      expect(tanima.statusListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
+      expect(tanima.errorListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
+    }
+  });
+
+  testWidgets('mikrofon: duraklayarak süren uzun konuşma yarıda kesilmez, susunca tek mesaj olarak gider', (tester) async {
+    const List<String> cumleler = [
+      'the sun is warm today',
+      'birds sing in the tall trees',
+      'we walk to the small park',
+      'my friend brings a red ball',
+      'we play until the evening',
+      'then we go home happy',
+    ];
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    for (final String cumle in cumleler) {
+      // Cümle 4 sn sürer; telefon yarım saniyede bir o ana kadar tanıdığını yollar.
+      final List<String> kelimeler = cumle.split(' ');
+      for (var adim = 1; adim <= 8; adim++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(kanal.dinliyor, isTrue, reason: 'öğrenci "$cumle" derken mikrofon kapanmamalı');
+        await kanal.soz(kelimeler.take((kelimeler.length * adim / 8).ceil()).join(' '));
+      }
+      // 2,5 sn düşünme arası: telefon 1,5 sn sessizlikte parçayı kendiliğinden bitirir.
+      await tester.pump(const Duration(milliseconds: 1500));
+      await kanal.parcayiBitir(cumle);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '"$cumle" sonrasında dinleme sürmeli');
+    }
+    expect(kanal.sayi('stop'), 0, reason: 'konuşma sırasında dinleme hiç durdurulmamalı');
+    expect(kanal.sayi('listen'), cumleler.length + 1);
+
+    // Öğrenci sustu: son parçada 3 sn hiçbir şey duyulmayınca söylenen kendiliğinden gönderilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('The${cumleler.join(' ').substring(3)}'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon parçayı kendisi bitirmese de 3 sn susunca mesaj kendiliğinden gider', (tester) async {
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    await kanal.soz('i like football');
+
+    // 3 sn yeni söz gelmeyince ekran parçayı kapatır; söz vardı, dinleme yeni parçayla sürer.
+    await tester.pump(const Duration(milliseconds: 2900));
+    expect(kanal.sayi('stop'), 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(kanal.sayi('stop'), 1);
+    await kanal.soz('i like football', son: true);
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 2);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    // Yeni parçada da 3 sn hiçbir şey duyulmaz: dinleme biter, söylenen gönderilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('I like football'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon dinlemeyi başlatmazsa mikrofon açık görünüp kalmaz', (tester) async {
+    final kanal = SahteKonusmaKanali()..dinlemeReddedilir = true;
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('beş temada da konu ve sohbet ekranı taşma olmadan çizilir', (tester) async {
     for (var tema = 0; tema < AppThemes.themes.length; tema++) {
       await ekraniAc(tester, tema: tema);
@@ -251,4 +716,18 @@ void main() {
       await bekle(tester);
     }
   });
+}
+
+/// Claude servisinin kendi hatası ([ClaudeHatasi]) dışında bir şey fırlatan servis.
+class _BozukClaude extends ClaudeServisi {
+  _BozukClaude() : super(anahtar: 'test-anahtar', model: 'claude-haiku-5-5');
+
+  @override
+  Future<ClaudeYaniti> gonder({
+    required String sistem,
+    required List<Map<String, dynamic>> mesajlar,
+    int maxTokens = 4096,
+  }) async {
+    throw StateError('beklenmeyen');
+  }
 }

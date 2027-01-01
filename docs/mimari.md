@@ -31,7 +31,7 @@ flowchart LR
 | `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün parçaları kendi alt klasöründe (`speaking/`, `kelime/`) |
 | `lib/services/` | Nova yapay zekâ koçu | |
 | `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
-| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar ekranı ve hesap ekranlarının ortak parçaları için widget testleri | Firebase ve ağ gerektiren ekranların testi yok |
+| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar, ana menü, giriş, profil ve randevu formu, mesaj rozeti, Word Vault quiz'i, Reading ve Voice Studio için widget testleri | Testler Firebase'e ve ağa bağlanmaz (sahte servis ve akışlarla çalışır); eğitmen paneli, sohbet, Word Vault kartları, Word Match ve Cinematic Mode için widget testi yok |
 
 Firebase'i `lib/hesap` dışında üç dosya daha kullanır: `lib/main.dart` (başlatma),
 `lib/core/guncelleme.dart` (Remote Config) ve `lib/services/ai_coach_system.dart` (girişli
@@ -43,7 +43,8 @@ kullanıcının adı).
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
 | `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste` |
-| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni ve ipucu için sohbet dökümü |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil) ve ipucu için sohbet dökümü |
+| `konusma_tanima.dart` | Konuşma tanıma dinleyicilerini ekrana bağlama ve bırakma, dinleme dilini seçme (zaman aşımı, yedek `en_US`), sessizlik ve hata bekleme süreleri; Reading ve Voice Studio ortak kullanır |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
@@ -121,7 +122,7 @@ tek denetler; `users` belgesinde yalnızca `rol` alanını kilitler, öteki alan
 |---|---|---|
 | `ad` | metin | |
 | `rol` | `ogrenci` ya da `egitmen` | Yalnızca Firebase konsolundan değişir |
-| `seviye` | A1–C1 | |
+| `seviye` | A1–C2 | Kayıtta seçilir; eğitmen hesabında kullanılmaz (eğitmenin seviyesi telefonda saklanır) |
 | `hedef` | metin | Öğrencinin öğrenme hedefi |
 | `egitmenId` | uid | Öğrencinin seçtiği eğitmen; bırakınca silinir |
 | `tanitim`, `uzmanliklar`, `diller`, `musaitGunler` | metin / liste | Eğitmen profili |
@@ -165,19 +166,41 @@ flowchart LR
   P[push: main, doküman dışı değişiklik] --> K[Claude anahtarını dene]
   K --> A[flutter analyze + flutter test]
   A --> B[APK derle]
-  B --> D[App Distribution: testerlar grubu]
+  B -->|main| D[App Distribution: testerlar grubu]
+  E["push: v* sürüm etiketi"] --> V[etiketi denetle: sürüm numarası, main]
+  V --> K
+  B -->|etiket| S["App Distribution: testerlar + sinif grupları"]
   PR[pull request] --> T[flutter analyze + flutter test]
 ```
 
-Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. Yalnızca doküman (`**.md`, `docs/**`)
-değişen push'ta bu iş akışı çalışmaz. Pull request'lerde ayrı bir iş akışı
+Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. `main` push'unun APK'sı yalnızca
+`testerlar` grubuna, `v*` sürüm etiketinin APK'sı `testerlar` ve `sinif` (hoca ve öğrenciler)
+gruplarına, `CHANGELOG.md`'deki sürüm bölümünü taşıyan notla gider
+([sürüm süreci](surum-sureci.md)). Yalnızca doküman (`**.md`, `docs/**`)
+değişen push'ta bu iş akışı çalışmaz; sürüm etiketi ise her zaman derlenir. Etiketin adı
+`pubspec.yaml` sürümüyle aynı değilse ya da etiketlenen commit `main`'de değilse etiket derlemesi
+başlamadan durur. Pull request'lerde ayrı bir iş akışı
 (`.github/workflows/pr_kontrol.yml`) yalnızca `flutter analyze` ve `flutter test` koşar; APK
 derlemez, anahtarı denemez, dağıtım yapmaz ve hiçbir secret kullanmaz. İki dosyadaki Flutter sürümü
 aynı tutulur. Derleme iş akışı GitHub →
 Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatılırsa APK derlenir ama
-testerlara dağıtılmaz. APK ayrıca çalışmanın "Artifacts" bölümüne yüklenir. Analiz ya da test başarısız olursa
-APK derlenmez. Anahtar tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse uyarı verip
-devam eder.
+dağıtılmaz ve hiçbir yerden indirilemez: APK Actions artifact'ı olarak yüklenmez
+([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)). GitHub iş akışını seçilen dal ya
+da etiketteki dosyadan çalıştırır: bu değişiklikten önce ayrılmış bir dal ya da eski bir etiket
+seçilirse oradaki eski adımlar çalışır ve APK yeniden artifact olarak yüklenir
+([bir kerelik geçiş işi](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi)).
+Aynı dal ya da etiket için
+derlemeler sırayla çalışır. Analiz ya da test başarısız olursa
+APK derlenmez. Claude anahtarı tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse `main`
+derlemesi uyarı verip devam eder, sürüm etiketi derlemesi durur. Elle başlatırken
+`anahtar_denemesini_atla` seçilirse anahtar denenmeden derlenir; o APK'da yapay zekâ çalışmayabilir.
+Sürüm etiketinde bu seçenek geçersizdir: anahtar her zaman denenir.
+
+APK, GitHub Secrets'taki kalıcı anahtarla imzalanır ve imza derlemeden sonra denetlenir
+([kurulum](kurulum.md#kalıcı-imza-anahtarı)). İmza secret'larından biri eksikse `main` derlemesi
+uyarı verip debug imzayla sürer; sürüm etiketi derlemesi durur. APK beklenen anahtarla
+imzalanmamışsa ya da imzası doğrulanmıyorsa her derleme durur. Denetim yapılamıyorsa (denetim aracı
+yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürüm etiketi derlemesi durur.
 
 ## Bilinen sınırlar
 

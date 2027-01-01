@@ -83,6 +83,21 @@ void main() {
     });
   });
 
+  group('novaKapaliCumlesi', () {
+    test('Türkçede servisin mesajını aynen kullanır', () {
+      expect(AiCoachSystem.novaKapaliCumlesi(NovaDili.turkce, ClaudeServisi.modelYokMesaji), ClaudeServisi.modelYokMesaji);
+    });
+
+    test('İngilizcede Türkçe mesajı karıştırmaz, ne yapılacağını söyler ve ham hata içermez', () {
+      final cumle = AiCoachSystem.novaKapaliCumlesi(NovaDili.ingilizce, ClaudeServisi.anahtarGecersizMesaji);
+      expect(cumle, isNot(contains('Yapay')));
+      expect(cumle, isNot(contains('eğitmen')));
+      expect(cumle, contains('new version'));
+      expect(cumle, contains('teacher'));
+      expect(RegExp(r'error|api|key|http', caseSensitive: false).hasMatch(cumle), isFalse);
+    });
+  });
+
   group('Nova dili ayarı', () {
     test('saklanan kod dile çevrilir; bilinmeyen değer Türkçe sayılır', () {
       expect(novaDiliCoz('tr'), NovaDili.turkce);
@@ -104,6 +119,7 @@ void main() {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
     Map<String, dynamic> gonderilen(http.Request istek) => jsonDecode(utf8.decode(istek.bodyBytes)) as Map<String, dynamic>;
+    final String ingilizceKapali = AiCoachSystem.novaKapaliCumlesi(NovaDili.ingilizce, 'Türkçe mesaj');
 
     test('seçili dil Claude isteğine yansır', () async {
       final List<Map<String, dynamic>> istekler = [];
@@ -151,14 +167,34 @@ void main() {
       expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), contains('keep pushing forward'));
     });
 
-    test('geçersiz anahtar gibi kalıcı hatada gerçek nedeni söyler', () async {
+    test('geçersiz anahtar gibi kalıcı hatada ne yapılacağını seçili dilde söyler', () async {
       final servis = ClaudeServisi(anahtar: 'k', istemci: MockClient((_) async => http.Response('{}', 401)));
-      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), contains('API key is invalid'));
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ClaudeServisi.anahtarGecersizMesaji);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ingilizceKapali);
     });
 
-    test('anahtar yoksa bunu açıkça söyler', () async {
-      final servis = ClaudeServisi(anahtar: '', istemci: MockClient((_) async => http.Response('{}', 200)));
-      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), contains('ANTHROPIC_API_KEY'));
+    test('tanınmayan hatada sunucunun ham metnini göstermez', () async {
+      const govde = '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low."}}';
+      final servis = ClaudeServisi(anahtar: 'k', istemci: MockClient((_) async => http.Response(govde, 400)));
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ClaudeServisi.genelHataMesaji);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ingilizceKapali);
+    });
+
+    test('anahtar yoksa istek atmaz, bunu seçili dilde söyler', () async {
+      var istekSayisi = 0;
+      final servis = ClaudeServisi(
+        anahtar: '',
+        istemci: MockClient((_) async {
+          istekSayisi++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ClaudeServisi.anahtarYokMesaji);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ingilizceKapali);
+      expect(istekSayisi, 0);
     });
   });
 }

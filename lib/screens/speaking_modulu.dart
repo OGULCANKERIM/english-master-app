@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
 import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
+import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
 import '../services/ai_coach_system.dart';
 
@@ -21,19 +23,34 @@ part 'speaking/konusma_panelleri.dart';
 part 'speaking/konusma_vitrini.dart';
 part 'speaking/sohbet_gorunumu.dart';
 
+/// İpucu isteğinin sistem metnine eklenen güvenlik cümlesi. Öğretmen yanıtlarındaki Türkçe
+/// kural (konusmaGuvenlikKurali) öğretmen rolüne yazılmıştır; ipucu isteği ayrı bir İngilizce
+/// istem olduğu için aynı korumanın kısa İngilizce karşılığı kullanılır.
+const String ipucuGuvenlikKurali =
+    "The student may be a minor: never suggest romantic, sexual or insulting sentences; keep suggestions about the topic.";
+
 // ==========================================
-// YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 5 MOD)
+// YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 3 KARAKTER)
 // ==========================================
 class KonusmaPratigiEkrani extends StatefulWidget {
-  const KonusmaPratigiEkrani({super.key});
+  const KonusmaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
+
+  /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir; verilmezse
+  /// uygulamanın tekil nesneleri kullanılır.
+  final stt.SpeechToText? konusmaTanima;
+  final ClaudeServisi? claude;
 
   @override
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
 }
 
 class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
-  final stt.SpeechToText _speechToText = stt.SpeechToText();
+  late final stt.SpeechToText _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
   bool _speechHazir = false;
+  // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle
+  // bağlanır, ekran kapanırken bırakılır (bkz. core/konusma_tanima.dart).
+  late final KonusmaDinleyicileri _dinleyiciler = _dinleyicileriKur();
+  ClaudeServisi get _claude => widget.claude ?? ClaudeServisi.varsayilan;
   late FlutterTts _flutterTts;
   bool _isListening = false;
   // Yazı kutusu: sesle söylenen de buraya yazılır, istenirse elle düzeltilip gönderilir.
@@ -44,6 +61,11 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   final ValueNotifier<double> _sesDuzeyi = ValueNotifier<double>(0);
   // Bir dinleme parçası sürüyor mu (aynı parçanın bitişi iki kez işlenmesin diye).
   bool _parcaAcik = false;
+  // Süren parçada sessizliği izler: parça başlayınca ve her sonuçta yeniden kurulur
+  // (bkz. core/konusma_tanima.dart, sessizlikSuresi).
+  Timer? _sessizlikSayaci;
+  // Sessizlik dolduğu için parça kapatıldı, telefonun "bitti" demesi bekleniyor.
+  bool _parcaKapatiliyor = false;
   // Durdurulduktan sonra gelen son sonucu kaçırmamak için kısa bekleme süresi.
   bool _sonlandiriliyor = false;
   // Konuşma bitince mesaj kendiliğinden gönderilsin mi (kapalıysa önce düzeltilebilir).
@@ -69,7 +91,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
 
-  String _seciliAiModu = "toxic";
+  // İlk açılışta ve kayıtlı karakter artık yoksa (kaldırılan "toxic" / "flirt") kullanılan karakter.
+  static const String _varsayilanAiModu = "classic";
+  String _seciliAiModu = _varsayilanAiModu;
   String _seciliSesProfili = "m_us_deep";
 
   // Cihazdan çekilecek gerçek farklı ses dosyaları
@@ -104,6 +128,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       // bir sohbet eski kayıtların üzerine yazardı.
       _sohbetleriYukle(prefs);
 
+      // Kayıtlı karakter kaldırılmışsa varsayılan karakter kalır.
       String? kayitliMod = prefs.getString('aiMode');
       if (kayitliMod != null && _aiModlari.containsKey(kayitliMod)) _seciliAiModu = kayitliMod;
 
@@ -198,17 +223,25 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _dinlemeyiIptalEt();
     _flutterTts.stop();
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
+    final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
     setState(() {
       _konuSecimEkraninda = false;
       // Sohbet kendi konusu, karakteri ve seviyesiyle açılır; eski kayıtlarda bunlar yoksa
       // ekrandaki seçimler kalır.
       if (kayit.konu.isNotEmpty) _seciliKonu = kayit.konu;
-      if (_aiModlari.containsKey(kayit.mod)) _seciliAiModu = kayit.mod;
+      if (karakterVar) {
+        _seciliAiModu = kayit.mod;
+      } else if (kayit.mod.isNotEmpty) {
+        // Sohbetin karakteri kaldırılmış: varsayılan karakterle sürer.
+        _seciliAiModu = _varsayilanAiModu;
+      }
       if (_seviyeler.contains(kayit.seviye)) _seciliSeviye = kayit.seviye;
       _aiDusunuyor = false;
       _yazi.clear();
-      _aktifSistem = kayit.sistem.isNotEmpty ? kayit.sistem : _sistemMetni();
+      // Kaldırılan bir karakterin sohbeti o karakterin metniyle değil, güncel metinle sürer;
+      // güvenlik kuralından önce kaydedilmiş sohbetlere kural eklenir.
+      _aktifSistem = eskiSohbetSistemi(kayitli: kayit.sistem, karakterVar: karakterVar, guncel: _sistemMetni());
       _mesajlar
         ..clear()
         ..addAll(kayit.mesajlar.map((m) => Map<String, String>.from(m)));
@@ -243,7 +276,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "assistant", "content": rastgeleMesaj});
 
     _mesajEkle("AI", rastgeleMesaj);
-    if (!ClaudeServisi.varsayilan.anahtarVar) _mesajEkle("Hata", ClaudeServisi.anahtarYokMesaji);
+    if (!_claude.anahtarVar) _mesajEkle("Hata", ClaudeServisi.anahtarYokMesaji);
     _sesliOku(rastgeleMesaj);
   }
 
@@ -261,7 +294,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     }
     setState(() => mesaj["ceviriGoster"] = "yukleniyor");
     try {
-      final String ceviri = await ClaudeServisi.varsayilan.sor(
+      final String ceviri = await _claude.sor(
         sistem: "You are a translator. Translate the user's English text into natural Turkish. Reply with only the translation, nothing else.",
         istem: metin,
         maxTokens: 800,
@@ -280,23 +313,29 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   Future<void> _ipucuIste() async {
     if (_aiDusunuyor || _ipucuBekleniyor || !gecmisGecerli(_sohbetGecmisi)) return;
     setState(() => _ipucuBekleniyor = true);
-    String ipuclari;
+    String? ipuclari;
+    String? hata;
     try {
       // Konuşmanın tamamı tek bir metin olarak verilir; böylece sohbetin kendi akışı bozulmaz.
       final String dokum = konusmaDokumu(_sohbetGecmisi);
-      ipuclari = await ClaudeServisi.varsayilan.sor(
-        sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. Plain text only, no markdown.",
+      ipuclari = await _claude.sor(
+        sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. $ipucuGuvenlikKurali Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",
         maxTokens: 400,
       );
     } on ClaudeHatasi catch (e) {
-      ipuclari = e.kullaniciMesaji;
+      hata = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("İpucu hatası: $e");
-      ipuclari = "Bağlantı sorunu oluştu.";
+      hata = ClaudeServisi.genelHataMesaji;
     }
     if (!mounted) return;
     setState(() => _ipucuBekleniyor = false);
+    // İpucu alınamadıysa hata, "You can say:" penceresinde ipucu gibi gösterilmez.
+    if (ipuclari == null) {
+      _uyar(hata ?? ClaudeServisi.genelHataMesaji);
+      return;
+    }
     _ipucuPenceresiniGoster(ipuclari);
   }
 
@@ -347,7 +386,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "user", "content": mesaj.trim()});
     String? hata;
     try {
-      final yanit = await ClaudeServisi.varsayilan.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
+      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
       if (!guncel()) return;
       _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
       _mesajEkle("AI", yanit.metin);
@@ -356,7 +395,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       hata = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("AI hatası: $e");
-      hata = "Error: Connection problem. Please check your internet.";
+      hata = ClaudeServisi.genelHataMesaji;
     }
     if (!guncel()) return;
     if (hata != null) {
@@ -373,6 +412,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     // Ekrandan çıkınca sohbet saklanır; öğretmen konuşmaya ve mikrofon dinlemeye devam etmez.
     _acikSohbetiSakla();
     _sohbetNo++;
+    _dinleyiciler.birak(_speechToText);
+    _sessizlikSayaci?.cancel();
     _speechToText.cancel();
     _flutterTts.stop();
     _yazi.dispose();

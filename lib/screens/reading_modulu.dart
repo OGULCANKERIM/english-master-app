@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/claude_servisi.dart';
+import '../core/dikte.dart';
 import '../core/globals.dart';
+import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
 import '../services/ai_coach_system.dart';
 
@@ -17,6 +22,13 @@ import '../services/ai_coach_system.dart';
   return (skor: skor, geribildirim: (veri['geribildirim'] ?? '').toString().trim());
 }
 
+/// Konuşma tanıma kurulamadığında (mikrofon izni verilmedi ya da telefonda konuşma tanıma yok)
+/// Reading ekranında duran açıklama.
+const String mikrofonKurulamadiMesaji =
+    "Mikrofon kullanılamıyor. İzin vermediysen Telefon Ayarları > Uygulamalar > English Master > İzinler "
+    "bölümünden mikrofona izin ver, sonra mikrofona yeniden dokun. İzin verdiysen telefonunda Google'ın "
+    "konuşma tanıması kurulu olmayabilir. Bu arada metni hoparlör düğmesiyle dinleyebilirsin.";
+
 /// Metni cümlelere böler (. ! ? sonrasındaki boşluklardan).
 List<String> cumlelereBol(String metin) {
   return metin.trim().split(RegExp(r'(?<=[.!?])\s+')).map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
@@ -26,7 +38,12 @@ List<String> cumlelereBol(String metin) {
 // YAPAY ZEKA DESTEKLİ OKUMA (READING) EKRANI (TOK VE YUMUŞAK ERKEK SESİ)
 // ==========================================
 class OkumaPratigiEkrani extends StatefulWidget {
-  const OkumaPratigiEkrani({super.key});
+  const OkumaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
+
+  /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir;
+  /// verilmezse uygulamanın tekil nesneleri kullanılır.
+  final stt.SpeechToText? konusmaTanima;
+  final ClaudeServisi? claude;
 
   @override
   State<OkumaPratigiEkrani> createState() => _OkumaPratigiEkraniState();
@@ -35,6 +52,11 @@ class OkumaPratigiEkrani extends StatefulWidget {
 class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   late FlutterTts _flutterTts;
   late stt.SpeechToText _speechToText;
+  // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle bağlanır,
+  // ekran kapanırken bırakılır (bkz. core/konusma_tanima.dart).
+  late final KonusmaDinleyicileri _dinleyiciler = KonusmaDinleyicileri(durum: _durumGeldi, hata: _hataGeldi);
+
+  ClaudeServisi get _claude => widget.claude ?? ClaudeServisi.varsayilan;
 
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
@@ -48,6 +70,28 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   bool _isSpeaking = false;
 
   bool _sttHazirMi = false;
+  String? _yerelKimlik;
+  // Mikrofon açılırken (izin penceresi dahil) gelen ikinci dokunuş yok sayılır.
+  bool _mikrofonAciliyor = false;
+  // Mikrofon kullanılamıyorsa ekranda duran açıklama; mikrofon açılınca kalkar.
+  String? _mikrofonSorunu;
+  // Okuma parça parça dinlenir: telefon kısa bir sessizlikte dinlemeyi bitirir, öğrenci nefes
+  // alınca okuma yarıda kesilmesin diye yeni parça başlatılır. Parçalar burada toplanır.
+  final DikteMetni _dikte = DikteMetni();
+  // Bir dinleme parçası sürüyor mu (aynı parçanın bitişi iki kez işlenmesin diye).
+  bool _parcaAcik = false;
+  // Süren parçada telefondan en az bir sonuç geldi mi.
+  bool _parcadaSonucVar = false;
+  // Süren parçada sessizliği izler: parça başlayınca ve her sonuçta yeniden kurulur
+  // (bkz. core/konusma_tanima.dart, sessizlikSuresi).
+  Timer? _sessizlikSayaci;
+  // Sessizlik dolduğu için parça kapatıldı, telefonun "bitti" demesi bekleniyor.
+  bool _parcaKapatiliyor = false;
+  // Kayıt durduruldu, son sonuç bekleniyor.
+  bool _sonlandiriliyor = false;
+  Completer<void>? _bitisBekleyen;
+  // Her yeni kayıtta ve iptalde artar; eski kaydın geç gelen bildirimleri yok sayılır.
+  int _dinlemeNo = 0;
   int _metinIstegi = 0; // en son başlatılan metin isteği; eskiler yok sayılır
   bool _metinHatasi = false; // metin üretilemedi: ekranda pratik kartı yerine hata gösterilir
 
@@ -57,7 +101,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   void initState() {
     super.initState();
     _flutterTts = FlutterTts();
-    _speechToText = stt.SpeechToText();
+    _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
     _sistemleriHazirla();
     _seviyeyiCekVeBasla();
   }
@@ -116,36 +160,79 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     _flutterTts.setStartHandler(() { if (mounted) setState(() => _isSpeaking = true); });
     _flutterTts.setCompletionHandler(() { if (mounted) setState(() { _isSpeaking = false; _aktifOkumaIndex = null; }); });
     _flutterTts.setCancelHandler(() { if (mounted) setState(() { _isSpeaking = false; _aktifOkumaIndex = null; }); });
+    // Mikrofon (konuşma tanıma) burada kurulmaz: izin ilk mikrofon dokunuşunda sorulur.
+  }
 
-    // 2. STT (MİKROFON) KURULUMU
-    try {
-      _sttHazirMi = await _speechToText.initialize(
-        onStatus: (status) {
-          if ((status == 'done' || status == 'notListening') && _aktifDinlemeIndex != null) {
-            int indexKopya = _aktifDinlemeIndex!;
-            String okunan = (_kullaniciVerileri[indexKopya]?['okuma'] ?? "").toString();
-
-            if (mounted) setState(() => _aktifDinlemeIndex = null);
-
-            if (okunan.isNotEmpty && okunan != "Listening...") {
-              _okumayiDegerlendir(indexKopya);
-            }
-          }
-        },
-        onError: (errorNotification) {
-          debugPrint("Mikrofon Hatası: $errorNotification");
-          if (mounted) setState(() => _aktifDinlemeIndex = null);
-        },
-      );
-    } catch (e) {
-      debugPrint("STT Başlatılamadı: $e");
+  /// Konuşma tanımayı ilk mikrofon dokunuşunda kurar; mikrofon izni o zaman sorulur.
+  /// Kurulamadıysa her dokunuşta yeniden dener: izin sonradan verilince ekrandan çıkıp
+  /// girmek gerekmez.
+  Future<bool> _konusmayiHazirla() async {
+    if (!_sttHazirMi) {
+      try {
+        _sttHazirMi = await _speechToText.initialize(onStatus: _dinleyiciler.durum, onError: _dinleyiciler.hata);
+      } catch (e) {
+        debugPrint("STT Başlatılamadı: $e");
+      }
+      // Kurulum sürerken (izin penceresi açıkken) ekran kapandıysa dinleyici bağlanmaz.
+      if (!mounted) return false;
     }
+    if (_sttHazirMi) {
+      // Telefondaki İngilizce seçilir; yoksa ya da telefon dil listesini vermezse en_US istenir
+      // (telefonun varsayılan dili Türkçe olabilir, okuma Türkçe dinlenmemeli). Sonuç uygulama
+      // boyunca saklanır; telefon yanıt vermese de mikrofon en çok bir kez, 2 sn bekler.
+      _yerelKimlik = await ingilizceDinlemeDili(_speechToText);
+      if (!mounted) return false;
+    }
+    // Konuşma tanımayı başka bir ekran daha önce kurduysa initialize dinleyicileri kaydetmez;
+    // araya başka bir ekran da girmiş olabilir. Bu yüzden her dinlemeden önce elle bağlanır.
+    _dinleyiciler.bagla(_speechToText);
+    return _sttHazirMi;
+  }
+
+  void _durumGeldi(String durum) {
+    if (durum != 'done') return;
+    // Kayıt sürüyorsa telefon kısa bir sessizlikte parçayı kendiliğinden bitirmiştir.
+    if (!_sonlandiriliyor) {
+      _parcaBitti();
+      return;
+    }
+    // Kayıt durdurulmuş, son sonuç bekleniyor. Parçada sonuç geldiyse "done" son sonuçtan
+    // sonra gelir: beklenen bitiştir. Henüz hiç sonuç gelmediyse telefon "done"ı hemen,
+    // son sonucu ise ondan sonra yollar; o durumda bitişi son sonuç (ya da süre) haber verir.
+    if (_parcadaSonucVar) _bitisiHaberVer();
+  }
+
+  void _bitisiHaberVer() {
+    final Completer<void>? bekleyen = _bitisBekleyen;
+    if (bekleyen != null && !bekleyen.isCompleted) bekleyen.complete();
+  }
+
+  void _hataGeldi(SpeechRecognitionError hata) {
+    debugPrint("Konuşma tanıma hatası: ${hata.errorMsg}");
+    if (_aktifDinlemeIndex == null) return;
+    if (sessizlikHatasiMi(hata.errorMsg)) {
+      _parcaBitti();
+      return;
+    }
+    final String? mesaj = konusmaHatasiMesaji(hata.errorMsg);
+    if (mesaj == null) return;
+    // Hata alan parçanın "done" bildirimi beklenmez.
+    _parcaAcik = false;
+    if (izinHatasiMi(hata.errorMsg) && mounted) setState(() => _mikrofonSorunu = mesaj);
+    _dinlemeyiBitir(hataMesaji: mesaj);
+  }
+
+  void _uyar(String mesaj) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mesaj), duration: const Duration(seconds: 4)));
   }
 
   Future<void> _yeniMetinUret() async {
     final int istek = ++_metinIstegi;
+    _dinlemeyiIptalEt();
     try { await _flutterTts.stop(); } catch (_) {}
-    try { await _speechToText.stop(); } catch (_) {}
     if (!mounted) return;
 
     setState(() {
@@ -163,7 +250,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     List<String> yeniCumleler = [];
     bool hata = false;
     try {
-      final String gelenMetin = await ClaudeServisi.varsayilan.sor(
+      final String gelenMetin = await _claude.sor(
         sistem: "You write short reading passages for English learners. Reply with the passage only: no title, no explanations, no markdown.",
         istem: "Write a short, interesting reading passage (about 40-50 words) in English. The vocabulary and grammar MUST be strictly at the $_seciliSeviye level. Only give me the text, no titles, no explanations.",
         maxTokens: 600,
@@ -175,7 +262,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       hata = true;
     } catch (e) {
       debugPrint("Okuma metni üretilemedi: $e");
-      yeniMetin = "Connection error.";
+      yeniMetin = ClaudeServisi.genelHataMesaji;
       hata = true;
     }
 
@@ -209,64 +296,237 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     try { await _flutterTts.speak(okunacakMetin); } catch (e) { debugPrint("Okuma hatası: $e"); }
   }
 
-  void _mikrofonuTetikle(int index) async {
-    if (!_sttHazirMi) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Mikrofon başlatılamadı. İzinleri kontrol edin."), backgroundColor: Colors.redAccent));
-      return;
-    }
-
-    if (_isSpeaking) {
-      try { await _flutterTts.stop(); } catch (_) {}
-      if (!mounted) return;
-      setState(() => _isSpeaking = false);
-      await Future.delayed(const Duration(milliseconds: 300));
-    }
-
+  // Mikrofona dokunma: dinlemiyorsa kaydı başlatır; aynı mikrofona ikinci dokunuş kaydı
+  // durdurur ve okumayı değerlendirir.
+  Future<void> _mikrofonuTetikle(int index) async {
+    if (_mikrofonAciliyor || _sonlandiriliyor) return;
+    // Bu kartın okuması değerlendirilirken gelen dokunuş yok sayılır: yeni kayıt okumayı siler,
+    // yoldaki değerlendirme de boşa giderdi. Kart yenile düğmesiyle sıfırlanabilir.
+    if (_kullaniciVerileri[index]?['degerlendiriliyor'] == true) return;
     if (_aktifDinlemeIndex == index) {
-      try { await _speechToText.stop(); } catch (_) {}
+      await _dinlemeyiBitir();
       return;
     }
 
-    if (_aktifDinlemeIndex != null) {
-      try { await _speechToText.stop(); } catch (_) {}
-      await Future.delayed(const Duration(milliseconds: 300));
-    }
-    // Beklerken ekran kapandıysa mikrofon açılmaz.
-    if (!mounted) return;
-
-    setState(() {
-      _aktifDinlemeIndex = index;
-      _kullaniciVerileri[index] = {
-        'okuma': 'Listening...',
-        'degerlendiriliyor': false,
-        'geribildirim': '',
-        'skor': 0
-      };
-    });
-
+    _mikrofonAciliyor = true;
+    final int metinNo = _metinIstegi;
     try {
-      await _speechToText.listen(
-      onResult: (result) {
-        if (mounted && _kullaniciVerileri[index] != null) setState(() { _kullaniciVerileri[index]!['okuma'] = result.recognizedWords; });
-      },
-      localeId: "en_US",
-      pauseFor: const Duration(seconds: 4),
-      listenFor: const Duration(seconds: 60),
-      listenOptions: stt.SpeechListenOptions(cancelOnError: true, partialResults: true),
-      );
+      // Başka bir kart dinleniyorsa önce o bitirilir ve değerlendirilir.
+      if (_aktifDinlemeIndex != null) await _dinlemeyiBitir();
+      if (!mounted) return;
+
+      // Mikrofon izni ekran açılırken değil, burada (ilk dokunuşta) sorulur.
+      final bool hazir = await _konusmayiHazirla();
+      if (!mounted) return;
+      if (!hazir) {
+        // Açıklama ekranda kalır; öğrenci izni verip yeniden dokununca kurulum yeniden denenir.
+        if (_mikrofonSorunu != null) _uyar("Mikrofon hâlâ açılamadı. Yukarıdaki adımları dene.");
+        setState(() => _mikrofonSorunu = mikrofonKurulamadiMesaji);
+        return;
+      }
+
+      // Öğretmen okurken dinlemeye başlanırsa mikrofon öğretmenin sesini yazar.
+      if (_isSpeaking) {
+        try { await _flutterTts.stop(); } catch (_) {}
+        if (!mounted) return;
+        setState(() => _isSpeaking = false);
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      // Beklerken ekran kapandıysa ya da metin değiştiyse mikrofon açılmaz.
+      if (!mounted || metinNo != _metinIstegi) return;
+
+      _dinlemeNo++;
+      _dikte.basla('');
+      setState(() {
+        _mikrofonSorunu = null;
+        _aktifDinlemeIndex = index;
+        _kullaniciVerileri[index] = {
+          'okuma': 'Listening...',
+          'degerlendiriliyor': false,
+          'geribildirim': '',
+          'skor': 0
+        };
+      });
+    } finally {
+      _mikrofonAciliyor = false;
+    }
+
+    final int buDinleme = _dinlemeNo;
+    try {
+      await _parcayiDinle();
     } catch (e) {
       debugPrint("Mikrofon dinleyemedi: $e");
-      if (mounted) setState(() => _aktifDinlemeIndex = null);
+      if (!mounted || buDinleme != _dinlemeNo) return;
+      _parcaAcik = false;
+      _sessizlikSayaci?.cancel();
+      setState(() {
+        _aktifDinlemeIndex = null;
+        _kullaniciVerileri.remove(index);
+      });
+      _uyar("Mikrofon başlatılamadı. Tekrar dene.");
     }
+  }
+
+  /// Bir dinleme parçası başlatır. Öğrenci durdurana ya da susana kadar parçalar art arda
+  /// eklenir; böylece uzun metinde nefes almak için durmak okumayı yarıda kesmez.
+  Future<void> _parcayiDinle() async {
+    final int buDinleme = _dinlemeNo;
+    final int? index = _aktifDinlemeIndex;
+    _parcaAcik = true;
+    _parcadaSonucVar = false;
+    _parcaKapatiliyor = false;
+    await _speechToText.listen(
+      onResult: (sonuc) {
+        // Başka kayda geçildiyse ya da değerlendirme başladıysa geç gelen sonuç yok sayılır.
+        if (!mounted || buDinleme != _dinlemeNo) return;
+        if (_aktifDinlemeIndex == null && !_sonlandiriliyor) return;
+        final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
+        if (kayit == null) return;
+        _parcadaSonucVar = true;
+        // Söz geliyor: sessizlik süresi baştan başlar.
+        if (_parcaAcik && !_sonlandiriliyor) _sessizligiIzle(buDinleme);
+        _dikte.parcaGuncelle(sonuc.recognizedWords);
+        if (_dikte.metin.isNotEmpty) setState(() => kayit['okuma'] = _dikte.metin);
+        // Durdurulan kaydın beklenen son sonucu geldi.
+        if (_sonlandiriliyor && sonuc.finalResult) _bitisiHaberVer();
+      },
+      localeId: _yerelKimlik,
+      // pauseFor / listenFor bilerek verilmez: eklentinin bu zamanlayıcıları parçalar arasında
+      // birikip okumayı yarıda kesiyor. Sessizliği aşağıdaki sayaç izler.
+      listenOptions: stt.SpeechListenOptions(
+        partialResults: true,
+        listenMode: stt.ListenMode.dictation,
+        cancelOnError: false,
+      ),
+    );
+    // Beklerken kayıt bitmediyse ve parça hâlâ açıksa sessizlik izlenmeye başlar.
+    if (mounted && buDinleme == _dinlemeNo && _aktifDinlemeIndex != null && _parcaAcik) _sessizligiIzle(buDinleme);
+  }
+
+  void _sessizligiIzle(int buDinleme) {
+    _sessizlikSayaci?.cancel();
+    _sessizlikSayaci = Timer(sessizlikSuresi, () => _sessizlikDoldu(buDinleme));
+  }
+
+  /// Süren parçada [sessizlikSuresi] boyunca hiçbir sonuç gelmedi: parça kapatılır. Telefon
+  /// "bitti" deyince _parcaBitti karar verir: parçada söz varsa dinleme yeni parçayla sürer,
+  /// parça boşsa öğrenci susmuştur ve okuma değerlendirilir.
+  void _sessizlikDoldu(int buDinleme) {
+    if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null || !_parcaAcik) return;
+    if (_parcaKapatiliyor) {
+      // Parça kapatıldı ama telefon "bitti" demedi (ya da dinlemeyi hiç başlatmadı):
+      // mikrofon açık görünüp kalmasın diye kayıt burada bitirilir.
+      _dinlemeyiBitir();
+      return;
+    }
+    _parcaKapatiliyor = true;
+    _sessizligiIzle(buDinleme);
+    _speechToText.stop().catchError((Object e) { debugPrint("Parça kapatılamadı: $e"); });
+  }
+
+  /// Telefon bir parçayı bitirdiğinde çağrılır: söz varsa dinleme yeni parçayla sürer; parça
+  /// boş geçtiyse öğrenci susmuş demektir, okuma değerlendirilir.
+  Future<void> _parcaBitti() async {
+    if (_aktifDinlemeIndex == null || !_parcaAcik) return;
+    _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
+    final int buDinleme = _dinlemeNo;
+    if (_dikte.parcayiBitir()) {
+      // Biten parçanın gecikmeli bildirimleri yeni parçayla karışmasın diye kısa bir ara verilir.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    } else {
+      // Parça sonuçsuz bitti. Telefon bunun nedenini (izin, internet, dil paketi) "bitti"
+      // bildiriminden sonra yollar; dinleme hemen kapatılırsa o hata kaybolur. Kapatmadan kısa
+      // süre beklenir: gerçek bir hata gelirse _hataGeldi kaydı kendi mesajıyla bitirir.
+      await Future<void>.delayed(bosParcaHataBeklemesi);
+      if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null) return;
+      // Beklerken parçanın geç kalan sonucu geldiyse parça boş değildi, dinleme sürer;
+      // gelmediyse öğrenci susmuştur.
+      if (!_dikte.parcayiBitir()) {
+        await _dinlemeyiBitir();
+        return;
+      }
+    }
+    if (!mounted || buDinleme != _dinlemeNo || _aktifDinlemeIndex == null) return;
+    try {
+      await _parcayiDinle();
+    } catch (e) {
+      debugPrint("Dinleme sürdürülemedi: $e");
+      _parcaAcik = false;
+      await _dinlemeyiBitir();
+    }
+  }
+
+  // Hem "durdur" dokunuşu hem de boş geçen parça buraya gelir: kayıt kapanır, bir şey
+  // okunduysa değerlendirilir. [hataMesaji] verilirse (internet yok vb.) okuma yarım kalmıştır;
+  // değerlendirilmez, mesaj gösterilir.
+  Future<void> _dinlemeyiBitir({String? hataMesaji}) async {
+    final int? index = _aktifDinlemeIndex;
+    if (index == null) return;
+    final int buDinleme = _dinlemeNo;
+    final bool parcaSuruyordu = _parcaAcik;
+    _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
+    _sonlandiriliyor = true;
+    final Completer<void> bitis = _bitisBekleyen = Completer<void>();
+    if (mounted) {
+      setState(() {
+        _aktifDinlemeIndex = null;
+        if (hataMesaji == null) _kullaniciVerileri[index]?['degerlendiriliyor'] = true;
+      });
+    }
+    try { await _speechToText.stop(); } catch (e) { debugPrint("Dinleme durdurulamadı: $e"); }
+    // Süren parçanın son sonucu durdurduktan biraz sonra gelir; yarım metin puanlanmasın diye
+    // telefon "bitti" diyene kadar (en çok 2,5 sn) beklenir. Parçada henüz hiç sonuç gelmediyse
+    // (öğrenci okur okumaz durdurdu) telefon "bitti"yi hemen der, sözü ardından yollar; söz
+    // kaybolmasın diye o durumda son sonuç kısa bir süre (en çok 0,8 sn) beklenir.
+    if (parcaSuruyordu) {
+      final Duration enCok = Duration(milliseconds: _parcadaSonucVar ? 2500 : 800);
+      await bitis.future.timeout(enCok, onTimeout: () {});
+    }
+    // Bu arada kayıt iptal edildiyse (yeni metin, kart sıfırlama, çıkış) yapılacak bir şey yoktur.
+    if (!mounted || buDinleme != _dinlemeNo) return;
+    _sonlandiriliyor = false;
+    _bitisBekleyen = null;
+    _dikte.parcayiBitir();
+    final String okunan = _dikte.metin;
+    final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
+    if (kayit == null) return;
+    if (okunan.isEmpty) {
+      // Hiçbir şey duyulmadı: kart eski hâline döner, öğrenci uyarılır.
+      setState(() => _kullaniciVerileri.remove(index));
+      _uyar(hataMesaji ?? konusmaHatasiMesaji('error_no_match')!);
+      return;
+    }
+    setState(() {
+      kayit['okuma'] = okunan;
+      kayit['degerlendiriliyor'] = false;
+    });
+    if (hataMesaji != null) {
+      _uyar(hataMesaji);
+      return;
+    }
+    // Değerlendirme beklenmez: öğrenci bu arada başka bir kartı kaydetmeye başlayabilir.
+    unawaited(_okumayiDegerlendir(index));
+  }
+
+  // Kaydı, okunanı değerlendirmeden keser (yeni metin, kartı sıfırlama, ekrandan çıkış).
+  void _dinlemeyiIptalEt() {
+    _dinlemeNo++;
+    _parcaAcik = false;
+    _sessizlikSayaci?.cancel();
+    _sonlandiriliyor = false;
+    final Completer<void>? bekleyen = _bitisBekleyen;
+    _bitisBekleyen = null;
+    if (bekleyen != null && !bekleyen.isCompleted) bekleyen.complete();
+    _aktifDinlemeIndex = null;
+    _speechToText.cancel().catchError((Object e) { debugPrint("Dinleme iptal edilemedi: $e"); });
   }
 
   void _cumleyiSifirla(int index) {
     setState(() {
       _kullaniciVerileri.remove(index);
-      if (_aktifDinlemeIndex == index) {
-        _speechToText.stop();
-        _aktifDinlemeIndex = null;
-      }
+      if (_aktifDinlemeIndex == index) _dinlemeyiIptalEt();
     });
   }
 
@@ -283,7 +543,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     int skor = 0;
     bool basarili = false;
     try {
-      final Map<String, dynamic> yanit = await ClaudeServisi.varsayilan.jsonIste(
+      final Map<String, dynamic> yanit = await _claude.jsonIste(
         sistem: "You are an encouraging English pronunciation teacher. You compare what a student read aloud (speech-to-text output) with the original text.",
         istem: """
 I am an English student at $_seciliSeviye level.
@@ -297,13 +557,13 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
       );
       final sonuc = okumaDegerlendirmesiniCoz(yanit);
       skor = sonuc.skor;
-      geriBildirim = sonuc.geribildirim.isEmpty ? "Could not get feedback." : sonuc.geribildirim;
+      geriBildirim = sonuc.geribildirim.isEmpty ? ClaudeServisi.bosYanitMesaji : sonuc.geribildirim;
       basarili = sonuc.geribildirim.isNotEmpty;
     } on ClaudeHatasi catch (e) {
       geriBildirim = e.kullaniciMesaji;
     } catch (e) {
       debugPrint("Okuma değerlendirilemedi: $e");
-      geriBildirim = "Connection problem.";
+      geriBildirim = ClaudeServisi.genelHataMesaji;
     }
 
     // Kart bu arada sıfırlandıysa ya da metin değiştiyse sonucu yazma.
@@ -313,7 +573,8 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
       kayit['geribildirim'] = geriBildirim;
       kayit['degerlendiriliyor'] = false;
     });
-    if (basarili) {
+    // Öğrenci bu arada başka bir kartı kaydediyorsa geri bildirim seslendirilmez (mikrofon onu yazardı).
+    if (basarili && _aktifDinlemeIndex == null) {
       try { await _flutterTts.speak(geriBildirim); } catch (e) { debugPrint("Okuma hatası: $e"); }
     }
   }
@@ -321,7 +582,10 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
   @override
   void dispose() {
     _flutterTts.stop();
-    _speechToText.stop();
+    // Ekrandan çıkınca mikrofon dinlemeye devam etmez; yarım okuma değerlendirilmez.
+    // Sessizlik sayacı da burada durur.
+    _dinlemeyiIptalEt();
+    _dinleyiciler.birak(_speechToText);
     super.dispose();
   }
 
@@ -506,6 +770,26 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                   ],
                 ),
               ),
+
+              if (_mikrofonSorunu != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orangeAccent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.mic_off_rounded, color: Colors.orangeAccent, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(_mikrofonSorunu!, style: GoogleFonts.poppins(color: Colors.white70, fontSize: 13))),
+                    ],
+                  ),
+                ),
 
               Expanded(
                 child: _metinYukleniyor

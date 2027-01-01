@@ -10,6 +10,8 @@ import urllib.request
 
 ANAHTAR = os.environ.get("ANTHROPIC_API_KEY", "")
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
+# GitHub her adima GITHUB_REF verir; surum etiketi "refs/tags/v1.2.0" bicimindedir.
+SURUM_ETIKETI = os.environ.get("GITHUB_REF", "").startswith("refs/tags/v")
 
 
 def dene(ad, max_tokens, ek=None):
@@ -42,7 +44,10 @@ def dene(ad, max_tokens, ek=None):
 
     if kod != 200:
         hata = (veri.get("error") or {}) if isinstance(veri, dict) else {}
-        print(f"::error title=Claude {ad}::HTTP {kod} {hata.get('type', '')}: {str(hata.get('message', ''))[:300]}")
+        # 401: anahtar reddedildi. Ne yapilacagi, ham hata metninden once acikca yazilir.
+        aciklama = ("Anahtarin suresi dolmus ya da gecersiz; GitHub Secret ANTHROPIC_API_KEY degerini yenile "
+                    "(Settings > Secrets and variables > Actions). " if kod == 401 else "")
+        print(f"::error title=Claude {ad}::{aciklama}HTTP {kod} {hata.get('type', '')}: {str(hata.get('message', ''))[:300]}")
         return False
 
     bloklar = [b.get("type") for b in veri.get("content", [])]
@@ -58,7 +63,13 @@ def dene(ad, max_tokens, ek=None):
 
 
 if not ANAHTAR:
-    # Anahtar yokken de APK derlenir (diger bolumler calisir) ama uyari verilir.
+    if SURUM_ETIKETI:
+        # Surum etiketi sinifa dagitim demektir: yapay zekasi calismayan APK hocaya ve ogrencilere gitmez.
+        print("::error title=Claude anahtari yok::ANTHROPIC_API_KEY secret'i tanimli degil. Surum etiketi "
+              "derlemesi durduruldu: sinifa Reading, Nova ve Voice Studio'su calismayan APK gitmez. "
+              "GitHub > Settings > Secrets and variables > Actions altina ekleyip derlemeyi yeniden baslatin.")
+        sys.exit(1)
+    # Oteki derlemelerde anahtar yokken de APK derlenir (diger bolumler calisir) ama uyari verilir.
     print("::warning title=Claude anahtari yok::ANTHROPIC_API_KEY secret'i tanimli degil; Reading, Nova ve "
           "Voice Studio calismaz. GitHub > Settings > Secrets and variables > Actions altina ekleyin.")
     sys.exit(0)

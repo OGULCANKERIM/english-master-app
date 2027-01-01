@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'hesap_servisi.dart';
 
@@ -24,8 +25,8 @@ String? mesajMetniniHazirla(String metin) {
 }
 
 /// Sohbet belgesine yazılan `sonMesaj` değeri: mesajın ilk [sonMesajOzetSiniri] karakteri.
-String sonMesajOzeti(String temiz) =>
-    temiz.length > sonMesajOzetSiniri ? temiz.substring(0, sonMesajOzetSiniri) : temiz;
+/// Ekranda görünen karakterler sayılır; emoji ortasından kesilmez.
+String sonMesajOzeti(String temiz) => temiz.characters.take(sonMesajOzetSiniri).toString();
 
 /// `sohbetler/{ogrenciId}_{egitmenId}` belgesi.
 class Sohbet {

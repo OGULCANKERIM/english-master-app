@@ -1,12 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'seviye.dart';
 
 /// Haftanın günleri; sıra `DateTime.weekday` ile aynıdır (Pazartesi = 1).
 const List<String> randevuGunleri = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
-
-const List<String> randevuSeviyeleri = ['A1', 'A2', 'B1', 'B2', 'C1'];
 
 /// Eğitmenin kendi eklediği öğrenci ve onun haftalık speaking randevusu.
 /// Kayıtlar eğitmenin cihazında saklanır; öğrencinin uygulamada hesabı olması gerekmez.
@@ -36,7 +37,10 @@ class OgrenciKaydi {
 
   String get gunAdi => randevuGunleri[gun - 1];
   String get saatMetni => '${saat.toString().padLeft(2, '0')}:${dakika.toString().padLeft(2, '0')}';
-  String get basHarf => ad.isEmpty ? '?' : ad.substring(0, 1).toUpperCase();
+
+  /// Avatar yerine gösterilen baş harf. Emoji gibi birden çok kod biriminden oluşan ilk
+  /// karakter bölünmeden alınır; yarım karakter metin çizimini bozar.
+  String get basHarf => ad.isEmpty ? '?' : ad.characters.first.toUpperCase();
 
   /// [simdi]'den sonraki ilk randevu zamanı (şu an süren dakika da sayılır).
   DateTime sonrakiZaman(DateTime simdi) {
@@ -83,7 +87,7 @@ class OgrenciKaydi {
     return OgrenciKaydi(
       id: id,
       ad: ad,
-      seviye: randevuSeviyeleri.contains(seviye) ? seviye : randevuSeviyeleri.first,
+      seviye: seviyeler.contains(seviye) ? seviye : seviyeler.first,
       gun: gun,
       saat: saat,
       dakika: dakika,
@@ -92,10 +96,27 @@ class OgrenciKaydi {
   }
 }
 
-/// İlk açılışta eklenen iki öğrenci; eğitmen bunları düzenleyebilir ya da silebilir.
-List<OgrenciKaydi> ornekOgrenciler() => const [
-      OgrenciKaydi(id: 'ornek-1', ad: 'Elif Kaya', seviye: 'B1', gun: 2, saat: 19, dakika: 0, konu: 'Travel & Culture'),
-      OgrenciKaydi(id: 'ornek-2', ad: 'Can Demir', seviye: 'A2', gun: 4, saat: 20, dakika: 30, konu: 'Small Talk'),
+/// Eski sürümlerin ilk açılışta kendiliğinden eklediği iki örnek kayıt. Artık eklenmez;
+/// yalnızca daha önce kurulmuş telefonlarda kalanları tanıyıp atmak için tutulur.
+const List<OgrenciKaydi> _eskiOrnekler = [
+  OgrenciKaydi(id: 'ornek-1', ad: 'Elif Kaya', seviye: 'B1', gun: 2, saat: 19, dakika: 0, konu: 'Travel & Culture'),
+  OgrenciKaydi(id: 'ornek-2', ad: 'Can Demir', seviye: 'A2', gun: 4, saat: 20, dakika: 30, konu: 'Small Talk'),
+];
+
+bool _ayniKayit(OgrenciKaydi a, OgrenciKaydi b) =>
+    a.id == b.id &&
+    a.ad == b.ad &&
+    a.seviye == b.seviye &&
+    a.gun == b.gun &&
+    a.saat == b.saat &&
+    a.dakika == b.dakika &&
+    a.konu == b.konu;
+
+/// Eski sürümlerin eklediği örnek öğrencileri listeden atar. Eğitmenin düzenlediği örnek
+/// (adı, seviyesi, günü, saati ya da konusu değişmiş) gerçek kayıt sayılır ve kalır.
+List<OgrenciKaydi> eskiOrnekleriAt(Iterable<OgrenciKaydi> ogrenciler) => [
+      for (final ogrenci in ogrenciler)
+        if (!_eskiOrnekler.any((ornek) => _ayniKayit(ornek, ogrenci))) ogrenci,
     ];
 
 /// Öğrencileri en yakın randevudan en uzağa sıralar.
@@ -133,16 +154,11 @@ class RandevuDeposu {
 
   String get _anahtar => 'egitmen_ogrencileri_$egitmenId';
 
-  /// Kayıtlı öğrenciler; hiç kayıt yapılmamışsa iki örnek öğrenci eklenir.
+  /// Kayıtlı öğrenciler; hiç kayıt yapılmamışsa liste boştur. Eski sürümlerden kalan,
+  /// dokunulmamış örnek kayıtlar döndürülmez ve bir sonraki kayıtta telefondan da silinir.
   Future<List<OgrenciKaydi>> yukle() async {
     final prefs = await SharedPreferences.getInstance();
-    final String? kayit = prefs.getString(_anahtar);
-    if (kayit == null) {
-      final ornekler = ornekOgrenciler();
-      await prefs.setString(_anahtar, ogrencileriKodla(ornekler));
-      return ornekler;
-    }
-    return ogrencileriCoz(kayit);
+    return eskiOrnekleriAt(ogrencileriCoz(prefs.getString(_anahtar)));
   }
 
   Future<void> kaydet(Iterable<OgrenciKaydi> ogrenciler) async {

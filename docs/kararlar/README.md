@@ -10,6 +10,7 @@ değişirse yeni bir kayıt yazılır ve eskisinin durumu "yerini … aldı" yap
 | [0002](0002-firebase-auth-ve-firestore.md) | Hesap ve mesajlar için Firebase Authentication ve Firestore | Geçerli |
 | [0003](0003-randevular-telefonda.md) | Speaking randevuları telefonda saklanır | Geçerli, geçici |
 | [0004](0004-apk-ci-da-derlenir.md) | APK'yı GitHub Actions derler ve dağıtır | Geçerli |
+| [0005](0005-kalici-imza-ve-iki-gruplu-dagitim.md) | Kalıcı imza anahtarı; sınıfa sürüm etiketiyle dağıtım | Geçerli |
 
 ## Yeni kayıt
 

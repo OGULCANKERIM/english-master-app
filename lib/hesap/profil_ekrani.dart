@@ -23,22 +23,25 @@ class ProfilEkrani extends StatelessWidget {
       icerik: (context, kullanici) => HesapSayfasi(
         baslik: _baslik,
         // Rol konsoldan değişirse form yeni role göre baştan kurulur.
-        child: _ProfilFormu(key: ValueKey('${kullanici.uid}-${kullanici.rol}'), kullanici: kullanici),
+        child: ProfilFormu(key: ValueKey('${kullanici.uid}-${kullanici.rol}'), kullanici: kullanici),
       ),
     );
   }
 }
 
-class _ProfilFormu extends StatefulWidget {
-  const _ProfilFormu({super.key, required this.kullanici});
+/// Profil formu. Firebase'siz widget testinde doğrudan kurulabilsin diye dışarıya açıktır;
+/// uygulama onu yalnızca [ProfilEkrani] üzerinden gösterir.
+@visibleForTesting
+class ProfilFormu extends StatefulWidget {
+  const ProfilFormu({super.key, required this.kullanici});
 
   final Kullanici kullanici;
 
   @override
-  State<_ProfilFormu> createState() => _ProfilFormuState();
+  State<ProfilFormu> createState() => _ProfilFormuState();
 }
 
-class _ProfilFormuState extends State<_ProfilFormu> {
+class _ProfilFormuState extends State<ProfilFormu> {
   final _formAnahtari = GlobalKey<FormState>();
   late final TextEditingController _ad;
   late final TextEditingController _hedef;
@@ -48,6 +51,8 @@ class _ProfilFormuState extends State<_ProfilFormu> {
   late String _seviye;
   late final Set<String> _gunler;
 
+  // Eğitmende seviye telefondan okunur; okunmadan ya da seçilmeden kaydedilirse yazılmaz.
+  late bool _seviyeHazir;
   bool _kaydediliyor = false;
   bool _cikiliyor = false;
 
@@ -64,6 +69,22 @@ class _ProfilFormuState extends State<_ProfilFormu> {
     _diller = TextEditingController(text: k.diller);
     _seviye = k.seviye;
     _gunler = k.musaitGunler.toSet();
+    _seviyeHazir = !k.egitmenMi;
+    if (k.egitmenMi) {
+      // Eğitmenin belgesindeki seviye onun seçimi değildir; modüllerin kullandığı telefondaki kayıt gösterilir.
+      _seviye = varsayilanSeviye;
+      unawaited(_yerelSeviyeyiYukle());
+    }
+  }
+
+  Future<void> _yerelSeviyeyiYukle() async {
+    final seviye = await yerelSeviye();
+    // Kayıt okunurken bir çipe dokunulduysa o seçim kalır.
+    if (!mounted || _seviyeHazir) return;
+    setState(() {
+      _seviye = seviye;
+      _seviyeHazir = true;
+    });
   }
 
   @override
@@ -84,6 +105,9 @@ class _ProfilFormuState extends State<_ProfilFormu> {
     String mesaj = 'Profilin kaydedildi.';
     try {
       if (_egitmen) {
+        // Eğitmenin seviyesi Firestore'a yazılmaz, yalnızca bu telefonda durur; bu yüzden
+        // profil kaydı başarısız olsa da (ör. internet yokken) saklanır.
+        if (_seviyeHazir) await yerelSeviyeyiKaydet(_seviye);
         await HesapServisi.egitmenProfiliniGuncelle(
           ad: _ad.text,
           tanitim: _tanitim.text,
@@ -202,25 +226,7 @@ class _ProfilFormuState extends State<_ProfilFormu> {
 
   List<Widget> _ogrenciAlanlari() {
     return [
-      Text('Seviye', style: hesapYazi(renk: Colors.white70)),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final seviye in seviyeler)
-            ChoiceChip(
-              label: Text(seviye),
-              selected: _seviye == seviye,
-              onSelected: (_) => setState(() => _seviye = seviye),
-              labelStyle: hesapYazi(kalinlik: FontWeight.w600),
-              selectedColor: hesapVurgu,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              checkmarkColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-            ),
-        ],
-      ),
+      HesapSeviyeSecici(secili: _seviye, onDegisti: (seviye) => setState(() => _seviye = seviye)),
       const SizedBox(height: 16),
       TextFormField(
         controller: _hedef,
@@ -275,17 +281,28 @@ class _ProfilFormuState extends State<_ProfilFormu> {
         runSpacing: 4,
         children: [
           for (final gun in haftaGunleri)
-            FilterChip(
-              label: Text(gun),
-              selected: _gunler.contains(gun),
-              onSelected: (secili) => setState(() => secili ? _gunler.add(gun) : _gunler.remove(gun)),
-              labelStyle: hesapYazi(boyut: 13, kalinlik: FontWeight.w500),
-              selectedColor: hesapVurgu,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              checkmarkColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+            HesapCipTemasi(
+              child: FilterChip(
+                label: Text(gun),
+                selected: _gunler.contains(gun),
+                onSelected: (secili) => setState(() => secili ? _gunler.add(gun) : _gunler.remove(gun)),
+                labelStyle: hesapYazi(boyut: 13, kalinlik: FontWeight.w500),
+                selectedColor: hesapVurgu,
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                checkmarkColor: Colors.white,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+              ),
             ),
         ],
+      ),
+      const SizedBox(height: 16),
+      HesapSeviyeSecici(
+        secili: _seviye,
+        onDegisti: (seviye) => setState(() {
+          _seviye = seviye;
+          _seviyeHazir = true;
+        }),
+        aciklama: 'Reading, Voice Studio ve Nova bu seviyeyle açılır. Yalnızca bu telefonda saklanır.',
       ),
     ];
   }

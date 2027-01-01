@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/globals.dart';
 import 'package:yeni_english/core/seviye.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -131,6 +132,62 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await yerelSeviyeyiKaydet('B2');
       expect(await mevcutSeviye(profilSeviyesi: () async => null), 'B2');
+    });
+    test('geçersiz seviye cihaza yazılmaz', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
+      await yerelSeviyeyiKaydet('Z9');
+      expect(await yerelSeviye(), 'B1');
+    });
+
+    test('tek liste A1–C2 arasıdır ve varsayılan seviye listededir', () {
+      expect(seviyeler, ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+      expect(varsayilanSeviye, 'A2');
+      expect(seviyeler, contains(varsayilanSeviye));
+    });
+    test('C2 profilden de cihazdan da okunur', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
+      expect(await mevcutSeviye(profilSeviyesi: () async => 'C2'), 'C2');
+      SharedPreferences.setMockInitialValues({'userLevel': 'C2'});
+      expect(await mevcutSeviye(profilSeviyesi: () async => null), 'C2');
+    });
+    test('yerelSeviye: kayıt varsa o, yoksa ya da geçersizse A2', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      expect(await yerelSeviye(), 'C1');
+      SharedPreferences.setMockInitialValues({});
+      expect(await yerelSeviye(), 'A2');
+      SharedPreferences.setMockInitialValues({'userLevel': 'Z9'});
+      expect(await yerelSeviye(), 'A2');
+    });
+
+    group('eğitmen', () {
+      // Eğitmen hesabı öğrenci olarak açılır; belgesinde kendi seçmediği bir seviye durur.
+      final egitmen = Kullanici.belgeden('e1', {'ad': 'Ayşe', 'rol': 'egitmen', 'seviye': 'A1'});
+      final ogrenci = Kullanici.belgeden('o1', {'ad': 'Deniz', 'rol': 'ogrenci', 'seviye': 'B2'});
+
+      test('profil seviyesi öğrencide kullanılır, eğitmende ve profil yokken kullanılmaz', () {
+        expect(kullanilacakProfilSeviyesi(ogrenci), 'B2');
+        expect(kullanilacakProfilSeviyesi(egitmen), isNull);
+        expect(kullanilacakProfilSeviyesi(null), isNull);
+      });
+      // Aşağıdaki testler mevcutSeviye'ye profilin kendisini verir; eğitmen süzgecini
+      // mevcutSeviye uygulamazsa (belgedeki seviyeyi doğrudan dönerse) kırılırlar.
+      test('eğitmen belgesindeki A1 yerine cihazdaki seçimi kullanır', () async {
+        SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+        expect(await mevcutSeviye(profilOku: () async => egitmen), 'C1');
+      });
+      test('eğitmenin cihazında kayıt yoksa A2', () async {
+        SharedPreferences.setMockInitialValues({});
+        expect(await mevcutSeviye(profilOku: () async => egitmen), 'A2');
+      });
+      test('öğrencide profil seviyesi cihazdaki kaydın önündedir', () async {
+        SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+        expect(await mevcutSeviye(profilOku: () async => ogrenci), 'B2');
+      });
+      test('profil yoksa ya da okunamazsa cihazdaki kayıt kullanılır', () async {
+        SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+        expect(await mevcutSeviye(profilOku: () async => null), 'C1');
+        expect(await mevcutSeviye(profilOku: () async => throw TimeoutException('ağ yok')), 'C1');
+      });
     });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/seviye.dart';
 import 'hesap_servisi.dart';
 
 // ==========================================
@@ -204,6 +205,80 @@ class HesapDugmesi extends StatelessWidget {
   }
 }
 
+/// Hesap ekranlarındaki çipleri sarar. Çip, verilen renklerin altına kendi Material'i ile
+/// temanın zeminini (canvasColor) opak boyar; açık temalarda bu neredeyse beyazdır ve beyaz
+/// yazı okunmaz. Zemin saydam yapılınca çipin altında sayfanın koyu zemini kalır.
+class HesapCipTemasi extends StatelessWidget {
+  const HesapCipTemasi({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(data: Theme.of(context).copyWith(canvasColor: Colors.transparent), child: child);
+  }
+}
+
+/// Koyu hesap zemininde tek seçimlik çip (seviye, gün). Renkleri sabittir ve [HesapCipTemasi]
+/// sayesinde uygulama temasından etkilenmez; açık temalarda da okunur, seçili olan ayırt edilir.
+class HesapSecimCipi extends StatelessWidget {
+  const HesapSecimCipi({super.key, required this.etiket, required this.secili, required this.onSecildi});
+
+  final String etiket;
+  final bool secili;
+  final VoidCallback onSecildi;
+
+  @override
+  Widget build(BuildContext context) {
+    return HesapCipTemasi(
+      child: ChoiceChip(
+        label: Text(etiket),
+        selected: secili,
+        onSelected: (_) => onSecildi(),
+        labelStyle: hesapYazi(kalinlik: FontWeight.w600),
+        selectedColor: hesapVurgu,
+        backgroundColor: Colors.white.withValues(alpha: 0.08),
+        checkmarkColor: Colors.white,
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+    );
+  }
+}
+
+/// "Seviye" başlığı, [seviyeler] için tek seçimlik çipler ve isteğe bağlı açıklama.
+/// Kayıt ve profil formları aynı görünümü kullanır.
+class HesapSeviyeSecici extends StatelessWidget {
+  const HesapSeviyeSecici({super.key, required this.secili, required this.onDegisti, this.aciklama});
+
+  final String secili;
+  final ValueChanged<String> onDegisti;
+  final String? aciklama;
+
+  @override
+  Widget build(BuildContext context) {
+    final aciklama = this.aciklama;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Seviye', style: hesapYazi(renk: Colors.white70)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final seviye in seviyeler)
+              HesapSecimCipi(etiket: seviye, secili: secili == seviye, onSecildi: () => onDegisti(seviye)),
+          ],
+        ),
+        if (aciklama != null) ...[
+          const SizedBox(height: 6),
+          Text(aciklama, style: hesapYazi(boyut: 12, renk: Colors.white54)),
+        ],
+      ],
+    );
+  }
+}
+
 /// Boş durum / hata / bilgi gösterimi; isteğe bağlı düğmelerle.
 class HesapBilgi extends StatelessWidget {
   const HesapBilgi({super.key, required this.ikon, required this.mesaj, this.dugmeler = const []});
@@ -391,8 +466,20 @@ class _ProfilYukleyiciState extends State<_ProfilYukleyici> {
 
 enum _GirisModu { giris, kayit, sifirla }
 
+/// Kayıt formunun çağırdığı işlevin biçimi ([HesapServisi.kayitOl]).
+typedef KayitIslevi = Future<void> Function({
+  required String ad,
+  required String eposta,
+  required String sifre,
+  required String seviye,
+});
+
 class GirisEkrani extends StatefulWidget {
-  const GirisEkrani({super.key});
+  const GirisEkrani({super.key, this.kayitOl = HesapServisi.kayitOl});
+
+  /// Kayıt formu gönderilince çağrılır. Testte, forma girilenlerin (seçilen seviye dahil)
+  /// kayıt işlevine ulaştığını görmek için sahtesi verilir.
+  final KayitIslevi kayitOl;
 
   @override
   State<GirisEkrani> createState() => _GirisEkraniState();
@@ -403,8 +490,10 @@ class _GirisEkraniState extends State<GirisEkrani> {
   final _ad = TextEditingController();
   final _eposta = TextEditingController();
   final _sifre = TextEditingController();
+  final _epostaOdagi = FocusNode();
 
   _GirisModu _mod = _GirisModu.giris;
+  String _seviye = varsayilanSeviye;
   bool _mesgul = false;
   bool _sifreGizli = true;
   String? _hata;
@@ -415,6 +504,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
     _ad.dispose();
     _eposta.dispose();
     _sifre.dispose();
+    _epostaOdagi.dispose();
     super.dispose();
   }
 
@@ -442,7 +532,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
         case _GirisModu.giris:
           await HesapServisi.girisYap(eposta: _eposta.text, sifre: _sifre.text);
         case _GirisModu.kayit:
-          await HesapServisi.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text);
+          await widget.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text, seviye: _seviye);
         case _GirisModu.sifirla:
           await HesapServisi.sifreSifirla(_eposta.text);
           bilgi = 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. '
@@ -515,11 +605,20 @@ class _GirisEkraniState extends State<GirisEkrani> {
                         maxLength: 40,
                         decoration: hesapAlanDekoru('Adın', ikon: Icons.person_rounded).copyWith(counterText: ''),
                         validator: (deger) => (deger ?? '').trim().isEmpty ? 'Adını yaz.' : null,
+                        // Klavyedeki "ileri" seviye çiplerine değil e-posta alanına geçsin.
+                        onFieldSubmitted: (_) => _epostaOdagi.requestFocus(),
                       ),
                       const SizedBox(height: 14),
+                      HesapSeviyeSecici(
+                        secili: _seviye,
+                        onDegisti: (seviye) => setState(() => _seviye = seviye),
+                        aciklama: "Emin değilsen A2 seç, sonra Profilim'den değiştirebilirsin.",
+                      ),
+                      const SizedBox(height: 16),
                     ],
                     TextFormField(
                       controller: _eposta,
+                      focusNode: _epostaOdagi,
                       style: hesapYazi(boyut: 15),
                       keyboardType: TextInputType.emailAddress,
                       autocorrect: false,

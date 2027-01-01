@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart' show StringCharacters;
 
-/// Öğrencinin seçebileceği seviyeler.
-const List<String> seviyeler = ['A1', 'A2', 'B1', 'B2', 'C1'];
+import '../core/seviye.dart';
 
 /// Eğitmenin müsait gün olarak işaretleyebileceği günler.
 const List<String> haftaGunleri = [
@@ -26,6 +27,23 @@ List<String> musaitGunleriSirala(List<String> secilen) => [
 
 const String rolOgrenci = 'ogrenci';
 const String rolEgitmen = 'egitmen';
+
+/// Kayıt formundan gelen seviye listedeyse kendisi, değilse [varsayilanSeviye].
+@visibleForTesting
+String kayitSeviyesi(String seviye) => seviyeler.contains(seviye) ? seviye : varsayilanSeviye;
+
+/// Yeni `users/{uid}` belgesine yazılan alanlar. `olusturma` damgasını belgeyi yazan yer ekler.
+@visibleForTesting
+Map<String, Object?> yeniProfilVerisi({required String ad, required String seviye}) => <String, Object?>{
+      'ad': ad,
+      'rol': rolOgrenci,
+      'seviye': seviye,
+      'hedef': '',
+      'tanitim': '',
+      'uzmanliklar': <String>[],
+      'diller': '',
+      'musaitGunler': <String>[],
+    };
 
 /// Kullanıcıya gösterilecek Türkçe mesajı taşıyan hata.
 class HesapHatasi implements Exception {
@@ -83,8 +101,9 @@ class Kullanici {
   /// Ad boşsa gösterilecek yedek metinle birlikte ad.
   String get gorunenAd => ad.isEmpty ? 'İsimsiz' : ad;
 
-  /// Avatar yerine gösterilen baş harf.
-  String get basHarf => ad.isEmpty ? '?' : ad.substring(0, 1).toUpperCase();
+  /// Avatar yerine gösterilen baş harf. Emoji gibi birden çok kod biriminden oluşan ilk
+  /// karakter bölünmeden alınır; yarım karakter metin çizimini bozar.
+  String get basHarf => ad.isEmpty ? '?' : ad.characters.first.toUpperCase();
 
   static String _metin(Object? deger) => deger is String ? deger.trim() : '';
 
@@ -105,6 +124,7 @@ class HesapServisi {
   static const Duration _yazmaSuresi = Duration(seconds: 15);
 
   static String? _bekleyenAd;
+  static String? _bekleyenSeviye;
   static Future<void>? _garantiIsi;
   static String? _garantiUid;
 
@@ -140,28 +160,59 @@ class HesapServisi {
     return _auth.authStateChanges().map((kullanici) => kullanici?.uid);
   }
 
+  /// Hesabı açar ve profil belgesini [ad] ile [seviye] yazarak oluşturur.
   static Future<void> kayitOl({
     required String ad,
     required String eposta,
     required String sifre,
+    required String seviye,
   }) async {
     _hazirOlmali();
+    UserCredential? sonuc;
+    await kayitAdimlari(
+      ad: ad,
+      seviye: seviye,
+      hesapAc: () async {
+        sonuc = await _auth.createUserWithEmailAndPassword(email: eposta.trim(), password: sifre);
+      },
+      gorunenAdiYaz: (temizAd) async {
+        await sonuc?.user?.updateDisplayName(temizAd);
+      },
+      profilYaz: profiliGarantile,
+    );
+  }
+
+  /// [kayitOl]'un sırası. Firebase'e dokunan üç adım dışarıdan verilir; böylece seçilen
+  /// seviyenin telefona ve profile gidişi Firebase olmadan sınanabilir.
+  @visibleForTesting
+  static Future<void> kayitAdimlari({
+    required String ad,
+    required String seviye,
+    required Future<void> Function() hesapAc,
+    required Future<void> Function(String temizAd) gorunenAdiYaz,
+    required Future<void> Function() profilYaz,
+  }) async {
     final temizAd = ad.trim();
+    final secilenSeviye = kayitSeviyesi(seviye);
     _bekleyenAd = temizAd;
-    final UserCredential sonuc;
+    _bekleyenSeviye = secilenSeviye;
     try {
-      sonuc = await _auth.createUserWithEmailAndPassword(email: eposta.trim(), password: sifre);
+      await hesapAc();
     } catch (_) {
       _bekleyenAd = null;
+      _bekleyenSeviye = null;
       rethrow;
     }
+    // Profil belgesi şimdi yazılamayıp sonra oluşturulursa da aynı seviye kullanılsın;
+    // modüller çıkış yapıldığında da bu seviyeyle açılsın.
+    await yerelSeviyeyiKaydet(secilenSeviye);
     try {
-      await sonuc.user?.updateDisplayName(temizAd);
+      await gorunenAdiYaz(temizAd);
     } catch (_) {
       // Görünen ad yalnızca yedek; asıl ad Firestore belgesinde durur.
     }
     try {
-      await profiliGarantile();
+      await profilYaz();
     } catch (_) {
       // Veritabanı henüz açılmamış olabilir. Hesap oluştu; profil belgesi
       // kullanıcı hesap ekranlarına girdiğinde yeniden denenir.
@@ -193,6 +244,7 @@ class HesapServisi {
   static Future<void> cikisYap() async {
     _hazirOlmali();
     _bekleyenAd = null;
+    _bekleyenSeviye = null;
     await _auth.signOut();
   }
 
@@ -210,25 +262,24 @@ class HesapServisi {
     return yeni;
   }
 
-  static Future<void> _profilOlustur(String id) {
+  /// Yeni profil belgesine yazılacak alanlar. Ad: kayıt formundaki, yoksa [gorunenAd].
+  /// Seviye: kayıt formunda seçilen; belge sonradan oluşturuluyorsa telefondaki kayıt, o da yoksa A2.
+  @visibleForTesting
+  static Future<Map<String, Object?>> olusturulacakProfil({String? gorunenAd}) async {
+    final ad = _bekleyenAd ?? gorunenAd?.trim() ?? '';
+    final seviye = _bekleyenSeviye ?? await yerelSeviye();
+    return yeniProfilVerisi(ad: ad, seviye: seviye);
+  }
+
+  static Future<void> _profilOlustur(String id) async {
     final belge = _users.doc(id);
-    final ad = _bekleyenAd ?? _auth.currentUser?.displayName?.trim() ?? '';
+    final veri = await olusturulacakProfil(gorunenAd: _auth.currentUser?.displayName);
     // Transaction çevrimdışıyken çalışmaz; böylece önbellekteki "belge yok"
     // bilgisine güvenip var olan bir profilin üzerine yazılmaz.
     return FirebaseFirestore.instance.runTransaction<void>((islem) async {
       final mevcut = await islem.get(belge);
       if (mevcut.exists) return;
-      islem.set(belge, <String, Object?>{
-        'ad': ad,
-        'rol': rolOgrenci,
-        'seviye': seviyeler.first,
-        'hedef': '',
-        'tanitim': '',
-        'uzmanliklar': <String>[],
-        'diller': '',
-        'musaitGunler': <String>[],
-        'olusturma': FieldValue.serverTimestamp(),
-      });
+      islem.set(belge, <String, Object?>{...veri, 'olusturma': FieldValue.serverTimestamp()});
     }).timeout(_yazmaSuresi);
   }
 

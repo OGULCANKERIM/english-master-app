@@ -24,8 +24,8 @@ adımlar izlenir; amaç her değişikliğin izinin kalması ve bozuk sürümün 
    APK'yı derler ve testerlara dağıtır. CI kırmızıysa testerlara sürüm gitmez; hemen düzelt.
 8. **Telefonda dene.** Kullanıcıya görünen her değişiklik [test planındaki](docs/test-plani.md)
    ilgili maddelerle App Tester'a düşen sürümde denenir. Geçmeyen madde yeni bir düzeltmeyle kapanır.
-9. **Sürüm çıkar.** Değişiklik testerlara yeni bir sürüm olarak duyurulacaksa sürüm numarası
-   gönderilmeden önce yükseltilir, deneme geçince etiket atılır; adımlar
+9. **Sürüm çıkar.** Değişiklik sınıfa (hoca ve öğrencilere) gidecekse sürüm numarası gönderilmeden
+   önce yükseltilir, deneme geçince `v*` etiketi atılır. Etiket APK'yı sınıfa dağıtır; adımlar
    [sürüm sürecindedir](docs/surum-sureci.md).
 
 ## Göndermeden önce
@@ -66,8 +66,9 @@ Gerekirse neden değiştiğini anlatan bir iki cümle.
 | `ci` | Derleme ve dağıtım ayarı |
 | `chore` | Bağımlılık, sürüm numarası, bakım |
 
-Kapsam modülün adıdır: `speaking`, `reading`, `reels`, `kelime`, `nova`, `hesap`, `mesaj`,
-`randevu`, `core`. Örnek: `fix(reels): geri kaydırınca video baştan yüklenmesin`.
+Kapsam modülün ya da alanın adıdır: `speaking`, `reading`, `reels`, `kelime`, `nova`, `hesap`,
+`mesaj`, `randevu`, `ana-menu`, `konusma` (konuşma tanıma), `android` (Android derleme ve imza
+ayarı), `core`. Örnek: `fix(reels): geri kaydırınca video baştan yüklenmesin`.
 
 20 Kasım 2026 ve öncesindeki commit'ler bu biçimi izlemez; geçmiş yeniden yazılmaz.
 

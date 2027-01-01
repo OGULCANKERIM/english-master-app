@@ -33,3 +33,8 @@ sayfasından elle başlatılabilir. Flutter sürümü `3.47.7`, Java sürümü
 - Pull request'lerde ayrı bir iş akışı (`.github/workflows/pr_kontrol.yml`) yalnızca
   `flutter analyze` ve `flutter test` koşar; APK derlemez, dağıtmaz ve secret kullanmaz. Yukarıdaki
   "Pull request'te çalışmaz" cümlesi derleme ve dağıtım iş akışı için geçerlidir.
+
+## Güncelleme (2027-01-01)
+
+- İmza, dağıtım grupları ve artifact [0005](0005-kalici-imza-ve-iki-gruplu-dagitim.md) ile değişti:
+  APK kalıcı anahtarla imzalanır, sınıfa sürüm etiketiyle gider ve artifact olarak yüklenmez.
