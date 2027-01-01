@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
@@ -54,6 +55,11 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   final ValueNotifier<double> _sesDuzeyi = ValueNotifier<double>(0);
   // Bir dinleme parçası sürüyor mu (aynı parçanın bitişi iki kez işlenmesin diye).
   bool _parcaAcik = false;
+  // Süren parçada sessizliği izler: parça başlayınca ve her sonuçta yeniden kurulur
+  // (bkz. core/konusma_tanima.dart, sessizlikSuresi).
+  Timer? _sessizlikSayaci;
+  // Sessizlik dolduğu için parça kapatıldı, telefonun "bitti" demesi bekleniyor.
+  bool _parcaKapatiliyor = false;
   // Durdurulduktan sonra gelen son sonucu kaçırmamak için kısa bekleme süresi.
   bool _sonlandiriliyor = false;
   // Konuşma bitince mesaj kendiliğinden gönderilsin mi (kapalıysa önce düzeltilebilir).
@@ -401,6 +407,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _acikSohbetiSakla();
     _sohbetNo++;
     _dinleyiciler.birak(_speechToText);
+    _sessizlikSayaci?.cancel();
     _speechToText.cancel();
     _flutterTts.stop();
     _yazi.dispose();

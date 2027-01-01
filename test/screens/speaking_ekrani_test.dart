@@ -569,6 +569,93 @@ void main() {
     }
   });
 
+  testWidgets('mikrofon: duraklayarak süren uzun konuşma yarıda kesilmez, susunca tek mesaj olarak gider', (tester) async {
+    const List<String> cumleler = [
+      'the sun is warm today',
+      'birds sing in the tall trees',
+      'we walk to the small park',
+      'my friend brings a red ball',
+      'we play until the evening',
+      'then we go home happy',
+    ];
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+
+    for (final String cumle in cumleler) {
+      // Cümle 4 sn sürer; telefon yarım saniyede bir o ana kadar tanıdığını yollar.
+      final List<String> kelimeler = cumle.split(' ');
+      for (var adim = 1; adim <= 8; adim++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(kanal.dinliyor, isTrue, reason: 'öğrenci "$cumle" derken mikrofon kapanmamalı');
+        await kanal.soz(kelimeler.take((kelimeler.length * adim / 8).ceil()).join(' '));
+      }
+      // 2,5 sn düşünme arası: telefon 1,5 sn sessizlikte parçayı kendiliğinden bitirir.
+      await tester.pump(const Duration(milliseconds: 1500));
+      await kanal.parcayiBitir(cumle);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '"$cumle" sonrasında dinleme sürmeli');
+    }
+    expect(kanal.sayi('stop'), 0, reason: 'konuşma sırasında dinleme hiç durdurulmamalı');
+    expect(kanal.sayi('listen'), cumleler.length + 1);
+
+    // Öğrenci sustu: son parçada 3 sn hiçbir şey duyulmayınca söylenen kendiliğinden gönderilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('The${cumleler.join(' ').substring(3)}'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon parçayı kendisi bitirmese de 3 sn susunca mesaj kendiliğinden gider', (tester) async {
+    final kanal = SahteKonusmaKanali();
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    await kanal.soz('i like football');
+
+    // 3 sn yeni söz gelmeyince ekran parçayı kapatır; söz vardı, dinleme yeni parçayla sürer.
+    await tester.pump(const Duration(milliseconds: 2900));
+    expect(kanal.sayi('stop'), 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(kanal.sayi('stop'), 1);
+    await kanal.soz('i like football', son: true);
+    await bekle(tester);
+    expect(kanal.sayi('listen'), 2);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    // Yeni parçada da 3 sn hiçbir şey duyulmaz: dinleme biter, söylenen gönderilir.
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('I like football'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('mikrofon: telefon dinlemeyi başlatmazsa mikrofon açık görünüp kalmaz', (tester) async {
+    final kanal = SahteKonusmaKanali()..dinlemeReddedilir = true;
+    await sohbetiSahteKanallaAc(tester, kanal);
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 3));
+    await bekle(tester);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('beş temada da konu ve sohbet ekranı taşma olmadan çizilir', (tester) async {
     for (var tema = 0; tema < AppThemes.themes.length; tema++) {
       await ekraniAc(tester, tema: tema);
