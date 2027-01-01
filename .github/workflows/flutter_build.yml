@@ -3,14 +3,34 @@ name: English Master Otomatik Derleme
 # Pull request'lerde bu is akisi calismaz; orada yalnizca pr_kontrol.yml (analiz + test) kosar.
 on:
   push:
+    # main: APK yalnizca "testerlar" grubuna gider.
     branches: [ "main" ]
+    # Surum etiketi (v1.2.0 gibi): APK "testerlar" ve "sinif" (hoca ve ogrenciler) gruplarina gider.
+    tags: [ "v*" ]
     # Yalnizca dokuman degisen push'larda APK derlenmez ve dagitilmaz.
     # Push'ta dokuman disinda tek bir dosya bile degistiyse is akisi calisir.
+    # GitHub bu yol suzgecini etiket push'larina uygulamaz: etiket, gosterdigi commit yalnizca
+    # dokuman degistirmis olsa bile her zaman derlenir ve dagitilir.
     paths-ignore:
       - '**.md'
       - 'docs/**'
   # GitHub > Actions sayfasindan elle de calistirilabilir.
   workflow_dispatch:
+    inputs:
+      anahtar_denemesini_atla:
+        description: "Claude anahtar denemesini atla (anahtar bozukken yapay zeka ile ilgisiz bir duzeltmeyi derlemek icin)"
+        type: boolean
+        default: false
+
+# Is akisi depoyu yalnizca okur.
+permissions:
+  contents: read
+
+# Ayni dal ya da etiket icin derlemeler ust uste binmez, sirayla calisir; calisan derleme iptal
+# edilmez. GitHub sirada en cok bir derleme bekletir: beklerken yenisi gelirse bekleyen duser.
+concurrency:
+  group: apk-derleme-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   apk_olustur:
@@ -23,9 +43,16 @@ jobs:
       - name: Claude Anahtarini ve Baglantisini Dene
         # Anahtar gecersizse APK derlenmez; hic tanimli degilse uyari verilip devam edilir.
         # Sonuc, calismanin "Annotations" bolumunde gorunur.
+        # Elle baslatirken "anahtar_denemesini_atla" isaretlenirse bu adim atlanir.
+        if: ${{ !inputs.anahtar_denemesini_atla }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python3 .github/claude_dene.py
+
+      - name: Anahtar Denemesi Atlandi
+        if: ${{ inputs.anahtar_denemesini_atla }}
+        run: |
+          echo "::warning title=Claude anahtari denenmedi::Anahtar denemesi elle atlandi; bu APK'da yapay zeka (Reading, Nova, Voice Studio) calismayabilir."
 
       - name: Java (Android) Altyapisini Kur
         uses: actions/setup-java@v3
@@ -147,17 +174,58 @@ jobs:
             echo "::warning title=Imza denetlenemedi::apksigner ciktisi taninmadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
           fi
 
-      - name: APK Dosyasini Cantaya Koy (Artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: english-master-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
- 
-      - name: Firebase App Distribution'a Yukle
-        # Elle baslatilan (workflow_dispatch) baska dallardan dagitim yapilmaz.
+      # APK, Actions "artifact"i olarak YUKLENMEZ: depo herkese acik ve APK'nin icinde Claude anahtari
+      # var; artifact'i GitHub'a giris yapan herkes indirebilir. Kurulum App Distribution'dan yapilir.
+      # Elle baslatilan (workflow_dispatch) baska dallardan dagitim yapilmaz: o derleme yalnizca
+      # kodun derlendigini gosterir, APK vermez.
+
+      - name: Firebase App Distribution'a Yukle (testerlar)
         if: github.ref == 'refs/heads/main'
-        uses: w9jds/firebase-action@master
+        # Surum sabit: "@master" her calismada o deponun en yeni kodunu FIREBASE_TOKEN ile calistiriyordu.
+        uses: w9jds/firebase-action@1e119a521bc08f3473e7c7b882df84924449f283 # v16.0.1
         with:
           args: appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk --app ${{ secrets.FIREBASE_APP_ID }} --groups testerlar
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+
+      - name: Surum Notunu Hazirla
+        # Yalnizca surum etiketinde. App Distribution'da gorunen not: ilk satir "English Master <etiket>",
+        # CHANGELOG.md'de o surumun basligi varsa altindaki bolum de eklenir.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+
+          etiket = os.environ["GITHUB_REF_NAME"]
+          surum = etiket[1:] if etiket.startswith("v") else etiket
+          bolum, icinde = [], False
+          with open("CHANGELOG.md", encoding="utf-8") as dosya:
+              for satir in dosya:
+                  if satir.startswith("## "):
+                      if icinde:
+                          break
+                      icinde = re.match(rf"## \[?{re.escape(surum)}\]?(\s|$)", satir) is not None
+                  elif icinde:
+                      satir = satir.rstrip()
+                      bolum.append(satir[4:] + ":" if satir.startswith("### ") else satir)
+          metin = "\n".join(bolum).strip()
+          if not metin:
+              print(f"::warning title=Surum notu kisa::CHANGELOG.md icinde '## {surum}' basligi yok; nota yalnizca etiket adi yazildi.")
+          notu = (f"English Master {etiket}\n\n{metin}").strip()[:4000]
+          os.makedirs("build", exist_ok=True)
+          with open("build/surum-notu.txt", "w", encoding="utf-8") as dosya:
+              dosya.write(notu + "\n")
+          print(notu)
+          PY
+
+      - name: Firebase App Distribution'a Yukle (testerlar + sinif)
+        # Surum etiketi sinifa dagitim demektir. Not dosyadan okunur: bosluklu metin "args" icinden
+        # eylemin kabuguna bozulmadan gecmez.
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: w9jds/firebase-action@1e119a521bc08f3473e7c7b882df84924449f283 # v16.0.1
+        with:
+          args: appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk --app ${{ secrets.FIREBASE_APP_ID }} --groups testerlar,sinif --release-notes-file build/surum-notu.txt
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

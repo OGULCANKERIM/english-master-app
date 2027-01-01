@@ -42,7 +42,10 @@ def dene(ad, max_tokens, ek=None):
 
     if kod != 200:
         hata = (veri.get("error") or {}) if isinstance(veri, dict) else {}
-        print(f"::error title=Claude {ad}::HTTP {kod} {hata.get('type', '')}: {str(hata.get('message', ''))[:300]}")
+        # 401: anahtar reddedildi. Ne yapilacagi, ham hata metninden once acikca yazilir.
+        aciklama = ("Anahtarin suresi dolmus ya da gecersiz; GitHub Secret ANTHROPIC_API_KEY degerini yenile "
+                    "(Settings > Secrets and variables > Actions). " if kod == 401 else "")
+        print(f"::error title=Claude {ad}::{aciklama}HTTP {kod} {hata.get('type', '')}: {str(hata.get('message', ''))[:300]}")
         return False
 
     bloklar = [b.get("type") for b in veri.get("content", [])]
