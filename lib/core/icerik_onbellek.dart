@@ -56,10 +56,19 @@ enum IcerikDurumu {
 }
 
 class IcerikSonucu {
-  const IcerikSonucu(this.satirlar, this.durum);
+  const IcerikSonucu(this.satirlar, this.durum, {this.sunucuYanitVerdi = false});
 
   final List<dynamic> satirlar;
   final IcerikDurumu durum;
+
+  /// Sunucu 200 ile çözülebilir bir yanıt verdi mi (liste boş ya da işe yaramaz olsa bile).
+  final bool sunucuYanitVerdi;
+
+  /// Liste önbellekten gösteriliyorsa ekranda çıkacak not; değilse null.
+  String? get onbellekNotu {
+    if (durum != IcerikDurumu.onbellek) return null;
+    return sunucuYanitVerdi ? icerikBosYanitNotu : icerikOnbellekNotu;
+  }
 
   bool get veriVar => satirlar.isNotEmpty;
 }
@@ -153,7 +162,7 @@ class IcerikOnbellek {
         sunucuYanitVerdi = true;
         if (satirlar.any(satirGecerli)) {
           await depo.yaz(sayfa, yanit.bodyBytes);
-          return IcerikSonucu(satirlar, IcerikDurumu.ag);
+          return IcerikSonucu(satirlar, IcerikDurumu.ag, sunucuYanitVerdi: true);
         }
       }
     } catch (e) {
@@ -167,7 +176,11 @@ class IcerikOnbellek {
           http.Response.bytes(baytlar, 200),
         );
         if (satirlar.any(satirGecerli)) {
-          return IcerikSonucu(satirlar, IcerikDurumu.onbellek);
+          return IcerikSonucu(
+            satirlar,
+            IcerikDurumu.onbellek,
+            sunucuYanitVerdi: sunucuYanitVerdi,
+          );
         }
       }
     } catch (e) {
@@ -176,13 +189,18 @@ class IcerikOnbellek {
     return IcerikSonucu(
       const [],
       sunucuYanitVerdi ? IcerikDurumu.bos : IcerikDurumu.ulasilamadi,
+      sunucuYanitVerdi: sunucuYanitVerdi,
     );
   }
 }
 
-/// Liste önbellekten gösterilirken ekranın altında çıkan kısa not.
+/// Sunucuya ulaşılamadığı için liste önbellekten gösterilirken çıkan kısa not.
 const String icerikOnbellekNotu =
     "İnternete ulaşılamadı. Son indirilen liste gösteriliyor.";
+
+/// Sunucu yanıt verdi ama liste boş ya da kullanılamaz geldiği için önbellek gösterilirken çıkan not.
+const String icerikBosYanitNotu =
+    "Sunucudan kullanılabilir liste gelmedi. Son indirilen liste gösteriliyor.";
 
 /// Hiç veri yokken gösterilecek açıklama. [bosMetin] sunucu yanıt verip liste boş geldiğinde kullanılır.
 String icerikHataMetni(IcerikDurumu durum, {required String bosMetin}) {

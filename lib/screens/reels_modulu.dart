@@ -357,8 +357,9 @@ class _FilmKesitleriEkraniState extends State<FilmKesitleriEkrani> {
     gelenVeri.shuffle();
     setState(() { _sahneler = gelenVeri; _isLoading = false; });
     _videolariHazirla();
-    if (sonuc.durum == IcerikDurumu.onbellek) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text(icerikOnbellekNotu)));
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 

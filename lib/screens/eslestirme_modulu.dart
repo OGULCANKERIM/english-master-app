@@ -60,8 +60,9 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
     }
     _generateBoard();
     setState(() { isLoading = false; });
-    if (sonuc.durum == IcerikDurumu.onbellek) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text(icerikOnbellekNotu)));
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 

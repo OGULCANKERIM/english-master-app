@@ -99,6 +99,17 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('sunucu boş liste verince eski liste gösterilir ama "internete ulaşılamadı" denmez', (tester) async {
+      depo.kayit['WORD'] = utf8.encode(kelimeler(5));
+      agVar = true;
+      govde = '[]';
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(find.text('0 / 5 Learned'), findsOneWidget);
+      expect(find.text(icerikBosYanitNotu), findsOneWidget);
+      expect(find.text(icerikOnbellekNotu), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('başarılı indirme telefona yazılır', (tester) async {
       agVar = true;
       govde = kelimeler(4);

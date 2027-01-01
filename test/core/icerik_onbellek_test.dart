@@ -103,6 +103,30 @@ void main() {
       }
     });
 
+    test('önbellek notu: ağ yoksa "internete ulaşılamadı", sunucu boş liste verdiyse ayrı not', () async {
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      IcerikOnbellek.istemci = MockClient((_) async => throw const SocketException('yok'));
+      final agYok = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(agYok.sunucuYanitVerdi, isFalse);
+      expect(agYok.onbellekNotu, icerikOnbellekNotu);
+
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit({'error': 'x'}, 500));
+      final hataKodu = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(hataKodu.onbellekNotu, icerikOnbellekNotu);
+
+      for (final govde in ['[]', '[{"baska":"sutun"}]']) {
+        IcerikOnbellek.istemci = MockClient((_) async => _yanit(govde));
+        final bos = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+        expect(bos.durum, IcerikDurumu.onbellek, reason: govde);
+        expect(bos.sunucuYanitVerdi, isTrue, reason: govde);
+        expect(bos.onbellekNotu, icerikBosYanitNotu, reason: govde);
+      }
+
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit([{'ing': 'yeni'}]));
+      final taze = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(taze.onbellekNotu, isNull);
+    });
+
     test('hiç veri yokken: ağ yoksa "ulasilamadi", liste boş geldiyse "bos"', () async {
       IcerikOnbellek.istemci = MockClient((_) async => throw const SocketException('yok'));
       final agYok = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);

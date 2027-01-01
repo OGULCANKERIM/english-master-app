@@ -175,8 +175,9 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
     tumKelimeler = kelimeleriDuzenle(sonuc.satirlar);
     _desteyiHazirla();
     setState(() { isLoading = false; hataMesaji = ""; });
-    if (sonuc.durum == IcerikDurumu.onbellek) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text(icerikOnbellekNotu)));
+    final String? onbellekNotu = sonuc.onbellekNotu;
+    if (onbellekNotu != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(onbellekNotu)));
     }
   }
 
