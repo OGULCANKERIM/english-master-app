@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -59,6 +60,23 @@ void main() {
       istemci: MockClient((_) async => yanitlar[sira++]()),
     );
   }
+
+  // Değerlendirme yanıtını [yanitBekleyen] tamamlanana kadar bekleten servis.
+  ClaudeServisi bekletenClaude(Completer<void> yanitBekleyen) => ClaudeServisi(
+        anahtar: 'test-anahtar',
+        model: 'claude-haiku-5-5',
+        istemci: MockClient((istek) async {
+          final String istem = (jsonDecode(istek.body)['messages'] as List).last['content'].toString();
+          final okunan = RegExp(r'What I said: "(.*)"').firstMatch(istem);
+          if (okunan == null) return yanit(metin);
+          degerlendirilenler.add(okunan.group(1)!);
+          await yanitBekleyen.future;
+          return yanit('{"skor": 90, "geribildirim": "Great reading."}');
+        }),
+      );
+
+  Iterable<String> seslendirilenler() =>
+      ttsCagrilari.where((c) => c.method == 'speak').map((c) => c.arguments.toString());
 
   setUp(() {
     ttsCagrilari.clear();
@@ -502,6 +520,42 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await bekle(tester);
     expect(find.text(konusmaHatasiMesaji('error_permission')!), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('değerlendirme sürerken aynı mikrofona basmak okumayı silmez, sonuç karta yazılır', (tester) async {
+    final yanitBekleyen = Completer<void>();
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: bekletenClaude(yanitBekleyen));
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.soz('hello there');
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+    await sessizlik();
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final int oncekiDinleme = dinlemeSayisi();
+
+    // Öğrenci "durdur" niyetiyle aynı mikrofona basar: yeni kayıt açılmaz, okuma kartta kalır.
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(dinlemeSayisi(), oncekiDinleme);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('"Hello there"'), findsOneWidget);
+
+    yanitBekleyen.complete();
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there'], reason: 'ikinci (ücretli) değerlendirme isteği gitmemeli');
+    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('Great reading.'), findsOneWidget);
+    expect(seslendirilenler(), ['Great reading.']);
+
+    // Değerlendirme bitince aynı mikrofon yeniden kayıt açar.
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(dinlemeSayisi(), oncekiDinleme + 1);
     await ekraniKapat(tester);
   });
 

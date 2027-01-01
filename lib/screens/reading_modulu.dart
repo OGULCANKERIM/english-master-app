@@ -300,6 +300,9 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   // durdurur ve okumayı değerlendirir.
   Future<void> _mikrofonuTetikle(int index) async {
     if (_mikrofonAciliyor || _sonlandiriliyor) return;
+    // Bu kartın okuması değerlendirilirken gelen dokunuş yok sayılır: yeni kayıt okumayı siler,
+    // yoldaki değerlendirme de boşa giderdi. Kart yenile düğmesiyle sıfırlanabilir.
+    if (_kullaniciVerileri[index]?['degerlendiriliyor'] == true) return;
     if (_aktifDinlemeIndex == index) {
       await _dinlemeyiBitir();
       return;
