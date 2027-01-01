@@ -28,8 +28,10 @@ const Map<String, Object> uzakAyarVarsayilanlari = {
 };
 
 /// Değerler sunucudan en sık bu aralıkla çekilir (Remote Config'in minimumFetchInterval'ı).
-/// Konsolda yapılan değişiklik, en geç bu süre dolduktan sonraki ilk açılışta ya da ilk
-/// yapay zekâ isteğinde telefona iner.
+/// Konsolda yapılan değişiklik çoğunlukla bu süre dolduktan sonraki ilk açılışta ya da ilk
+/// yapay zekâ isteğinde telefona iner. En kötü durumda yaklaşık iki katı (30 dakika) sürer:
+/// Remote Config'in sayacı telefonda kalıcıdır; uygulama son gerçek çekimden kısa süre sonra
+/// yeniden açılırsa sunucuya gidilmez, ama buradaki sayaç yeniden açılıştan başlar.
 const Duration uzakAyarTazelemeAraligi = Duration(minutes: 15);
 
 /// Ana menüdeki duyuru en çok bu kadar karakter olur; uzunu kırpılır.
