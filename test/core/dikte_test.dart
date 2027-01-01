@@ -45,6 +45,15 @@ void main() {
     expect(sessizlikHatasiMi('error_network'), isFalse);
   });
 
+  test('izinHatasiMi yalnızca mikrofon izni hatalarını tanır', () {
+    expect(izinHatasiMi('error_permission'), isTrue);
+    expect(izinHatasiMi('error_insufficient_permissions'), isTrue);
+    expect(izinHatasiMi('error_network'), isFalse);
+    expect(izinHatasiMi('error_no_match'), isFalse);
+    // İzin hatasının mesajı öğrenciye nereden izin vereceğini söyler.
+    expect(konusmaHatasiMesaji('error_insufficient_permissions'), contains('Ayarları'));
+  });
+
   test('ingilizceYerelSec önce en_US, sonra başka bir İngilizce seçer', () {
     expect(ingilizceYerelSec(['tr_TR', 'en_GB', 'en_US']), 'en_US');
     expect(ingilizceYerelSec(['tr-TR', 'en-AU', 'en-GB']), 'en-GB');

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
+import 'package:yeni_english/core/dikte.dart';
 import 'package:yeni_english/screens/reading_modulu.dart';
 
 import 'sahte_konusma_tanima.dart';
@@ -86,8 +87,11 @@ void main() {
 
   Future<void> ekraniKapat(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
-    // Eklentinin "son sonuç" zamanlayıcısı (2 sn) bitsin.
-    await tester.pump(const Duration(seconds: 3));
+    // Eklentinin kendi zamanlayıcıları bitsin: her dinleme parçası bir "sessizlik" zamanlayıcısı
+    // (3 sn) kurar, o da dolunca bir "son sonuç" zamanlayıcısı (2 sn) başlatır.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 3));
+    }
   }
 
   // Kartlar: tam metin (0), sonra cümleler (1, 2, ...).
@@ -103,6 +107,14 @@ void main() {
     expect(find.byIcon(Icons.mic_rounded), findsNWidgets(3));
     await ekraniKapat(tester);
   });
+
+  // Telefonun hiçbir şey duymadan bitirdiği parça.
+  Future<void> bosParca() async {
+    await kanal.durum('notListening');
+    await kanal.durum('doneNoResult');
+  }
+
+  int dinlemeSayisi() => kanal.sayi('listen');
 
   testWidgets('ekrana ikinci girişte de okuma puanlanır', (tester) async {
     // Uygulamada konuşma tanıma tek nesnedir; iki giriş de aynı nesneyi kullanır.
@@ -120,8 +132,11 @@ void main() {
       await kanal.soz('hello there');
       await kanal.parcayiBitir('hello there');
       await bekle(tester);
+      // Öğrenci susar: boş geçen parçadan sonra okuma değerlendirilir.
+      await bosParca();
+      await bekle(tester);
 
-      expect(degerlendirilenler, ['hello there'], reason: '$giris. giriş: okuma değerlendirilmedi');
+      expect(degerlendirilenler, ['Hello there'], reason: '$giris. giriş: okuma değerlendirilmedi');
       expect(find.text('90%'), findsOneWidget, reason: '$giris. giriş');
       expect(find.text('Great reading.'), findsOneWidget, reason: '$giris. giriş');
 
@@ -129,5 +144,199 @@ void main() {
       expect(tanima.statusListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
       expect(tanima.errorListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
     }
+  });
+
+  testWidgets('mikrofon izni ekran açılırken değil, ilk mikrofon dokunuşunda istenir', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+    expect(kanal.sayi('initialize'), 0);
+    expect(dinlemeSayisi(), 0);
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(kanal.sayi('initialize'), 1);
+    expect(dinlemeSayisi(), 1);
+    // Telefonda en_US yoksa yüklü olan İngilizce seçilir (sahte telefonda tr_TR ve en_GB var).
+    final Map<dynamic, dynamic> dinleme = kanal.cagrilar.lastWhere((c) => c.method == 'listen').arguments as Map;
+    expect(dinleme['localeId'], 'en_GB');
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('tam metin duraklayarak okunur: parçalar birleşir, boş parçadan sonra değerlendirilir', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(0));
+    await bekle(tester);
+    await kanal.durum('listening');
+    await kanal.soz('hello');
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+    // Nefes arası: okuma puanlanmaz, yeni parça dinlenir.
+    expect(degerlendirilenler, isEmpty);
+    expect(dinlemeSayisi(), 2);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    expect(find.text('"Hello there"'), findsOneWidget);
+
+    await kanal.durum('listening');
+    await kanal.soz('how are you');
+    expect(degerlendirilenler, isEmpty);
+    await kanal.parcayiBitir('how are you today');
+    await bekle(tester);
+    expect(degerlendirilenler, isEmpty);
+    expect(dinlemeSayisi(), 3);
+    expect(find.text('"Hello there how are you today"'), findsOneWidget);
+
+    await kanal.durum('listening');
+    await bosParca();
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there how are you today']);
+    expect(dinlemeSayisi(), 3);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.text('90%'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('aynı mikrofona ikinci dokunuş kaydı durdurur; son sonuç beklenip değerlendirilir', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.durum('listening');
+    await kanal.soz('hello');
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.stop_rounded));
+    await tester.pump();
+    expect(kanal.sayi('stop'), 1);
+    // Telefon son sonucu durdurduktan biraz sonra yollar; o gelmeden puanlanmaz.
+    expect(degerlendirilenler, isEmpty);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+    expect(dinlemeSayisi(), 1, reason: 'durdurulan kayıt yeni parça başlatmamalı');
+    expect(find.text('Great reading.'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('durdurulunca telefon "bitti" demese de o ana kadar okunan değerlendirilir', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.durum('listening');
+    await kanal.soz('hello there');
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.stop_rounded));
+    await tester.pump(const Duration(seconds: 1));
+    expect(degerlendirilenler, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    await bekle(tester);
+    expect(degerlendirilenler, ['Hello there']);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('hiçbir şey duyulmazsa kart eski hâline döner ve öğrenci uyarılır', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(find.text('You said:'), findsOneWidget);
+    await kanal.durum('listening');
+    await kanal.hata('error_speech_timeout');
+    await bekle(tester);
+
+    expect(degerlendirilenler, isEmpty);
+    expect(find.text('You said:'), findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsNWidgets(3));
+    expect(find.text(konusmaHatasiMesaji('error_no_match')!), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('internet kesilirse Türkçe uyarı çıkar, yarım okuma puanlanmaz', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.durum('listening');
+    await kanal.soz('hello');
+    await kanal.hata('error_network');
+    await bekle(tester);
+
+    expect(find.text(konusmaHatasiMesaji('error_network')!), findsOneWidget);
+    expect(degerlendirilenler, isEmpty);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    // Okunan kısım kartta kalır; öğrenci yenile düğmesiyle sıfırlayıp tekrar deneyebilir.
+    expect(find.text('"Hello"'), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('mikrofon izni verilmezse açıklama ekranda kalır; izin verilince yeniden dokunmak yeter', (tester) async {
+    kanal.kurulumSonucu = false;
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+    expect(find.text(mikrofonKurulamadiMesaji), findsNothing);
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(find.text(mikrofonKurulamadiMesaji), findsOneWidget);
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    expect(dinlemeSayisi(), 0);
+
+    // İzin hâlâ yok: kurulum yeniden denenir, açıklama yerinde durur.
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(kanal.sayi('initialize'), 2);
+    expect(find.text(mikrofonKurulamadiMesaji), findsOneWidget);
+    expect(dinlemeSayisi(), 0);
+
+    // Öğrenci ayarlardan izni verip geri döner: ekrandan çıkmadan mikrofon açılır.
+    kanal.kurulumSonucu = true;
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    expect(find.text(mikrofonKurulamadiMesaji), findsNothing);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+    expect(dinlemeSayisi(), 1);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('dinleme sırasında izin hatası gelirse ne yapılacağı ekranda kalır', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.hata('error_permission');
+    await bekle(tester);
+
+    // Hem kısa uyarıda hem ekranda duran açıklamada.
+    expect(find.text(konusmaHatasiMesaji('error_permission')!), findsNWidgets(2));
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    // Uyarı kapandıktan sonra da açıklama durur.
+    await tester.pump(const Duration(seconds: 5));
+    await bekle(tester);
+    expect(find.text(konusmaHatasiMesaji('error_permission')!), findsOneWidget);
+    await ekraniKapat(tester);
+  });
+
+  testWidgets('kayıt sürerken yeni metin istenirse yarım okuma değerlendirilmez', (tester) async {
+    await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+
+    await tester.tap(mikrofon(1));
+    await bekle(tester);
+    await kanal.durum('listening');
+    await kanal.soz('hello');
+    await tester.tap(find.text('Generate New Text'));
+    await bekle(tester);
+    expect(kanal.sayi('cancel'), 1);
+    // İptal edilen kaydın geç gelen bildirimleri yok sayılır.
+    await kanal.parcayiBitir('hello there');
+    await bekle(tester);
+
+    expect(degerlendirilenler, isEmpty);
+    expect(dinlemeSayisi(), 1);
+    expect(find.text('You said:'), findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsNWidgets(3));
+    await ekraniKapat(tester);
   });
 }

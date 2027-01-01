@@ -70,6 +70,9 @@ String? konusmaHatasiMesaji(String kod) {
 /// Bir dinleme parçasının "sessizlik" yüzünden bittiğini gösteren hata kodları.
 bool sessizlikHatasiMi(String kod) => kod == 'error_no_match' || kod == 'error_speech_timeout';
 
+/// Mikrofon izninin olmadığını gösteren hata kodları (öğrencinin telefon ayarlarına gitmesi gerekir).
+bool izinHatasiMi(String kod) => kod == 'error_permission' || kod == 'error_insufficient_permissions';
+
 /// Cihazdaki konuşma tanıma dillerinden en uygun İngilizceyi seçer; yoksa null (cihaz varsayılanı).
 String? ingilizceYerelSec(Iterable<String> yerelKimlikler) {
   String duz(String k) => k.replaceAll('-', '_').toLowerCase();
