@@ -194,6 +194,23 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Uzun uzun yazdığım mesaj');
     });
 
+    testWidgets('gönderim çağrı anında hata atarsa kutudaki metin ikiye katlanmaz', (tester) async {
+      kaynak.gonderEszamanliHata = const HesapHatasi('Önce giriş yapmalısın.');
+      await ac(tester);
+      await mesajYayinla(tester, const []);
+
+      await tester.enterText(find.byType(TextField), 'merhaba');
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Gönder'));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      expect(find.textContaining('Mesaj gönderilemedi.'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'merhaba');
+      expect(kaynak.gonderilen, isEmpty);
+    });
+
     testWidgets('boş mesaj gönderilmez', (tester) async {
       await ac(tester);
       await mesajYayinla(tester, const []);

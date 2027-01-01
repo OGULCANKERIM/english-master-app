@@ -20,6 +20,10 @@ class SahteSohbetKaynagi implements SohbetKaynagi {
   /// Verilirse [gonder] bu hatayla biter.
   Object? gonderHatasi;
 
+  /// Verilirse [gonder] Future döndürmeden, çağrı anında bu hatayı atar
+  /// (gerçek serviste oturum düşmüşken olan budur).
+  Object? gonderEszamanliHata;
+
   /// Verilirse [okunduIsaretle] bu hatayla biter.
   Object? okunduHatasi;
 
@@ -39,10 +43,12 @@ class SahteSohbetKaynagi implements SohbetKaynagi {
   }
 
   @override
-  Future<void> gonder(String metin) async {
+  Future<void> gonder(String metin) {
+    final eszamanli = gonderEszamanliHata;
+    if (eszamanli != null) throw eszamanli;
     gonderilen.add(metin);
     final hata = gonderHatasi;
-    if (hata != null) throw hata;
+    return hata == null ? Future<void>.value() : Future<void>.error(hata);
   }
 
   @override

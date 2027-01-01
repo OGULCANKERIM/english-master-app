@@ -170,6 +170,12 @@ void main() {
       expect(geriKonacakMetin(gonderilemeyen: 'selam', kutudaki: 'yeni'), 'selam\nyeni');
     });
 
+    test('kutuda aynı metin varsa dokunulmaz', () {
+      expect(geriKonacakMetin(gonderilemeyen: 'selam', kutudaki: 'selam'), isNull);
+      expect(geriKonacakMetin(gonderilemeyen: 'selam', kutudaki: '  selam \n'), isNull);
+      expect(geriKonacakMetin(gonderilemeyen: 'selam', kutudaki: 'selam!'), 'selam\nselam!');
+    });
+
     test('ikisi sınırı aşıyorsa kutuya dokunulmaz', () {
       expect(geriKonacakMetin(gonderilemeyen: 'a' * 600, kutudaki: 'b' * 400), isNull);
       expect(geriKonacakMetin(gonderilemeyen: 'a' * 599, kutudaki: 'b' * 400), hasLength(mesajUzunlukSiniri));

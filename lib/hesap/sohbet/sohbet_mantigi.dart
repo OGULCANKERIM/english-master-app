@@ -111,9 +111,11 @@ bool okunduSayilirMi({required AppLifecycleState? yasamDongusu, required bool ro
 
 /// Gönderilemeyen mesajın metnini yazı kutusuna geri koyar. Kutu boşsa metin olduğu gibi
 /// döner; kullanıcı bu arada yeni bir şey yazdıysa eski metin başa eklenir. İkisi birlikte
-/// [mesajUzunlukSiniri]'nı aşıyorsa kutuya dokunulmaz (null).
+/// [mesajUzunlukSiniri]'nı aşıyorsa kutuya dokunulmaz (null). Metin zaten kutudaysa
+/// (gönderim kutu boşaltılmadan hata verdi) yine dokunulmaz; yoksa metin ikiye katlanırdı.
 String? geriKonacakMetin({required String gonderilemeyen, required String kutudaki}) {
   if (kutudaki.trim().isEmpty) return gonderilemeyen;
+  if (kutudaki.trim() == gonderilemeyen.trim()) return null;
   final birlesik = '$gonderilemeyen\n$kutudaki';
   return birlesik.length <= mesajUzunlukSiniri ? birlesik : null;
 }
