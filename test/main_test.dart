@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/destek_bilgisi.dart';
+import 'package:yeni_english/core/icerik_onbellek.dart';
+import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/main.dart';
 import 'package:yeni_english/screens/ana_menu.dart';
 
@@ -27,6 +29,21 @@ void main() {
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
+  test('uzaktan gelen içerik adresi içerik önbelleğine bağlanır', () {
+    addTearDown(() {
+      UzakAyar.icerikAdresiDinleyici = null;
+      icerikTabanAdresiniAyarla(null);
+    });
+    uzakAyarlariBagla();
+
+    UzakAyar.icerikAdresiDinleyici!('https://ornek.example/tablo');
+    expect(icerikTabanAdresi, 'https://ornek.example/tablo');
+
+    // Bozuk değer varsayılana döndürür.
+    UzakAyar.icerikAdresiDinleyici!('http://guvensiz.example');
+    expect(icerikTabanAdresi, varsayilanIcerikTabanAdresi);
   });
 
   test('açılışta ekran yönü dikeye kilitlenir', () async {

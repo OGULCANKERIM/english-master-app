@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import 'core/destek_bilgisi.dart';
 import 'core/globals.dart';
+import 'core/icerik_onbellek.dart';
 import 'core/temalar.dart';
+import 'core/uzak_ayar.dart';
 import 'screens/acilis_ekrani.dart';
 
 // ==========================================
@@ -14,10 +16,17 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Çöken ekran anlaşılır bir mesaj göstersin, yakalanmamış hatalar kaydedilsin.
   hataYakalamayiKur();
+  uzakAyarlariBagla();
 
   await uygulamayiHazirla();
 
   runApp(const IngilizceUygulamam());
+}
+
+/// Remote Config'teki `icerik_adresi` değeri gelince kelime ve video listesinin adresi ona döner.
+/// Boş ya da https olmayan değer yok sayılır, varsayılan adres kalır.
+void uzakAyarlariBagla() {
+  UzakAyar.icerikAdresiDinleyici = icerikTabanAdresiniAyarla;
 }
 
 /// Firebase'in başlaması için beklenen en uzun süre; dolarsa uygulama girişsiz açılır.
