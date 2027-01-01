@@ -11,6 +11,7 @@ import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
 import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
+import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
 import '../services/ai_coach_system.dart';
 
@@ -25,15 +26,22 @@ part 'speaking/sohbet_gorunumu.dart';
 // YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 5 MOD)
 // ==========================================
 class KonusmaPratigiEkrani extends StatefulWidget {
-  const KonusmaPratigiEkrani({super.key});
+  const KonusmaPratigiEkrani({super.key, this.konusmaTanima});
+
+  /// Testlerde sahte bir konuşma tanıma nesnesi vermek içindir; verilmezse uygulamanın
+  /// tekil nesnesi kullanılır.
+  final stt.SpeechToText? konusmaTanima;
 
   @override
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
 }
 
 class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
-  final stt.SpeechToText _speechToText = stt.SpeechToText();
+  late final stt.SpeechToText _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
   bool _speechHazir = false;
+  // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle
+  // bağlanır, ekran kapanırken bırakılır (bkz. core/konusma_tanima.dart).
+  late final KonusmaDinleyicileri _dinleyiciler = _dinleyicileriKur();
   late FlutterTts _flutterTts;
   bool _isListening = false;
   // Yazı kutusu: sesle söylenen de buraya yazılır, istenirse elle düzeltilip gönderilir.
@@ -373,6 +381,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     // Ekrandan çıkınca sohbet saklanır; öğretmen konuşmaya ve mikrofon dinlemeye devam etmez.
     _acikSohbetiSakla();
     _sohbetNo++;
+    _dinleyiciler.birak(_speechToText);
     _speechToText.cancel();
     _flutterTts.stop();
     _yazi.dispose();

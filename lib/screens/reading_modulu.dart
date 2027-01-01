@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/claude_servisi.dart';
 import '../core/globals.dart';
+import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
 import '../services/ai_coach_system.dart';
 
@@ -26,7 +28,12 @@ List<String> cumlelereBol(String metin) {
 // YAPAY ZEKA DESTEKLİ OKUMA (READING) EKRANI (TOK VE YUMUŞAK ERKEK SESİ)
 // ==========================================
 class OkumaPratigiEkrani extends StatefulWidget {
-  const OkumaPratigiEkrani({super.key});
+  const OkumaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
+
+  /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir;
+  /// verilmezse uygulamanın tekil nesneleri kullanılır.
+  final stt.SpeechToText? konusmaTanima;
+  final ClaudeServisi? claude;
 
   @override
   State<OkumaPratigiEkrani> createState() => _OkumaPratigiEkraniState();
@@ -35,6 +42,11 @@ class OkumaPratigiEkrani extends StatefulWidget {
 class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   late FlutterTts _flutterTts;
   late stt.SpeechToText _speechToText;
+  // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri elle bağlanır, ekran kapanırken
+  // bırakılır (bkz. core/konusma_tanima.dart).
+  late final KonusmaDinleyicileri _dinleyiciler = KonusmaDinleyicileri(durum: _durumGeldi, hata: _hataGeldi);
+
+  ClaudeServisi get _claude => widget.claude ?? ClaudeServisi.varsayilan;
 
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
@@ -57,7 +69,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   void initState() {
     super.initState();
     _flutterTts = FlutterTts();
-    _speechToText = stt.SpeechToText();
+    _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
     _sistemleriHazirla();
     _seviyeyiCekVeBasla();
   }
@@ -118,28 +130,34 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     _flutterTts.setCancelHandler(() { if (mounted) setState(() { _isSpeaking = false; _aktifOkumaIndex = null; }); });
 
     // 2. STT (MİKROFON) KURULUMU
+    // Sesli okuma ayarlanırken ekran kapandıysa kapanmış ekranın dinleyicisi bağlanmaz.
+    if (!mounted) return;
     try {
-      _sttHazirMi = await _speechToText.initialize(
-        onStatus: (status) {
-          if ((status == 'done' || status == 'notListening') && _aktifDinlemeIndex != null) {
-            int indexKopya = _aktifDinlemeIndex!;
-            String okunan = (_kullaniciVerileri[indexKopya]?['okuma'] ?? "").toString();
-
-            if (mounted) setState(() => _aktifDinlemeIndex = null);
-
-            if (okunan.isNotEmpty && okunan != "Listening...") {
-              _okumayiDegerlendir(indexKopya);
-            }
-          }
-        },
-        onError: (errorNotification) {
-          debugPrint("Mikrofon Hatası: $errorNotification");
-          if (mounted) setState(() => _aktifDinlemeIndex = null);
-        },
-      );
+      _sttHazirMi = await _speechToText.initialize(onStatus: _dinleyiciler.durum, onError: _dinleyiciler.hata);
     } catch (e) {
       debugPrint("STT Başlatılamadı: $e");
     }
+    // Konuşma tanımayı başka bir ekran daha önce kurduysa initialize dinleyicileri kaydetmez;
+    // bu yüzden sonucu ne olursa olsun burada elle bağlanır.
+    if (mounted) _dinleyiciler.bagla(_speechToText);
+  }
+
+  void _durumGeldi(String status) {
+    if ((status == 'done' || status == 'notListening') && _aktifDinlemeIndex != null) {
+      int indexKopya = _aktifDinlemeIndex!;
+      String okunan = (_kullaniciVerileri[indexKopya]?['okuma'] ?? "").toString();
+
+      if (mounted) setState(() => _aktifDinlemeIndex = null);
+
+      if (okunan.isNotEmpty && okunan != "Listening...") {
+        _okumayiDegerlendir(indexKopya);
+      }
+    }
+  }
+
+  void _hataGeldi(SpeechRecognitionError errorNotification) {
+    debugPrint("Mikrofon Hatası: $errorNotification");
+    if (mounted) setState(() => _aktifDinlemeIndex = null);
   }
 
   Future<void> _yeniMetinUret() async {
@@ -163,7 +181,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     List<String> yeniCumleler = [];
     bool hata = false;
     try {
-      final String gelenMetin = await ClaudeServisi.varsayilan.sor(
+      final String gelenMetin = await _claude.sor(
         sistem: "You write short reading passages for English learners. Reply with the passage only: no title, no explanations, no markdown.",
         istem: "Write a short, interesting reading passage (about 40-50 words) in English. The vocabulary and grammar MUST be strictly at the $_seciliSeviye level. Only give me the text, no titles, no explanations.",
         maxTokens: 600,
@@ -244,6 +262,8 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       };
     });
 
+    // Dinleyiciler araya giren başka bir ekrana geçmiş olabilir; her dinlemeden önce yeniden bağlanır.
+    _dinleyiciler.bagla(_speechToText);
     try {
       await _speechToText.listen(
       onResult: (result) {
@@ -283,7 +303,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     int skor = 0;
     bool basarili = false;
     try {
-      final Map<String, dynamic> yanit = await ClaudeServisi.varsayilan.jsonIste(
+      final Map<String, dynamic> yanit = await _claude.jsonIste(
         sistem: "You are an encouraging English pronunciation teacher. You compare what a student read aloud (speech-to-text output) with the original text.",
         istem: """
 I am an English student at $_seciliSeviye level.
@@ -321,6 +341,7 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
   @override
   void dispose() {
     _flutterTts.stop();
+    _dinleyiciler.birak(_speechToText);
     _speechToText.stop();
     super.dispose();
   }

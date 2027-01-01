@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
+
+import 'sahte_konusma_tanima.dart';
 
 /// Voice Studio ekranı için koruyucu testler: ekran parçalara bölünürken davranışın
 /// değişmediğini gösterir. Sesli okuma ve konuşma tanıma eklentilerinin yerine sahte
@@ -239,6 +242,53 @@ void main() {
     expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('ekrana ikinci girişte de sessizlik dinlemeyi bitirir ve söylenen gönderilir', (tester) async {
+    // Uygulamada konuşma tanıma tek nesnedir; iki giriş de aynı nesneyi kullanır.
+    final tanima = stt.SpeechToText.withMethodChannel();
+    final kanal = SahteKonusmaKanali()..kur();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    for (var giris = 1; giris <= 2; giris++) {
+      kanal.cagrilar.clear();
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[1],
+        home: KonusmaPratigiEkrani(key: ValueKey(giris), konusmaTanima: tanima),
+      ));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+      expect(kanal.sayi('listen'), 1, reason: '$giris. giriş');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
+
+      // Öğrenci konuşur, telefon kısa sessizlikte parçayı bitirir: dinleme yeni parçayla sürer.
+      await kanal.durum('listening');
+      await kanal.soz('i like football');
+      await kanal.parcayiBitir('i like football');
+      await bekle(tester);
+      expect(kanal.sayi('listen'), 2, reason: '$giris. giriş: dinleme sürmedi');
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget, reason: '$giris. giriş');
+
+      // İkinci parça boş geçer: dinleme kendiliğinden biter ve söylenen gönderilir.
+      await kanal.durum('listening');
+      await kanal.hata('error_speech_timeout');
+      await bekle(tester);
+      expect(kanal.sayi('stop'), 1, reason: '$giris. giriş: dinleme bitmedi');
+      expect(find.byIcon(Icons.stop_rounded), findsNothing, reason: '$giris. giriş');
+      expect(find.text('I like football'), findsOneWidget, reason: '$giris. giriş');
+
+      // Eklentinin "son sonuç" zamanlayıcısı (2 sn) ve uyarılar bitsin, sonra ekran kapansın.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      expect(tanima.statusListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
+      expect(tanima.errorListener, isNull, reason: 'kapanan ekran dinleyicisini bırakmalı');
+    }
   });
 
   testWidgets('beş temada da konu ve sohbet ekranı taşma olmadan çizilir', (tester) async {

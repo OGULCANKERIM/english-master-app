@@ -8,15 +8,14 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
     _yazi.value = TextEditingValue(text: metin, selection: TextSelection.collapsed(offset: metin.length));
   }
 
-  /// Konuşma tanımayı bir kez kurar; kurulamazsa false döner.
-  Future<bool> _konusmayiHazirla() async {
-    if (_speechHazir) return true;
-    _speechHazir = await _speechToText.initialize(
-      onStatus: (durum) {
+  /// Bu ekranın durum ve hata dinleyicileri; ekran açıkken bir kez kurulur.
+  KonusmaDinleyicileri _dinleyicileriKur() {
+    return KonusmaDinleyicileri(
+      durum: (durum) {
         // Telefon kısa bir sessizlikte parçayı kendiliğinden bitirir.
         if (durum == 'done') _parcaBitti();
       },
-      onError: (hata) {
+      hata: (hata) {
         debugPrint('Konuşma tanıma hatası: ${hata.errorMsg}');
         if (sessizlikHatasiMi(hata.errorMsg)) {
           _parcaBitti();
@@ -28,6 +27,21 @@ extension _KonusmaDinleme on _KonusmaPratigiEkraniState {
         _uyar(mesaj);
       },
     );
+  }
+
+  /// Konuşma tanımayı bir kez kurar; kurulamazsa false döner.
+  Future<bool> _konusmayiHazirla() async {
+    if (_speechHazir) {
+      // Kurulum bu ekranda daha önce yapıldı; araya başka bir ekran girmiş olabilir.
+      _dinleyiciler.bagla(_speechToText);
+      return true;
+    }
+    _speechHazir = await _speechToText.initialize(onStatus: _dinleyiciler.durum, onError: _dinleyiciler.hata);
+    // Kurulum sürerken (izin penceresi açıkken) ekran kapandıysa dinleyici bağlanmaz.
+    if (!mounted) return false;
+    // Konuşma tanımayı başka bir ekran daha önce kurduysa initialize dinleyicileri kaydetmez;
+    // bu yüzden sonucu ne olursa olsun burada elle bağlanır.
+    _dinleyiciler.bagla(_speechToText);
     if (_speechHazir) {
       try {
         _yerelKimlik = ingilizceYerelSec((await _speechToText.locales()).map((l) => l.localeId));
