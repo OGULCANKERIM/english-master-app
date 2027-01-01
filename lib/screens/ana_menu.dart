@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -6,6 +8,8 @@ import '../core/guncelleme.dart';
 import '../core/temalar.dart';
 import '../hesap/egitmen_ekranlari.dart';
 import '../hesap/hesap_servisi.dart';
+import '../hesap/mesaj_rozeti.dart';
+import '../hesap/mesaj_servisi.dart';
 import '../hesap/profil_ekrani.dart';
 import '../hesap/sohbet_ekrani.dart';
 import '../services/ai_coach_system.dart';
@@ -20,13 +24,23 @@ import 'speaking_modulu.dart';
 // ANA MENÜ (PREMIUM BENTO BOX / STAGGERED GRID TASARIMI)
 // ==========================================
 class AnaMenuEkrani extends StatefulWidget {
-  const AnaMenuEkrani({super.key});
+  const AnaMenuEkrani({super.key, this.okunmamis});
+
+  /// Okunmamış mesaj sayısı. Uygulamada boş bırakılır ve
+  /// [MesajServisi.okunmamisSayisiniIzle] dinlenir; testte Firebase'in yerine geçer.
+  final Stream<int>? okunmamis;
 
   @override
   State<AnaMenuEkrani> createState() => _AnaMenuEkraniState();
 }
 
 class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
+  // Okunmamış sayısı bir kez dinlenir; baştaki rozet ve karttaki nokta aynı akışı
+  // paylaşır. İkisi de ilk çizimde abone olur: yayın akışı sonradan katılana son
+  // değeri vermediği için yeni bir dinleyici eklenirse o da ilk çizimde kurulmalı.
+  late final Stream<int> _okunmamis = (widget.okunmamis ?? MesajServisi.okunmamisSayisiniIzle())
+      .asBroadcastStream(onCancel: (abonelik) => unawaited(abonelik.cancel()));
+
   @override
   void initState() {
     super.initState();
@@ -127,15 +141,29 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            "ENGLISH MASTER",
-                            style: GoogleFonts.poppins(color: theme.colorScheme.secondary, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2.5)
+                          // Dört düğmenin yanında tek satıra sığmaz; kelime ortasından
+                          // bölünmesin diye iki satır yazılır, yine sığmazsa küçülür.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              "ENGLISH\nMASTER",
+                              style: GoogleFonts.poppins(color: theme.colorScheme.secondary, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2.5)
+                            ),
                           ),
                         ],
                        ),
                       ),
                       Row(
                         children: [
+                          // MESAJ BUTONU: okunmamış mesaj sayısı üstünde yazar.
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: MesajRozeti(
+                              sayi: _okunmamis,
+                              onTap: () => Navigator.push(context, kayarakGecis(const EgitmenimEkrani())),
+                            ),
+                          ),
                           // TEMA DEĞİŞTİRME BUTONU
                           GestureDetector(
                             onTap: () => Navigator.push(context, kayarakGecis(const AyarlarEkrani())),
@@ -211,6 +239,25 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                         Text(
                           "Your Learning Modules",
                           style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.5)
+                        ),
+                        const SizedBox(height: 15),
+
+                        // My Tutor en üstte: yeni mesaj kaydırmadan görünsün.
+                        // Hesap gerektirir: giriş yapılmamışsa bu ekran giriş ekranını gösterir.
+                        Stack(
+                          children: [
+                            _buildBentoCard(
+                              context,
+                              title: "My\nTutor",
+                              subtitle: "Chat with your tutor",
+                              icon: Icons.school_rounded,
+                              height: 170,
+                              gradientColors: gradients[2],
+                              route: const EgitmenimEkrani(),
+                            ),
+                            // Okunmamış mesaj varsa kırmızı nokta.
+                            Positioned(top: 18, right: 18, child: OkunmamisNoktasi(sayi: _okunmamis)),
+                          ],
                         ),
                         const SizedBox(height: 15),
 
@@ -294,40 +341,14 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                         ),
 
                         const SizedBox(height: 15),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: _buildBentoCard(
-                                context,
-                                title: "Favorite\nReels",
-                                subtitle: "Your saved scenes",
-                                icon: Icons.favorite_rounded,
-                                height: 170,
-                                gradientColors: gradients[3],
-                                route: const FavorilerEkrani(),
-                              ),
-                            ),
-                            const SizedBox(width: 15),
-                            Expanded(
-                              // Hesap gerektirir: giriş yapılmamışsa bu ekran giriş ekranını gösterir.
-                              child: Stack(
-                                children: [
-                                  _buildBentoCard(
-                                    context,
-                                    title: "My\nTutor",
-                                    subtitle: "Chat with your tutor",
-                                    icon: Icons.school_rounded,
-                                    height: 170,
-                                    gradientColors: gradients[2],
-                                    route: const EgitmenimEkrani(),
-                                  ),
-                                  // Okunmamış mesaj varsa kırmızı nokta.
-                                  const Positioned(top: 18, right: 18, child: OkunmamisNoktasi()),
-                                ],
-                              ),
-                            ),
-                          ],
+                        _buildBentoCard(
+                          context,
+                          title: "Favorite\nReels",
+                          subtitle: "Your saved scenes",
+                          icon: Icons.favorite_rounded,
+                          height: 170,
+                          gradientColors: gradients[3],
+                          route: const FavorilerEkrani(),
                         ),
                         const SizedBox(height: 15),
                         _buildBentoCard(

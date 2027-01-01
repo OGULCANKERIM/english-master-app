@@ -254,14 +254,25 @@ class _MesajBalonu extends StatelessWidget {
 
 /// Okunmamış mesaj varsa kırmızı nokta, yoksa hiçbir şey göstermez.
 class OkunmamisNoktasi extends StatefulWidget {
-  const OkunmamisNoktasi({super.key});
+  const OkunmamisNoktasi({super.key, this.sayi});
+
+  /// Okunmamış mesaj sayısı. Verilmezse [MesajServisi.okunmamisSayisiniIzle] dinlenir.
+  final Stream<int>? sayi;
 
   @override
   State<OkunmamisNoktasi> createState() => _OkunmamisNoktasiState();
 }
 
 class _OkunmamisNoktasiState extends State<OkunmamisNoktasi> {
-  late final Stream<int> _sayi = MesajServisi.okunmamisSayisiniIzle();
+  late Stream<int> _sayi = widget.sayi ?? MesajServisi.okunmamisSayisiniIzle();
+
+  @override
+  void didUpdateWidget(OkunmamisNoktasi eski) {
+    super.didUpdateWidget(eski);
+    if (widget.sayi != eski.sayi) {
+      _sayi = widget.sayi ?? MesajServisi.okunmamisSayisiniIzle();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
