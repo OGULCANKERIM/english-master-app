@@ -79,7 +79,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   bool _ipucuBekleniyor = false;
   bool _konuSecimEkraninda = true;
 
-  // Claude'a her istekte gönderilen sohbet geçmişi (user / assistant sırayla, düz metin).
+  // Sohbetin Claude geçmişi (user / assistant sırayla, düz metin); isteğe son mesajları gider
+  // (bkz. core/konusma_istemi.dart, gonderilecekGecmis).
   final List<Map<String, dynamic>> _sohbetGecmisi = [];
   // Açık sohbetin sistem metni (karakter + seviye + konu); sohbet başlarken belirlenir.
   String _aktifSistem = "";
@@ -386,7 +387,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     _sohbetGecmisi.add({"role": "user", "content": mesaj.trim()});
     String? hata;
     try {
-      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: List.of(_sohbetGecmisi));
+      // Uzun sohbette yalnızca son mesajlar gider; ekranda ve kayıtta sohbetin tamamı kalır.
+      final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: gonderilecekGecmis(_sohbetGecmisi));
       if (!guncel()) return;
       _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
       _mesajEkle("AI", yanit.metin);

@@ -111,4 +111,63 @@ void main() {
       ]), '');
     });
   });
+  group('gonderilecekGecmis', () {
+    // Ekrandaki gibi: gizli "başla" mesajı + karşılama, sonra öğrenci/öğretmen sırayla.
+    List<Map<String, dynamic>> gecmis(int uzunluk) => [
+          for (var i = 0; i < uzunluk; i++) {'role': i.isEven ? 'user' : 'assistant', 'content': 'm$i'},
+        ];
+
+    bool sirali(List<Map<String, dynamic>> liste) {
+      for (var i = 1; i < liste.length; i++) {
+        if (liste[i]['role'] == liste[i - 1]['role']) return false;
+      }
+      return true;
+    }
+
+    test('sınır 20 mesajdır', () {
+      expect(gonderilenGecmisSiniri, 20);
+    });
+
+    test('kısa geçmiş olduğu gibi gider, kaynak liste değişmez', () {
+      final kaynak = gecmis(7);
+      final giden = gonderilecekGecmis(kaynak);
+      expect(giden, kaynak);
+      expect(identical(giden, kaynak), isFalse);
+      expect(gonderilecekGecmis(gecmis(20)).length, 20);
+    });
+
+    test('uzun geçmişten yalnızca son mesajlar gider; ilk mesaj user, son mesaj yeni soru', () {
+      // Yanıt beklenirken geçmiş "user" ile biter (tek sayıda giriş).
+      final kaynak = gecmis(61);
+      final giden = gonderilecekGecmis(kaynak);
+      expect(giden.length, lessThanOrEqualTo(gonderilenGecmisSiniri));
+      expect(giden.length, greaterThanOrEqualTo(gonderilenGecmisSiniri - 1));
+      expect(giden.first['role'], 'user');
+      expect(giden.last, kaynak.last);
+      expect(sirali(giden), isTrue);
+      expect(kaynak.length, 61, reason: 'ekranda ve kayıtta tamamı kalmalı');
+    });
+
+    test('pencere assistant ile başlıyorsa o mesaj atılır', () {
+      final giden = gonderilecekGecmis(gecmis(9), enFazla: 4);
+      // Son dört: m5(assistant) m6 m7 m8 -> m5 atılır.
+      expect(giden.map((m) => m['content']), ['m6', 'm7', 'm8']);
+      expect(giden.first['role'], 'user');
+    });
+
+    test('pencere user ile başlıyorsa tam sınır kadar mesaj gider', () {
+      final giden = gonderilecekGecmis(gecmis(9), enFazla: 3);
+      expect(giden.map((m) => m['content']), ['m6', 'm7', 'm8']);
+    });
+  });
+
+  test('konusmaDokumu uzun sohbette yalnızca son mesajları yazar', () {
+    final gecmis = [
+      for (var i = 0; i < 50; i++) {'role': i.isEven ? 'user' : 'assistant', 'content': 'm$i'},
+    ];
+    final satirlar = konusmaDokumu(gecmis).split('\n');
+    expect(satirlar.length, gonderilenGecmisSiniri);
+    expect(satirlar.last, 'Teacher: m49');
+    expect(satirlar.first, 'Student: m30');
+  });
 }

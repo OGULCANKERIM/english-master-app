@@ -45,8 +45,33 @@ String eskiSohbetSistemi({required String kayitli, required bool karakterVar, re
   return guvenlikKuraliniEkle(kayitli);
 }
 
+/// Claude'a bir istekte gönderilen en fazla mesaj sayısı (öğrenci + öğretmen mesajları).
+///
+/// Sohbet uzadıkça geçmişin tamamı her istekte yeniden gider; istek büyür, yavaşlar ve
+/// pahalılaşır. Öğretmen yanıtları 2-3 kısa cümle olduğu için 20 mesaj (yaklaşık 10 karşılıklı
+/// konuşma) sohbetin akışını korumaya yeter; konu, seviye ve karakter zaten sistem metnindedir.
+const int gonderilenGecmisSiniri = 20;
+
+/// Claude'a gönderilecek geçmiş: [gecmis] uzunsa yalnızca son [enFazla] mesaj.
+///
+/// Messages API ilk mesajın "user" olmasını ister; pencere "assistant" ile başlıyorsa o mesaj da
+/// atılır (bu yüzden sonuç [enFazla]'dan bir eksik olabilir). Roller sırayla gittiği için
+/// kırpılan pencere de sırayla gider. Kaynak liste değişmez; ekranda ve kayıtta tamamı kalır.
+List<Map<String, dynamic>> gonderilecekGecmis(List<Map<String, dynamic>> gecmis, {int enFazla = gonderilenGecmisSiniri}) {
+  if (enFazla < 1 || gecmis.length <= enFazla) return List.of(gecmis);
+  final pencere = gecmis.sublist(gecmis.length - enFazla);
+  while (pencere.isNotEmpty && pencere.first['role'] != 'user') {
+    pencere.removeAt(0);
+  }
+  // Pencerede hiç "user" mesajı yoksa (bozuk geçmiş) istek kırpılmadan gider.
+  return pencere.isEmpty ? List.of(gecmis) : pencere;
+}
+
 /// Sohbet geçmişinin ipucu isteğine konan dökümü. İlk mesaj (sohbeti başlatan gizli
 /// "user" mesajı) atlanır; asistan "Teacher", kullanıcı "Student" diye yazılır.
-String konusmaDokumu(List<Map<String, dynamic>> gecmis) {
-  return gecmis.skip(1).map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
+/// Uzun sohbette yalnızca son [enFazla] mesaj yazılır.
+String konusmaDokumu(List<Map<String, dynamic>> gecmis, {int enFazla = gonderilenGecmisSiniri}) {
+  final gorunen = gecmis.skip(1).toList();
+  final son = enFazla > 0 && gorunen.length > enFazla ? gorunen.sublist(gorunen.length - enFazla) : gorunen;
+  return son.map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
 }
