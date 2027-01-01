@@ -8,10 +8,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
+
+import 'sahte_konusma_tanima.dart';
 
 /// Voice Studio dayanıklılık testleri: uzun sohbet, yarıda kapanan uygulama, arka plana geçiş.
 /// Sesli okuma ve konuşma tanıma sahte kanallardır; Claude yerine sahte bir istemci yanıt verir.
@@ -235,6 +238,175 @@ void main() {
       expect(son.length, 1);
       expect((son.single['gecmis'] as List).length, 4);
       expect((son.single['gecmis'] as List).last, {'role': 'assistant', 'content': 'Reply 1.'});
+    });
+  });
+
+  group('ekrandan çıkış ve arka plan', () {
+    // Telefondaki sıra: resumed -> inactive -> hidden -> paused ve tersi. Ara durumlar
+    // atlanmaz; framework geçersiz geçişte hata verir.
+    const List<AppLifecycleState> sira = [
+      AppLifecycleState.resumed,
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    AppLifecycleState simdiki = AppLifecycleState.resumed;
+
+    void gecis(WidgetTester tester, AppLifecycleState hedef) {
+      final int yon = sira.indexOf(hedef) > sira.indexOf(simdiki) ? 1 : -1;
+      while (simdiki != hedef) {
+        simdiki = sira[sira.indexOf(simdiki) + yon];
+        tester.binding.handleAppLifecycleStateChanged(simdiki);
+      }
+    }
+
+    Future<void> durum(WidgetTester tester, AppLifecycleState yeni) async {
+      gecis(tester, yeni);
+      await bekle(tester);
+    }
+
+    // Sonraki testler uygulamayı önde bulsun.
+    void ondeBitir(WidgetTester tester) => addTearDown(() => gecis(tester, AppLifecycleState.resumed));
+
+    Iterable<String> okunanlar() =>
+        ttsCagrilari.where((c) => c.method == 'speak').map((c) => c.arguments.toString());
+
+    for (final AppLifecycleState arkaPlan in [AppLifecycleState.inactive, AppLifecycleState.paused]) {
+      testWidgets('dinlerken uygulama arka plana geçince ($arkaPlan) mikrofon kapanır, söylenen gönderilmez',
+          (tester) async {
+        ondeBitir(tester);
+        final tanima = stt.SpeechToText.withMethodChannel();
+        final kanal = SahteKonusmaKanali()..kur();
+        addTearDown(kanal.kaldir);
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(
+          theme: AppThemes.themes[1],
+          home: KonusmaPratigiEkrani(konusmaTanima: tanima, claude: sahteClaude()),
+        ));
+        await bekle(tester);
+        await konuSec(tester, 'Small Talk');
+
+        await tester.tap(find.byIcon(Icons.mic_rounded));
+        await bekle(tester);
+        await kanal.soz('i like football');
+        await tester.pump();
+        expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+        expect(kanal.dinliyor, isTrue);
+
+        await durum(tester, arkaPlan);
+        expect(kanal.dinliyor, isFalse, reason: 'telefonun mikrofonu kapanmalı');
+        expect(kanal.sayi('cancel'), 1);
+
+        // Sessizlik süresi ve bekleyen işler dolsa da söylenen kendiliğinden gitmez.
+        await tester.pump(const Duration(seconds: 5));
+        expect(istekler, isEmpty, reason: 'arka planda duyulan Claude\'a gönderilmemeli');
+        expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isNotEmpty,
+            reason: 'söylenen yazı kutusunda kalmalı');
+
+        // Geri gelince dinleme kendiliğinden başlamaz; düğme "dinliyor" görünüp kalmaz.
+        // (Test ortamı arka plandayken ekranı çizmez; görünüm geri gelince denetlenir.)
+        await durum(tester, AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 5));
+        expect(kanal.sayi('listen'), 1);
+        expect(kanal.dinliyor, isFalse);
+        expect(find.byIcon(Icons.stop_rounded), findsNothing);
+        expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+        expect(istekler, isEmpty);
+
+        await tester.pumpWidget(const SizedBox());
+        await bekle(tester);
+      });
+    }
+
+    testWidgets('uygulama arka plana geçince öğretmen susar', (tester) async {
+      ondeBitir(tester);
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      ttsCagrilari.clear();
+
+      await durum(tester, AppLifecycleState.paused);
+      expect(ttsCagrilari.map((c) => c.method), contains('stop'));
+    });
+
+    testWidgets('arka plandayken gelen yanıt seslendirilmez ama sohbete yazılır ve saklanır', (tester) async {
+      ondeBitir(tester);
+      final Completer<http.Response> bekleyen = Completer<http.Response>();
+      await ekraniAc(tester, sahteClaude((_) => bekleyen.future));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First message.');
+      expect(okunanlar().length, 1, reason: 'yalnızca açılış cümlesi okunmuş olmalı');
+
+      await durum(tester, AppLifecycleState.paused);
+      bekleyen.complete(metinYaniti('Late reply.'));
+      await bekle(tester);
+
+      expect(okunanlar().length, 1, reason: 'arka planda gelen yanıt okunmamalı');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('konusmaKayitlari'), contains('Late reply.'));
+      // Geri gelince yanıt sohbette yazılı durur; sonradan da okunmaz.
+      await durum(tester, AppLifecycleState.resumed);
+      expect(find.text('Late reply.'), findsOneWidget);
+      expect(okunanlar().length, 1);
+    });
+
+    testWidgets('konu ekranına dönüldükten sonra gelen yanıt seslendirilmez', (tester) async {
+      final Completer<http.Response> bekleyen = Completer<http.Response>();
+      await ekraniAc(tester, sahteClaude((_) => bekleyen.future));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'First message.');
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.text('Discovery'), findsOneWidget);
+      bekleyen.complete(metinYaniti('Late reply.'));
+      await bekle(tester);
+
+      expect(okunanlar().length, 1, reason: 'konu ekranındayken gelen yanıt okunmamalı');
+      // Yanıt kaybolmaz: konuşma saklanmıştır.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('konusmaKayitlari'), contains('Late reply.'));
+    });
+
+    testWidgets('yan menüdeki Topic Library de öğretmeni susturur ve konu ekranına döner', (tester) async {
+      await ekraniAc(tester, sahteClaude());
+      await konuSec(tester, 'Small Talk');
+      ttsCagrilari.clear();
+
+      tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+      await bekle(tester);
+      await tester.tap(find.text('Topic Library'));
+      await bekle(tester);
+
+      expect(find.text('Discovery'), findsOneWidget);
+      expect(ttsCagrilari.map((c) => c.method), contains('stop'));
+    });
+
+    testWidgets('ekran kapanırken öğretmen susar ve mikrofon iptal edilir', (tester) async {
+      final tanima = stt.SpeechToText.withMethodChannel();
+      final kanal = SahteKonusmaKanali()..kur();
+      addTearDown(kanal.kaldir);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[1],
+        home: KonusmaPratigiEkrani(konusmaTanima: tanima, claude: sahteClaude()),
+      ));
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await bekle(tester);
+      expect(kanal.dinliyor, isTrue);
+      ttsCagrilari.clear();
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+
+      expect(kanal.dinliyor, isFalse);
+      expect(ttsCagrilari.map((c) => c.method), contains('stop'));
+      expect(istekler, isEmpty);
     });
   });
 }

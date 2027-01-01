@@ -44,7 +44,7 @@ class KonusmaPratigiEkrani extends StatefulWidget {
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
 }
 
-class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
+class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with WidgetsBindingObserver {
   late final stt.SpeechToText _speechToText = widget.konusmaTanima ?? stt.SpeechToText();
   bool _speechHazir = false;
   // Konuşma tanıma tekil nesnedir; bu ekranın dinleyicileri her dinlemeden önce elle
@@ -120,6 +120,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
   @override
   void initState() {
     super.initState();
+    // Uygulama arka plana geçince haber alınır (bkz. didChangeAppLifecycleState).
+    WidgetsBinding.instance.addObserver(this);
     _flutterTts = FlutterTts();
 
     _seciliKategori = _kategoriHavuzu.keys.first;
@@ -422,7 +424,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       _mesajEkle("AI", yanit.metin);
       // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
       _acikSohbetiSakla();
-      _sesliOku(yanit.metin);
+      // Kullanıcı bu arada konu ekranına döndüyse ya da uygulama arka plandaysa yanıt
+      // seslendirilmez; sohbette yazılı durur.
+      if (_onPlanda && !_konuSecimEkraninda) _sesliOku(yanit.metin);
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;
     } catch (e) {
@@ -439,8 +443,29 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
     setState(() => _aiDusunuyor = false);
   }
 
+  /// Uygulama önde mi (ekranı görünür ve odakta mı). Durum henüz bildirilmediyse önde sayılır.
+  bool get _onPlanda {
+    final AppLifecycleState? durum = WidgetsBinding.instance.lifecycleState;
+    return durum == null || durum == AppLifecycleState.resumed;
+  }
+
+  /// Uygulama arka plana geçince (başka uygulama, ekran kilidi, üstüne açılan sistem penceresi)
+  /// mikrofon ve öğretmenin sesi kapanır, konuşma saklanır. Söylenen yazı kutusunda kalır ama
+  /// gönderilmez; geri gelince dinleme kendiliğinden başlamaz, mikrofona yeniden dokunulur.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    final bool dinliyordu = _isListening;
+    _dinlemeyiIptalEt();
+    _flutterTts.stop();
+    _acikSohbetiSakla();
+    // Mikrofon düğmesi "dinliyor" görünüp kalmasın.
+    if (dinliyordu && mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Ekrandan çıkınca sohbet saklanır; öğretmen konuşmaya ve mikrofon dinlemeye devam etmez.
     _acikSohbetiSakla();
     _sohbetNo++;
