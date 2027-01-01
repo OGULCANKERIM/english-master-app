@@ -107,3 +107,5 @@ Yeni sürümde ciddi bir hata çıktıysa:
 - [ ] Etiketlenecek commit `main` dalında ve telefonda denenen derlemenin commit'i
 - [ ] Derleme numarası bir öncekinden büyük
 - [ ] `firestore.rules` değiştiyse kurallar yayımlandı
+- [ ] İlk sürüm etiketinden önce, bir kez: Claude anahtarı yenilendi ve eski Actions artifact'ları
+      silindi ([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi))

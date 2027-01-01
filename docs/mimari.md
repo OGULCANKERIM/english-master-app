@@ -184,7 +184,11 @@ derlemez, anahtarı denemez, dağıtım yapmaz ve hiçbir secret kullanmaz. İki
 aynı tutulur. Derleme iş akışı GitHub →
 Actions sayfasından elle de başlatılabilir; elle başka bir daldan başlatılırsa APK derlenir ama
 dağıtılmaz ve hiçbir yerden indirilemez: APK Actions artifact'ı olarak yüklenmez
-([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)). Aynı dal ya da etiket için
+([karar 0005](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md)). GitHub iş akışını seçilen dal ya
+da etiketteki dosyadan çalıştırır: bu değişiklikten önce ayrılmış bir dal ya da eski bir etiket
+seçilirse oradaki eski adımlar çalışır ve APK yeniden artifact olarak yüklenir
+([bir kerelik geçiş işi](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi)).
+Aynı dal ya da etiket için
 derlemeler sırayla çalışır. Analiz ya da test başarısız olursa
 APK derlenmez. Claude anahtarı tanımlı ama çalışmıyorsa derleme durur; hiç tanımlı değilse `main`
 derlemesi uyarı verip devam eder, sürüm etiketi derlemesi durur. Elle başlatırken

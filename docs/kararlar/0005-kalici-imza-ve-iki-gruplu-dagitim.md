@@ -47,7 +47,8 @@ Dağıtım:
   APK gitmemelidir.
 - `main` push'u yalnızca `testerlar` grubuna, `v*` sürüm etiketi `testerlar` ve `sinif` gruplarına
   dağıtılır ([sürüm süreci](../surum-sureci.md)).
-- APK artık Actions artifact'ı olarak yüklenmez; tek kurulum yolu App Distribution'dır.
+- APK artık Actions artifact'ı olarak yüklenmez; tek kurulum yolu App Distribution'dır. Daha önce
+  yüklenmiş artifact'lar bu kararla silinmez ([bir kerelik geçiş işi](#bir-kerelik-geçiş-işi)).
 
 ## Sonuçları
 
@@ -60,10 +61,37 @@ Dağıtım:
 - Etiket ayrı bir derleme başlatır; sınıfa giden APK, testerların denediği dosyanın kendisi değil,
   aynı commit'ten aynı anahtarla yeniden derlenmiş halidir.
 - Elle başlatılan başka dalların derlemesi artık hiçbir yerden indirilemez; o derleme yalnızca
-  kodun derlendiğini gösterir.
+  kodun derlendiğini gösterir. Bu, iş akışının yeni hâlini taşıyan dallar için geçerlidir: GitHub iş
+  akışını seçilen dal ya da etiketteki dosyadan çalıştırır
+  ([bir kerelik geçiş işi](#bir-kerelik-geçiş-işi), 3. madde).
 - Anahtar APK'nın içinde olduğu için artık öğrencilerin telefonunda da durur.
   [0001](0001-claude-ve-anahtarlar.md)'deki "yalnızca güvenilen testerlar" varsayımı sınıfı
   kapsayacak biçimde genişledi; güvence Anthropic Console'daki harcama sınırıdır
   ([güvenlik](../../SECURITY.md)).
 - Mağaza yayını için gereken öteki işler (uygulama kimliği, Play imzalama) bu kararın dışındadır
   ([yol haritası](../yol-haritasi.md)).
+
+### Bir kerelik geçiş işi
+
+Bu karar yalnızca yeni artifact yüklenmesini durdurur; önceden yüklenenleri silmez. 1 Ocak 2027'de
+depoda 16 APK artifact'ı duruyordu (adı `english-master-apk`; en yenisi 28 Aralık 2026 tarihli `main`
+derlemesinden, GitHub onu 28 Mart 2027'ye kadar saklar). Depo herkese açık olduğu için GitHub'a giriş
+yapan herkes bunları indirip içlerindeki Claude anahtarını çıkarabilir. Aşağıdaki işleri uygulama
+sahibi elle yapar; CI bunları yapmaz. Üçü de bitmeden açık kapanmış sayılmaz:
+
+1. **Claude anahtarını yenile.** Asıl çare budur: artifact'ı silmek, daha önce indirilmiş kopyayı
+   geri almaz. Anthropic Console'da eski anahtarı iptal et, yenisini `ANTHROPIC_API_KEY` secret'ına
+   gir ve `main`'de yeni bir derleme al ([güvenlik](../../SECURITY.md#bir-anahtar-sızarsa)). Yeni
+   anahtarla ilk derlemeyi bu değişiklik `main`'e alındıktan sonra al: eski iş akışı yeni anahtarlı
+   APK'yı da artifact olarak yükler. Eski anahtarla derlenmiş APK'larda yapay zekâ iptal anında
+   durur; bu yüzden ilk `v*` etiketinden önce yap ki sınıfa eski anahtarlı APK hiç gitmesin.
+2. **Eski artifact'ları sil.** GitHub → Actions → eski çalışmanın sayfası → "Artifacts" bölümündeki
+   çöp kutusu; ya da depo klasöründe `gh api "repos/{owner}/{repo}/actions/artifacts"` ile kimlikleri
+   listeleyip her biri için `gh api -X DELETE "repos/{owner}/{repo}/actions/artifacts/<id>"`.
+   Silinmeyen artifact saklama süresi dolana kadar indirilebilir kalır.
+3. **Eski iş akışını taşıyan dalları sil, eski etiketten derleme başlatma.** Bu değişiklik `main`'e
+   alındıktan sonra da `bakim/buyuk-ekranlari-bol` ve `ozellik/gece-iyilestirmeleri` dalları ile
+   `v1.1.2` etiketi artifact yükleyen eski iş akışı dosyasını taşır. Bunlardan biri seçilerek derleme
+   elle başlatılırsa yeni anahtarı içeren APK yeniden herkese açık artifact olur. İki dal da
+   `main`'e birleşmiştir: sil ([katkı rehberi](../../CONTRIBUTING.md#dallar)). `v1.1.2` etiketi
+   yerinde kalır; ondan derleme elle başlatılmaz.
