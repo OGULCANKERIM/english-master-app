@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/seviye.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 
@@ -224,6 +225,163 @@ void main() {
       expect(HesapServisi.hataMesaji(auth('bilinmeyen-kod')), genel);
       expect(HesapServisi.hataMesaji(StateError('x')), genel);
       expect(HesapServisi.hataMesaji('düz metin'), genel);
+    });
+  });
+
+  group('yeni profil verisi', () {
+    test('kayıt seviyesi listedeyse kendisi, değilse A2', () {
+      for (final seviye in seviyeler) {
+        expect(kayitSeviyesi(seviye), seviye);
+      }
+      expect(kayitSeviyesi('Z9'), 'A2');
+      expect(kayitSeviyesi(''), 'A2');
+    });
+
+    test('belgeye verilen ad ve seviye yazılır, rol öğrencidir, öteki alanlar boştur', () {
+      expect(yeniProfilVerisi(ad: 'Deniz', seviye: 'B2'), <String, Object?>{
+        'ad': 'Deniz',
+        'rol': 'ogrenci',
+        'seviye': 'B2',
+        'hedef': '',
+        'tanitim': '',
+        'uzmanliklar': <String>[],
+        'diller': '',
+        'musaitGunler': <String>[],
+      });
+    });
+
+    test('her seviye belgeye yazılıp geri okununca aynı kalır', () {
+      for (final seviye in seviyeler) {
+        final okunan = Kullanici.belgeden('u1', {...yeniProfilVerisi(ad: 'Deniz', seviye: seviye)});
+        expect(okunan.seviye, seviye);
+        expect(okunan.egitmenMi, isFalse);
+      }
+    });
+  });
+
+  group('kayıt adımları (Firebase adımları sahte)', () {
+    // Statik bekleyen ad ve seviye testler arasında taşınmasın: hesap açılamayınca temizlenir.
+    Future<void> bekleyeniTemizle() async {
+      await expectLater(
+        HesapServisi.kayitAdimlari(
+          ad: '',
+          seviye: 'A1',
+          hesapAc: () async => throw StateError('temizlik'),
+          gorunenAdiYaz: (_) async {},
+          profilYaz: () async {},
+        ),
+        throwsStateError,
+      );
+    }
+
+    setUp(bekleyeniTemizle);
+
+    test('seçilen seviye önce telefona yazılır, sonra profil belgesine gider', () async {
+      SharedPreferences.setMockInitialValues({});
+      final adimlar = <String>[];
+      Map<String, Object?>? yazilan;
+      String? profilYazilirkenYerel;
+
+      await HesapServisi.kayitAdimlari(
+        ad: '  Deniz ',
+        seviye: 'B2',
+        hesapAc: () async => adimlar.add('hesap'),
+        gorunenAdiYaz: (ad) async => adimlar.add('ad:$ad'),
+        profilYaz: () async {
+          adimlar.add('profil');
+          profilYazilirkenYerel = await yerelSeviye();
+          yazilan = await HesapServisi.olusturulacakProfil(gorunenAd: 'Başka Ad');
+        },
+      );
+
+      expect(adimlar, ['hesap', 'ad:Deniz', 'profil']);
+      expect(profilYazilirkenYerel, 'B2');
+      expect(yazilan?['seviye'], 'B2');
+      expect(yazilan?['ad'], 'Deniz');
+      expect(await yerelSeviye(), 'B2');
+    });
+
+    test('telefonda başka seviye kayıtlıyken de kayıtta seçilen geçerlidir', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      Map<String, Object?>? yazilan;
+
+      await HesapServisi.kayitAdimlari(
+        ad: 'Deniz',
+        seviye: 'A1',
+        hesapAc: () async {},
+        gorunenAdiYaz: (_) async {},
+        profilYaz: () async => yazilan = await HesapServisi.olusturulacakProfil(),
+      );
+
+      expect(yazilan?['seviye'], 'A1');
+      expect(await yerelSeviye(), 'A1');
+    });
+
+    test('geçersiz seviye A2 olarak yazılır', () async {
+      SharedPreferences.setMockInitialValues({});
+      Map<String, Object?>? yazilan;
+
+      await HesapServisi.kayitAdimlari(
+        ad: 'Deniz',
+        seviye: 'Z9',
+        hesapAc: () async {},
+        gorunenAdiYaz: (_) async {},
+        profilYaz: () async => yazilan = await HesapServisi.olusturulacakProfil(),
+      );
+
+      expect(yazilan?['seviye'], 'A2');
+      expect(await yerelSeviye(), 'A2');
+    });
+
+    test('hesap açılamazsa hata iletilir, telefondaki seviye değişmez, sonraki adımlar çalışmaz', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      final adimlar = <String>[];
+
+      await expectLater(
+        HesapServisi.kayitAdimlari(
+          ad: 'Deniz',
+          seviye: 'B2',
+          hesapAc: () async => throw FirebaseAuthException(code: 'email-already-in-use'),
+          gorunenAdiYaz: (_) async => adimlar.add('ad'),
+          profilYaz: () async => adimlar.add('profil'),
+        ),
+        throwsA(isA<FirebaseAuthException>()),
+      );
+
+      expect(adimlar, isEmpty);
+      expect(await yerelSeviye(), 'C1');
+      // Bekleyen ad ve seviye temizlenmiştir: sonradan oluşan profil onları kullanmaz.
+      final sonraki = await HesapServisi.olusturulacakProfil(gorunenAd: 'Ece');
+      expect(sonraki['ad'], 'Ece');
+      expect(sonraki['seviye'], 'C1');
+    });
+
+    test('görünen ad ya da profil yazılamasa da kayıt tamamlanır ve seviye telefonda kalır', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      await HesapServisi.kayitAdimlari(
+        ad: 'Deniz',
+        seviye: 'C2',
+        hesapAc: () async {},
+        gorunenAdiYaz: (_) async => throw StateError('ad yazılamadı'),
+        profilYaz: () async => throw TimeoutException('veritabanı yok'),
+      );
+
+      expect(await yerelSeviye(), 'C2');
+      // Profil sonra oluşturulunca da kayıtta seçilen seviye yazılır.
+      expect((await HesapServisi.olusturulacakProfil())['seviye'], 'C2');
+    });
+
+    test('kayıt dışında oluşan profil görünen adı ve telefondaki seviyeyi, o da yoksa A2 kullanır', () async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
+      final kayitli = await HesapServisi.olusturulacakProfil(gorunenAd: ' Ece ');
+      expect(kayitli['ad'], 'Ece');
+      expect(kayitli['seviye'], 'B1');
+
+      SharedPreferences.setMockInitialValues({});
+      final kayitsiz = await HesapServisi.olusturulacakProfil();
+      expect(kayitsiz['ad'], '');
+      expect(kayitsiz['seviye'], 'A2');
     });
   });
 

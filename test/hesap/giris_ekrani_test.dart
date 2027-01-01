@@ -140,6 +140,64 @@ void main() {
       expect(tester.getRect(find.widgetWithText(TextFormField, 'E-posta')).bottom, lessThanOrEqualTo(ekran.height));
     });
 
+    // Kayıt işlevinin sahtesi verilir; formun ona ne gönderdiği görülür.
+    Future<List<Map<String, String>>> sahteKayitlaGonder(WidgetTester tester, {String? dokunulanSeviye}) async {
+      final cagrilar = <Map<String, String>>[];
+      await tester.pumpWidget(MaterialApp(
+        home: GirisEkrani(
+          kayitOl: ({required ad, required eposta, required sifre, required seviye}) async {
+            cagrilar.add({'ad': ad, 'eposta': eposta, 'sifre': sifre, 'seviye': seviye});
+          },
+        ),
+      ));
+      await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Adın'), 'Deniz');
+      await tester.enterText(find.widgetWithText(TextFormField, 'E-posta'), 'deniz@ornek.com');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Şifre'), '123456');
+      if (dokunulanSeviye != null) {
+        await tester.tap(find.widgetWithText(ChoiceChip, dokunulanSeviye));
+        await tester.pump();
+      }
+      await tester.ensureVisible(find.text('Hesap oluştur'));
+      await tester.tap(find.text('Hesap oluştur'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      return cagrilar;
+    }
+
+    testWidgets('seçilen seviye, ad, e-posta ve şifreyle birlikte kayıt işlevine gider', (tester) async {
+      final cagrilar = await sahteKayitlaGonder(tester, dokunulanSeviye: 'B2');
+
+      expect(cagrilar, [
+        {'ad': 'Deniz', 'eposta': 'deniz@ornek.com', 'sifre': '123456', 'seviye': 'B2'},
+      ]);
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsNothing);
+    });
+
+    testWidgets('seviyeye dokunulmazsa kayıt işlevine A2 gider', (tester) async {
+      final cagrilar = await sahteKayitlaGonder(tester);
+
+      expect(cagrilar.single['seviye'], varsayilanSeviye);
+    });
+
+    testWidgets('form eksikse kayıt işlevi çağrılmaz', (tester) async {
+      var cagri = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: GirisEkrani(
+          kayitOl: ({required ad, required eposta, required sifre, required seviye}) async => cagri++,
+        ),
+      ));
+      await tester.tap(find.text('Hesabın yok mu? Kayıt ol'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Hesap oluştur'));
+      await tester.tap(find.text('Hesap oluştur'));
+      await tester.pump();
+
+      expect(cagri, 0);
+      expect(find.text('Adını yaz.'), findsOneWidget);
+    });
+
     testWidgets('Firebase yokken gönderince çökmeden hata mesajı gösterir', (tester) async {
       await kayitFormunuAc(tester);
       await tester.enterText(find.widgetWithText(TextFormField, 'Adın'), 'Deniz');
