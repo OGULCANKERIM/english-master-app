@@ -466,8 +466,20 @@ class _ProfilYukleyiciState extends State<_ProfilYukleyici> {
 
 enum _GirisModu { giris, kayit, sifirla }
 
+/// Kayıt formunun çağırdığı işlevin biçimi ([HesapServisi.kayitOl]).
+typedef KayitIslevi = Future<void> Function({
+  required String ad,
+  required String eposta,
+  required String sifre,
+  required String seviye,
+});
+
 class GirisEkrani extends StatefulWidget {
-  const GirisEkrani({super.key});
+  const GirisEkrani({super.key, this.kayitOl = HesapServisi.kayitOl});
+
+  /// Kayıt formu gönderilince çağrılır. Testte, forma girilenlerin (seçilen seviye dahil)
+  /// kayıt işlevine ulaştığını görmek için sahtesi verilir.
+  final KayitIslevi kayitOl;
 
   @override
   State<GirisEkrani> createState() => _GirisEkraniState();
@@ -520,7 +532,7 @@ class _GirisEkraniState extends State<GirisEkrani> {
         case _GirisModu.giris:
           await HesapServisi.girisYap(eposta: _eposta.text, sifre: _sifre.text);
         case _GirisModu.kayit:
-          await HesapServisi.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text, seviye: _seviye);
+          await widget.kayitOl(ad: _ad.text, eposta: _eposta.text, sifre: _sifre.text, seviye: _seviye);
         case _GirisModu.sifirla:
           await HesapServisi.sifreSifirla(_eposta.text);
           bilgi = 'Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. '
