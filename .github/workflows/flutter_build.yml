@@ -39,6 +39,40 @@ jobs:
     steps:
       - name: Kodu Buluttan Cek
         uses: actions/checkout@v3
+        with:
+          # Butun gecmis ve dallar: surum etiketinde commit'in main'de oldugu denetlenir.
+          fetch-depth: 0
+
+      - name: Surum Etiketini Denetle
+        # Yalnizca surum etiketinde, APK derlenmeden once. Etiket sinifa dagitim demektir ve geri
+        # alinamaz: etiketin adi pubspec.yaml surumuyle ayni degilse ya da etiketlenen commit main'de
+        # degilse (main derlemesiyle testerlara hic gitmemis kod) derleme durur.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          hata=0
+
+          # pubspec.yaml CRLF satir sonludur: \r temizlenmezse karsilastirma hic tutmaz.
+          surum=$(grep -m1 '^version:' pubspec.yaml | tr -d '\r' | sed -E 's/^version:[[:space:]]*//; s/\+.*$//; s/[[:space:]]+$//' || true)
+          if [ -z "$surum" ]; then
+            echo "::error title=Surum okunamadi::pubspec.yaml icinde 'version:' satiri bulunamadi; etiket surumle karsilastirilamadi. Sinifa dagitim durduruldu."
+            hata=1
+          elif [ "$surum" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error title=Etiket ile surum uyusmuyor::Etiket $GITHUB_REF_NAME, pubspec.yaml surumu $surum. Etiketin adi 'v' ile surum numarasi olmali (v$surum). Sinifa dagitim durduruldu: docs/surum-sureci.md"
+            hata=1
+          fi
+
+          # HEAD etiketin gosterdigi commit'tir (aciklamali etikette de).
+          if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' > /dev/null; then
+            echo "::error title=main okunamadi::origin/main bulunamadi; etiketlenen commit'in main'de oldugu denetlenemedi. Sinifa dagitim durduruldu."
+            hata=1
+          elif ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error title=Etiket main'de degil::Etiketlenen commit main dalinda degil; main derlemesiyle denenmemis kod sinifa gitmez. Etiketi main'deki, telefonda denenen commit'e at: docs/surum-sureci.md"
+            hata=1
+          fi
+
+          if [ "$hata" -ne 0 ]; then exit 1; fi
+          echo "::notice title=Surum etiketi::$GITHUB_REF_NAME, pubspec.yaml surumuyle ayni ve main'deki bir commit'i gosteriyor."
 
       - name: Claude Anahtarini ve Baglantisini Dene
         # Anahtar gecersizse APK derlenmez. Hic tanimli degilse main derlemesi uyari verip surer;

@@ -166,7 +166,8 @@ flowchart LR
   K --> A[flutter analyze + flutter test]
   A --> B[APK derle]
   B -->|main| D[App Distribution: testerlar grubu]
-  E["push: v* sürüm etiketi"] --> K
+  E["push: v* sürüm etiketi"] --> V[etiketi denetle: sürüm numarası, main]
+  V --> K
   B -->|etiket| S["App Distribution: testerlar + sinif grupları"]
   PR[pull request] --> T[flutter analyze + flutter test]
 ```
@@ -175,7 +176,9 @@ Adımlar `.github/workflows/flutter_build.yml` dosyasındadır. `main` push'unun
 `testerlar` grubuna, `v*` sürüm etiketinin APK'sı `testerlar` ve `sinif` (hoca ve öğrenciler)
 gruplarına, `CHANGELOG.md`'deki sürüm bölümünü taşıyan notla gider
 ([sürüm süreci](surum-sureci.md)). Yalnızca doküman (`**.md`, `docs/**`)
-değişen push'ta bu iş akışı çalışmaz; sürüm etiketi ise her zaman derlenir. Pull request'lerde ayrı bir iş akışı
+değişen push'ta bu iş akışı çalışmaz; sürüm etiketi ise her zaman derlenir. Etiketin adı
+`pubspec.yaml` sürümüyle aynı değilse ya da etiketlenen commit `main`'de değilse etiket derlemesi
+başlamadan durur. Pull request'lerde ayrı bir iş akışı
 (`.github/workflows/pr_kontrol.yml`) yalnızca `flutter analyze` ve `flutter test` koşar; APK
 derlemez, anahtarı denemez, dağıtım yapmaz ve hiçbir secret kullanmaz. İki dosyadaki Flutter sürümü
 aynı tutulur. Derleme iş akışı GitHub →

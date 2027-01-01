@@ -55,11 +55,13 @@ kayıttır. Sınıf yalnızca etiketlenen sürümleri görür. Yalnızca doküma
    anahtarla imzalandığını gösterir ([kalıcı imzaya geçiş](kurulum.md#kalıcı-imza-anahtarı)): eski sürümü
    kaldırıp yeniden kur ve çalışmanın özetinde imza uyarısı var mı bak.
    Bir madde geçmezse düzeltme yeni bir YAMA sürümüyle çıkar; aynı numara yeniden kullanılmaz.
-6. **Etiketle: sınıfa dağıt.** Test geçtikten sonra denenen commit'i etiketle. Etiketin adı `v` ile
-   sürüm numarasıdır:
+6. **Etiketle: sınıfa dağıt.** Test geçtikten sonra telefonda denediğin derlemenin commit'ini
+   etiketle. Etiketin adı `v` ile sürüm numarasıdır. Commit'i komutta açıkça yaz: yazılmazsa
+   `git tag` o an üzerinde durduğun dalın ucunu etiketler, o da denenmemiş kod olabilir. Denenen
+   commit'in kimliği Actions sayfasında, telefona kurduğun `main` derlemesinin satırında yazar.
 
    ```bash
-   git tag -a v1.2.0 -m "1.2.0"
+   git tag -a v1.2.0 <denenen-commit> -m "1.2.0"
    git push origin v1.2.0
    ```
 
@@ -68,11 +70,17 @@ kayıttır. Sınıf yalnızca etiketlenen sürümleri görür. Yalnızca doküma
    yeşil olduğuna bak. Etiket derlemesi `main` derlemesinden katıdır; şu durumlarda durur ve sınıfa
    APK gitmez:
 
+   - Etiketin adı `pubspec.yaml` içindeki sürümle aynı değil (`version: 1.2.0+5` için etiket
+     `v1.2.0` olmalıdır).
+   - Etiketlenen commit `main` dalında değil.
    - İmza secret'larından biri eksik.
    - `ANTHROPIC_API_KEY` secret'ı tanımlı değil ya da anahtar çalışmıyor. Elle başlatırken
      `anahtar_denemesini_atla` seçeneği etikette geçersizdir; anahtar her zaman denenir.
 
-   Dağıtılan sürüm etiketi silmekle geri alınmaz; [geri alma](#geri-alma) adımlarını izle.
+   Derleme dağıtımdan önce durduysa sınıfa bir şey gitmemiştir. Neden secret ise secret'ı düzeltip
+   aynı çalışmayı Actions sayfasından yeniden başlat. Neden etiketin kendisi ise (yanlış ad, yanlış
+   commit) etiketi sil (`git push origin --delete v1.2.0`, `git tag -d v1.2.0`) ve doğrusunu at.
+   Dağıtılan sürüm ise etiketi silmekle geri alınmaz; [geri alma](#geri-alma) adımlarını izle.
 7. **Güncelleme penceresini aç.** Etiket derlemesi yeşil olduktan sonra Firebase konsolu → Remote
    Config → `current_version` değerini yeni sürüm numarası yap → Publish. Eski sürümü kullananlara
    güncelleme penceresi çıkar. Uzak sürüm uygulamadakinden yeni değilse pencere çıkmaz.
@@ -96,5 +104,6 @@ Yeni sürümde ciddi bir hata çıktıysa:
 - [ ] Test planının tamamı telefonda geçti
 - [ ] `CHANGELOG.md` güncel, sürüm başlığı sürüm numarasıyla başlıyor
 - [ ] `pubspec.yaml` ve `uygulamaSurumu` aynı, etiket aynı numarayı taşıyor
+- [ ] Etiketlenecek commit `main` dalında ve telefonda denenen derlemenin commit'i
 - [ ] Derleme numarası bir öncekinden büyük
 - [ ] `firestore.rules` değiştiyse kurallar yayımlandı
