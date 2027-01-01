@@ -149,6 +149,21 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
     if (mounted) setState(() => okumaYapiliyor = false);
   }
 
+  /// Süren sesli okumayı keser (ekrandan çıkarken ve quize geçerken).
+  Future<void> _okumayiDurdur() async {
+    try {
+      await flutterTts.stop();
+    } catch (e) {
+      debugPrint("Okuma durdurulamadı: $e");
+    }
+  }
+
+  @override
+  void dispose() {
+    _okumayiDurdur();
+    super.dispose();
+  }
+
   Future<void> kelimeleriGetir() async {
     if (mounted) setState(() { isLoading = true; hataMesaji = ""; });
     final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: (s) => alan(s, "ing").isNotEmpty && alan(s, "tr").isNotEmpty);

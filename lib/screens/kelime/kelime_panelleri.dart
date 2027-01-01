@@ -272,7 +272,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           ListTile(
             leading: Icon(Icons.quiz_rounded, color: theme.colorScheme.secondary, size: 28),
             title: Text("Vocabulary Test", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
-            onTap: () { Navigator.pop(context); if (tumKelimeler.isNotEmpty) { Navigator.push(context, _alttanKayarakGecis(TestEkrani(tumKelimeler: tumKelimeler))); } else { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen bekleyin!"))); } }
+            onTap: () { Navigator.pop(context); if (tumKelimeler.isNotEmpty) { _okumayiDurdur(); Navigator.push(context, _alttanKayarakGecis(TestEkrani(tumKelimeler: tumKelimeler))); } else { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen bekleyin!"))); } }
           ),
           ListTile(
             leading: Icon(Icons.data_exploration_rounded, color: Colors.amberAccent, size: 28),

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -150,6 +151,46 @@ void main() {
       await bekle(tester);
       expect(find.text('Amazing!'), findsOneWidget);
       expect(find.text('Bu süzgeçte kelime yok'), findsNothing);
+    });
+  });
+
+  group('Word Vault sesli okuma', () {
+    const kanal = MethodChannel('flutter_tts');
+    late List<String> cagrilar;
+
+    setUp(() {
+      cagrilar = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (cagri) async {
+        cagrilar.add(cagri.method);
+        return cagri.method == 'getVoices' ? <dynamic>[] : 1;
+      });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(kanal, null);
+    });
+
+    testWidgets('ekrandan çıkınca okuma durdurulur', (tester) async {
+      agVar = true;
+      govde = kelimeler(5);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(cagrilar, isNot(contains('stop')));
+
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump();
+      expect(cagrilar, contains('stop'));
+    });
+
+    testWidgets('quize geçerken okuma durdurulur', (tester) async {
+      agVar = true;
+      govde = kelimeler(5);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Vocabulary Test'));
+      await bekle(tester);
+      expect(find.text('Select Level for Quiz'), findsOneWidget);
+      expect(cagrilar, contains('stop'));
     });
   });
 
