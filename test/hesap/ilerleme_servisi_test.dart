@@ -315,6 +315,127 @@ void main() {
     });
   });
 
+  group('oturum içinde rol bildirimi', () {
+    setUp(() {
+      sahte
+        ..uid = 'h1'
+        ..belgeler['h1'] = ogrenciBelgesi();
+    });
+
+    test('rol eğitmene dönerse yazılmış özet bir kez silinir ve sonraki olay belgeye yazılmaz', () async {
+      final servis = servisKur();
+      servis.testBitti(puan: 9, toplam: 10, seviye: 'B1');
+      await servis.simdiYaz();
+      expect(sahte.yazmalar, hasLength(1));
+
+      // Geliştirici konsoldan rolü değiştirir; profil dinleyicisi bunu bildirir.
+      sahte.belgeler['h1']!['rol'] = 'egitmen';
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      expect(sahte.yazmalar, hasLength(2));
+      expect(sahte.yazmalar.last, ('h1', null));
+      expect(sahte.belgeler['h1']!.containsKey('ilerleme'), isFalse);
+
+      servis.eslestirmeTamamlandi();
+      await servis.bosalt();
+      expect(servis.yazmaBekliyor, isFalse);
+      await servis.simdiYaz();
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      await servis.simdiYaz();
+
+      expect(sahte.yazmalar, hasLength(2), reason: 'ne yeni özet ne ikinci silme');
+      expect(sahte.okumaSayisi, 1, reason: 'bildirim belge okutmaz');
+      expect(servis.ozet.value.eslestirmeSayisi, 1, reason: 'telefondaki kayıt sürer');
+    });
+
+    test('bekleyen yazma iptal edilir', () async {
+      final servis = servisKur();
+      servis.eslestirmeTamamlandi();
+      await servis.bosalt();
+      expect(servis.yazmaBekliyor, isTrue);
+
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      await servis.simdiYaz();
+
+      expect(servis.yazmaBekliyor, isFalse);
+      expect(sahte.yazmalar, isEmpty, reason: 'belgede alan yok: silme de gönderilmez');
+      expect(sahte.belgeler['h1']!.containsKey('ilerleme'), isFalse);
+    });
+
+    test('ilk eşitlemeden önce bildirilirse belgedeki rol eski olsa da yazılmaz; eski alan silinir', () async {
+      // Belge (ör. önbellekten) hâlâ "ogrenci" diyor ve eski özeti taşıyor.
+      sahte.belgeler['h1'] = ogrenciBelgesi(const Ilerleme(kelimeSayisi: 30).haritaya());
+      final servis = servisKur();
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      await servis.simdiYaz();
+      servis.eslestirmeTamamlandi();
+      await servis.simdiYaz();
+
+      expect(sahte.okumaSayisi, 1);
+      expect(sahte.yazmalar, [('h1', null)]);
+      expect(servis.ozet.value.kelimeSayisi, 0, reason: 'herkese açık belgedeki eski özet telefona alınmaz');
+    });
+
+    test('belge okunduktan sonra, yazmadan hemen önce gelen bildirim yazmayı durdurur', () async {
+      final servis = servisKur();
+      servis.eslestirmeTamamlandi();
+      await servis.bosalt();
+      // Eşitleme belgeyi okurken bildirim gelir.
+      final esitleme = servis.simdiYaz();
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await esitleme;
+      await servis.bosalt();
+      await servis.simdiYaz();
+
+      expect(sahte.yazmalar, isEmpty);
+      expect(servis.yazmaBekliyor, isFalse);
+    });
+
+    test('öğrenci bildirimi ve başka hesabın bildirimi bir şey değiştirmez', () async {
+      final servis = servisKur();
+      servis.rolBildir(uid: 'h1', rol: rolOgrenci);
+      servis.rolBildir(uid: 'baskasi', rol: rolEgitmen);
+      servis.eslestirmeTamamlandi();
+      await servis.simdiYaz();
+
+      expect(sahte.yazmalar, hasLength(1));
+      expect(sahte.yazmalar.single.$2?['eslestirmeSayisi'], 1);
+    });
+
+    test('bildirim yalnızca o hesabı bağlar; sonra giriş yapan öğrencinin özeti yazılır', () async {
+      sahte.belgeler['o2'] = ogrenciBelgesi();
+      final servis = servisKur();
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      await servis.simdiYaz();
+
+      sahte.uid = 'o2';
+      servis.okumaDegerlendirildi(70);
+      await servis.simdiYaz();
+
+      expect(sahte.yazmalar, hasLength(1));
+      expect(sahte.yazmalar.single.$1, 'o2');
+    });
+
+    test('silme reddedilirse hata fırlamaz ve özet yine yazılmaz', () async {
+      final servis = servisKur();
+      servis.eslestirmeTamamlandi();
+      await servis.simdiYaz();
+      sahte.yazmaHatasi = StateError('izin yok');
+      servis.rolBildir(uid: 'h1', rol: rolEgitmen);
+      await servis.bosalt();
+      sahte.yazmaHatasi = null;
+      servis.eslestirmeTamamlandi();
+      await servis.simdiYaz();
+
+      expect(sahte.yazmalar, hasLength(2));
+      expect(sahte.yazmalar.last, ('h1', null));
+    });
+  });
+
   group('hesap değişimi', () {
     test('bir hesabın sayıları başka hesaba yazılmaz; her hesabın kaydı ayrı durur', () async {
       sahte

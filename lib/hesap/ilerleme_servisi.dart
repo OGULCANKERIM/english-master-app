@@ -24,8 +24,11 @@ typedef IlerlemeBelgesi = ({String rol, Ilerleme ilerleme, bool alanVar});
 ///   hesaba devredilir (uygulamayı önce girişsiz deneyip sonra kayıt olan öğrenci emeğini
 ///   yitirmesin). Telefonda bir kez hesap kullanıldıktan sonra girişsiz biriken kayıt hiçbir
 ///   hesaba yazılmaz; yalnızca girişsizken görünür.
-/// - **Belgeye yalnızca öğrenci yazar.** Rol belgeden okunur; eğitmen belgesini giriş yapan herkes
-///   okuyabildiği için eğitmenin özeti belgeye yazılmaz, belgede eskiden kalan alan varsa silinir.
+/// - **Belgeye yalnızca öğrenci yazar.** Rol, oturumun ilk eşitlemesinde belgeden okunur; eğitmen
+///   belgesini giriş yapan herkes okuyabildiği için eğitmenin özeti belgeye yazılmaz, belgede
+///   eskiden kalan alan varsa silinir. Rol uygulama açıkken değişirse (eğitmen hesabı konsoldan
+///   yapılır) profili dinleyen ekran bunu [rolBildir] ile haber verir; servis belgeyi kendisi
+///   yeniden okumaz.
 /// - **Seyrek yazma.** İlk değişiklikten [yazmaBeklemesi] sonra ve uygulama arka plana geçerken tek
 ///   bir `update` gider; arada biriken olaylar aynı yazmada toplanır. Belgedekiyle aynı özet
 ///   yeniden yazılmaz.
@@ -79,6 +82,9 @@ class IlerlemeServisi {
   String? _sonYazilan;
   bool _esitlendi = false;
   bool _yazmaYok = false;
+
+  /// Bu kimlik için dışarıdan "rol eğitmen" bildirildi ([rolBildir]).
+  bool _egitmenBildirildi = false;
   Timer? _zamanlayici;
   Future<void>? _esitlemeIsi;
   bool _tekrarGerek = false;
@@ -116,6 +122,30 @@ class IlerlemeServisi {
       _kaydet((ozet, simdi) => ozet.konusmaTuru(yeniSohbet: yeniSohbet, simdi: simdi));
 
   // ---------------------------------------------------------------- Okuma ve eşitleme
+
+  /// Oturumdaki hesabın profilinde görülen rolü bildirir; profil belgesini zaten dinleyen ekran
+  /// (ana menü) her profil değişiminde çağırır. Servis rolü oturumda bir kez okuduğu için uygulama
+  /// açıkken eğitmen yapılan hesabı ancak böyle öğrenir.
+  ///
+  /// [rol] eğitmense bu hesabın özeti artık belgeye yazılmaz, bekleyen yazma iptal edilir ve
+  /// belgede özet varsa bir kez silinir. [uid] oturumdaki hesap değilse (geç gelen bildirim)
+  /// yok sayılır. Başka rol bildirimi bir şey değiştirmez: "yazma" kararı yalnızca sıkılaşır;
+  /// eğitmenlikten öğrenciliğe dönen hesap uygulama yeniden açılınca yazmaya başlar.
+  /// Belge okumaz (silinecek alanın varlığı bilinmiyorsa ilk eşitlemeyi başlatır); hata fırlatmaz.
+  void rolBildir({required String uid, required String rol}) {
+    if (rol != rolEgitmen) return;
+    _sirayaKoy(() async {
+      await _hazirla();
+      if (_guvenliUid() != uid || _kimlik != uid || _yazmaYok) return;
+      _egitmenBildirildi = true;
+      if (!_esitlendi) {
+        // Belgede alan var mı bilinmiyor: ilk eşitleme okur, bildirilen role göre davranır.
+        unawaited(_belgeyleEsitle());
+        return;
+      }
+      unawaited(_egitmenOlarakKapat(uid, alanVar: _sonYazilan != null));
+    });
+  }
 
   /// Şu anki kimliğin telefondaki özetini yükler ve döndürür. Giriş yapılmışsa belgeyle eşitlemeyi
   /// arka planda başlatır (yeni telefonda özet geri gelir); sonucu [ozet] duyurur. Hata fırlatmaz.
@@ -230,6 +260,7 @@ class IlerlemeServisi {
     _zamanlayici = null;
     _esitlendi = false;
     _yazmaYok = false;
+    _egitmenBildirildi = false;
 
     final prefs = await _prefs();
     var ozet = _ozetiOku(prefs, kimlik);
@@ -314,6 +345,23 @@ class IlerlemeServisi {
     return yeni;
   }
 
+  /// Eğitmen belgesini giriş yapan herkes okur: bu hesabın özeti artık yazılmaz, bekleyen yazma
+  /// iptal edilir ve belgede eskiden kalan alan ([alanVar]) silinir. Silme, daha önce gönderilmiş
+  /// bir yazmanın ardından sıraya girer (Firestore yazmaları gönderiliş sırasıyla uygular).
+  Future<void> _egitmenOlarakKapat(String uid, {required bool alanVar}) async {
+    _yazmaYok = true;
+    _esitlendi = true;
+    _zamanlayici?.cancel();
+    _zamanlayici = null;
+    if (!alanVar || _guvenliUid() != uid || _kimlik != uid) return;
+    _sonYazilan = null;
+    try {
+      await _belgeYaz(null);
+    } catch (e) {
+      debugPrint('Eğitmen belgesindeki ilerleme alanı silinemedi: $e');
+    }
+  }
+
   Future<void> _esitlemeAdimlari() async {
     String? gonderilen;
     String? uid;
@@ -327,13 +375,8 @@ class IlerlemeServisi {
         if (_guvenliUid() != uid || _kimlik != uid) return;
         // Profil belgesi henüz yok: yazılacak yer yok, sonraki denemede yeniden bakılır.
         if (belge == null) return;
-        if (belge.rol == rolEgitmen) {
-          // Eğitmen belgesini giriş yapan herkes okur: özet yazılmaz, eskiden kalan alan silinir.
-          _yazmaYok = true;
-          _esitlendi = true;
-          _zamanlayici?.cancel();
-          _zamanlayici = null;
-          if (belge.alanVar) await _belgeYaz(null);
+        if (belge.rol == rolEgitmen || _egitmenBildirildi) {
+          await _egitmenOlarakKapat(uid, alanVar: belge.alanVar);
           return;
         }
         await _sirala(() async {
@@ -347,7 +390,12 @@ class IlerlemeServisi {
       }
 
       // Buradan yazmaya kadar bekleme (await) yok: denetlenen hesap ile yazılan hesap aynıdır.
-      if (_guvenliUid() != uid || _kimlik != uid) return;
+      if (_guvenliUid() != uid || _kimlik != uid || _yazmaYok) return;
+      if (_egitmenBildirildi) {
+        // Rol, belge okunduktan sonra bildirildi.
+        await _egitmenOlarakKapat(uid, alanVar: _sonYazilan != null);
+        return;
+      }
       final ozet = _ozet.value;
       if (ozet.bosMu) return;
       final harita = ozet.haritaya();
