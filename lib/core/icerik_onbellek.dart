@@ -1,0 +1,246 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+import 'globals.dart';
+
+// ==========================================
+// İÇERİK (kelime ve video listesi): indirme, telefonda saklama, "tekrar dene" görünümü
+// ==========================================
+
+/// Kelime (WORD) ve video (VIDEO) sayfalarının okunduğu varsayılan taban adres.
+const String varsayilanIcerikTabanAdresi =
+    'https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY';
+
+String _icerikTabanAdresi = varsayilanIcerikTabanAdresi;
+
+/// İçeriğin şu an okunduğu taban adres (sonunda "/" yoktur).
+String get icerikTabanAdresi => _icerikTabanAdresi;
+
+/// Taban adresi dışarıdan değiştirir (ör. uzaktan ayarla). Yalnızca https adres kabul edilir;
+/// boş, null ya da bozuk değer varsayılana döndürür. Verilen adres kullanıldıysa true döner.
+bool icerikTabanAdresiniAyarla(String? adres) {
+  String temiz = (adres ?? '').trim();
+  while (temiz.endsWith('/')) {
+    temiz = temiz.substring(0, temiz.length - 1);
+  }
+  final Uri? cozulen = Uri.tryParse(temiz);
+  if (temiz.isEmpty ||
+      cozulen == null ||
+      cozulen.scheme != 'https' ||
+      cozulen.host.isEmpty) {
+    _icerikTabanAdresi = varsayilanIcerikTabanAdresi;
+    return false;
+  }
+  _icerikTabanAdresi = temiz;
+  return true;
+}
+
+/// Listenin nereden geldiği.
+enum IcerikDurumu {
+  /// Şimdi indirildi.
+  ag,
+
+  /// İndirilemedi (ya da boş/bozuk geldi); telefondaki son başarılı liste gösteriliyor.
+  onbellek,
+
+  /// Sunucu yanıt verdi ama listede kullanılabilir satır yok; telefonda da kayıt yok.
+  bos,
+
+  /// Sunucuya ulaşılamadı ve telefonda kayıt yok.
+  ulasilamadi,
+}
+
+class IcerikSonucu {
+  const IcerikSonucu(this.satirlar, this.durum);
+
+  final List<dynamic> satirlar;
+  final IcerikDurumu durum;
+
+  bool get veriVar => satirlar.isNotEmpty;
+}
+
+/// Son başarılı ham yanıtın saklandığı yer. Testler bellekte tutan bir depo verir.
+abstract class IcerikDeposu {
+  Future<List<int>?> oku(String sayfa);
+  Future<void> yaz(String sayfa, List<int> baytlar);
+}
+
+/// Yanıtı uygulamanın kalıcı klasöründe dosya olarak saklar (kelime listesi yaklaşık 200 KB;
+/// SharedPreferences için büyük). Klasör açılamazsa sessizce saklamadan devam eder.
+class DosyaIcerikDeposu implements IcerikDeposu {
+  DosyaIcerikDeposu({Future<Directory> Function()? klasorBul})
+    : _klasorBul = klasorBul ?? getApplicationSupportDirectory;
+
+  final Future<Directory> Function() _klasorBul;
+
+  Future<File?> _dosya(String sayfa) async {
+    if (kIsWeb) return null;
+    try {
+      final klasor = Directory('${(await _klasorBul()).path}/icerik');
+      await klasor.create(recursive: true);
+      final String ad = sayfa.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      return File('${klasor.path}/$ad.json');
+    } catch (e) {
+      debugPrint("İçerik önbelleği açılamadı: $e");
+      return null;
+    }
+  }
+
+  @override
+  Future<List<int>?> oku(String sayfa) async {
+    try {
+      final dosya = await _dosya(sayfa);
+      if (dosya == null || !await dosya.exists()) return null;
+      return await dosya.readAsBytes();
+    } catch (e) {
+      debugPrint("İçerik önbelleği okunamadı: $e");
+      return null;
+    }
+  }
+
+  @override
+  Future<void> yaz(String sayfa, List<int> baytlar) async {
+    try {
+      final dosya = await _dosya(sayfa);
+      if (dosya == null) return;
+      // Yarım yazılmış dosya eskisinin yerini almasın: önce yanına yaz, sonra adını değiştir.
+      final gecici = File('${dosya.path}.part');
+      await gecici.writeAsBytes(baytlar, flush: true);
+      await gecici.rename(dosya.path);
+    } catch (e) {
+      debugPrint("İçerik önbelleğe yazılamadı: $e");
+    }
+  }
+}
+
+/// Kelime ve video listesini indirir; son başarılı yanıtı telefonda saklar.
+///
+/// Önce ağ denenir, olmazsa önbelleğe düşülür. Böylece internet varken hocanın tabloya
+/// eklediği içerik bugünkü gibi hemen görünür; internet ya da köprü yokken de ekran boş kalmaz.
+class IcerikOnbellek {
+  IcerikOnbellek._();
+
+  /// Köprü yanıt vermezse bu süre sonunda önbelleğe düşülür.
+  static const Duration zamanAsimi = Duration(seconds: 12);
+
+  /// Yalnızca testler değiştirir.
+  @visibleForTesting
+  static http.Client? istemci;
+
+  /// Yalnızca testler değiştirir.
+  @visibleForTesting
+  static IcerikDeposu depo = DosyaIcerikDeposu();
+
+  /// [sayfa] tablodaki sayfa adıdır ("WORD", "VIDEO"). [satirGecerli] en az bir satır için
+  /// doğruysa yanıt başarılı sayılır ve saklanır; boş ya da bozuk yanıt önbelleğin üstüne yazılmaz.
+  static Future<IcerikSonucu> getir(
+    String sayfa, {
+    required bool Function(dynamic satir) satirGecerli,
+    Duration zamanAsimi = IcerikOnbellek.zamanAsimi,
+  }) async {
+    bool sunucuYanitVerdi = false;
+    try {
+      final Uri adres = Uri.parse('$icerikTabanAdresi/$sayfa');
+      final http.Response yanit = await (istemci?.get(adres) ?? http.get(adres))
+          .timeout(zamanAsimi);
+      if (yanit.statusCode == 200) {
+        final List<dynamic> satirlar = jsonListeCoz(yanit);
+        sunucuYanitVerdi = true;
+        if (satirlar.any(satirGecerli)) {
+          await depo.yaz(sayfa, yanit.bodyBytes);
+          return IcerikSonucu(satirlar, IcerikDurumu.ag);
+        }
+      }
+    } catch (e) {
+      debugPrint("İçerik indirilemedi ($sayfa): $e");
+    }
+
+    try {
+      final List<int>? baytlar = await depo.oku(sayfa);
+      if (baytlar != null) {
+        final List<dynamic> satirlar = jsonListeCoz(
+          http.Response.bytes(baytlar, 200),
+        );
+        if (satirlar.any(satirGecerli)) {
+          return IcerikSonucu(satirlar, IcerikDurumu.onbellek);
+        }
+      }
+    } catch (e) {
+      debugPrint("İçerik önbelleği çözülemedi ($sayfa): $e");
+    }
+    return IcerikSonucu(
+      const [],
+      sunucuYanitVerdi ? IcerikDurumu.bos : IcerikDurumu.ulasilamadi,
+    );
+  }
+}
+
+/// Liste önbellekten gösterilirken ekranın altında çıkan kısa not.
+const String icerikOnbellekNotu =
+    "İnternete ulaşılamadı. Son indirilen liste gösteriliyor.";
+
+/// Hiç veri yokken gösterilecek açıklama. [bosMetin] sunucu yanıt verip liste boş geldiğinde kullanılır.
+String icerikHataMetni(IcerikDurumu durum, {required String bosMetin}) {
+  return durum == IcerikDurumu.bos
+      ? bosMetin
+      : "İçerik indirilemedi. İnternet bağlantını kontrol edip tekrar dene.";
+}
+
+/// Liste gösterilemediğinde çıkan görünüm: simge, Türkçe açıklama ve "Tekrar dene" düğmesi.
+class IcerikYokGorunumu extends StatelessWidget {
+  const IcerikYokGorunumu({
+    super.key,
+    required this.mesaj,
+    required this.onTekrarDene,
+    this.yaziRengi,
+    this.vurguRengi,
+    this.simge = Icons.wifi_off_rounded,
+  });
+
+  final String mesaj;
+  final VoidCallback onTekrarDene;
+  final Color? yaziRengi;
+  final Color? vurguRengi;
+  final IconData simge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final Color vurgu = vurguRengi ?? theme.primaryColor;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(simge, size: 60, color: vurgu),
+            const SizedBox(height: 15),
+            Text(
+              mesaj,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                color: yaziRengi ?? theme.textTheme.bodyLarge?.color,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: onTekrarDene,
+              icon: const Icon(Icons.refresh),
+              label: const Text("Tekrar dene"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: vurgu,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

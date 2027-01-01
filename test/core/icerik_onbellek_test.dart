@@ -1,0 +1,162 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:yeni_english/core/globals.dart';
+import 'package:yeni_english/core/icerik_onbellek.dart';
+
+class BellekDeposu implements IcerikDeposu {
+  final Map<String, List<int>> kayit = {};
+
+  @override
+  Future<List<int>?> oku(String sayfa) async => kayit[sayfa];
+
+  @override
+  Future<void> yaz(String sayfa, List<int> baytlar) async => kayit[sayfa] = baytlar;
+}
+
+bool _dolu(dynamic s) => alan(s, 'ing').isNotEmpty;
+
+http.Response _yanit(Object govde, [int kod = 200]) => http.Response.bytes(utf8.encode(govde is String ? govde : json.encode(govde)), kod);
+
+void main() {
+  late BellekDeposu depo;
+  final eskiDepo = IcerikOnbellek.depo;
+
+  setUp(() {
+    depo = BellekDeposu();
+    IcerikOnbellek.depo = depo;
+    icerikTabanAdresiniAyarla(null);
+  });
+
+  tearDown(() {
+    IcerikOnbellek.istemci = null;
+    IcerikOnbellek.depo = eskiDepo;
+    icerikTabanAdresiniAyarla(null);
+  });
+
+  group('taban adres', () {
+    test('varsayılan bugünkü opensheet adresidir', () {
+      expect(icerikTabanAdresi, 'https://opensheet.elk.sh/1hXXqO86XDXyelpIEuRSvyWr6OZafBaTV97_LG3YsjqY');
+    });
+
+    test('https adres kabul edilir, sondaki bölü atılır ve istek o adrese gider', () async {
+      expect(icerikTabanAdresiniAyarla(' https://ornek.test/tablo/ '), isTrue);
+      expect(icerikTabanAdresi, 'https://ornek.test/tablo');
+      Uri? istenen;
+      IcerikOnbellek.istemci = MockClient((istek) async {
+        istenen = istek.url;
+        return _yanit([{'ing': 'a'}]);
+      });
+      await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(istenen.toString(), 'https://ornek.test/tablo/WORD');
+    });
+
+    test('boş, http ya da bozuk adres varsayılana döndürür', () {
+      icerikTabanAdresiniAyarla('https://ornek.test/tablo');
+      expect(icerikTabanAdresiniAyarla('http://ornek.test/tablo'), isFalse);
+      expect(icerikTabanAdresi, varsayilanIcerikTabanAdresi);
+      expect(icerikTabanAdresiniAyarla(''), isFalse);
+      expect(icerikTabanAdresiniAyarla('tablo'), isFalse);
+      expect(icerikTabanAdresiniAyarla(null), isFalse);
+      expect(icerikTabanAdresi, varsayilanIcerikTabanAdresi);
+    });
+  });
+
+  group('getir', () {
+    test('başarılı yanıt döner ve ham hâliyle saklanır (Türkçe harfler bozulmaz)', () async {
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit([{'ing': 'tea', 'tr': 'çay'}]));
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.ag);
+      expect(alan(sonuc.satirlar.single, 'tr'), 'çay');
+      expect(utf8.decode(depo.kayit['WORD']!), contains('çay'));
+    });
+
+    test('ağ hatasında son başarılı liste önbellekten gelir', () async {
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit([{'ing': 'tea', 'tr': 'çay'}]));
+      await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      IcerikOnbellek.istemci = MockClient((_) async => throw const SocketException('yok'));
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+      expect(alan(sonuc.satirlar.single, 'tr'), 'çay');
+    });
+
+    test('sunucu hata kodu verirse önbelleğe düşer, önbelleğin üstüne yazmaz', () async {
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit({'error': 'x'}, 500));
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+      expect(utf8.decode(depo.kayit['WORD']!), '[{"ing":"eski"}]');
+    });
+
+    test('boş, bozuk ya da işe yaramaz yanıt önbelleğin üstüne yazılmaz', () async {
+      for (final govde in ['[]', '{"error":"x"}', 'bu json degil', '[{"baska":"sutun"}]', '']) {
+        depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+        IcerikOnbellek.istemci = MockClient((_) async => _yanit(govde));
+        final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+        expect(sonuc.durum, IcerikDurumu.onbellek, reason: govde);
+        expect(alan(sonuc.satirlar.single, 'ing'), 'eski', reason: govde);
+        expect(utf8.decode(depo.kayit['WORD']!), '[{"ing":"eski"}]', reason: govde);
+      }
+    });
+
+    test('hiç veri yokken: ağ yoksa "ulasilamadi", liste boş geldiyse "bos"', () async {
+      IcerikOnbellek.istemci = MockClient((_) async => throw const SocketException('yok'));
+      final agYok = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(agYok.durum, IcerikDurumu.ulasilamadi);
+      expect(agYok.veriVar, isFalse);
+
+      IcerikOnbellek.istemci = MockClient((_) async => _yanit('[]'));
+      final bos = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(bos.durum, IcerikDurumu.bos);
+      expect(depo.kayit, isEmpty);
+    });
+
+    test('bozuk önbellek çökertmez', () async {
+      depo.kayit['WORD'] = [0xff, 0xfe, 0x00];
+      IcerikOnbellek.istemci = MockClient((_) async => throw const SocketException('yok'));
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      expect(sonuc.durum, IcerikDurumu.ulasilamadi);
+    });
+
+    test('yanıt gelmezse zaman aşımında önbelleğe düşer', () async {
+      depo.kayit['WORD'] = utf8.encode('[{"ing":"eski"}]');
+      IcerikOnbellek.istemci = MockClient((_) => Completer<http.Response>().future);
+      final sonuc = await IcerikOnbellek.getir('WORD', satirGecerli: _dolu, zamanAsimi: const Duration(milliseconds: 50));
+      expect(sonuc.durum, IcerikDurumu.onbellek);
+    });
+
+    test('sayfalar ayrı saklanır', () async {
+      IcerikOnbellek.istemci = MockClient((istek) async => _yanit([{'ing': istek.url.pathSegments.last}]));
+      await IcerikOnbellek.getir('WORD', satirGecerli: _dolu);
+      await IcerikOnbellek.getir('VIDEO', satirGecerli: _dolu);
+      expect(depo.kayit.keys, unorderedEquals(['WORD', 'VIDEO']));
+    });
+  });
+
+  group('dosya deposu', () {
+    late Directory gecici;
+
+    setUp(() => gecici = Directory.systemTemp.createTempSync('icerik_test'));
+    tearDown(() => gecici.deleteSync(recursive: true));
+
+    test('yazılan okunur; yeni yazı eskisinin yerini alır; yarım dosya kalmaz', () async {
+      final dosyaDeposu = DosyaIcerikDeposu(klasorBul: () async => gecici);
+      expect(await dosyaDeposu.oku('WORD'), isNull);
+      await dosyaDeposu.yaz('WORD', utf8.encode('bir'));
+      await dosyaDeposu.yaz('WORD', utf8.encode('iki'));
+      expect(utf8.decode((await dosyaDeposu.oku('WORD'))!), 'iki');
+      final adlar = Directory('${gecici.path}/icerik').listSync().map((d) => d.uri.pathSegments.last).toList();
+      expect(adlar, ['WORD.json']);
+    });
+
+    test('klasör bulunamazsa hata atmaz', () async {
+      final dosyaDeposu = DosyaIcerikDeposu(klasorBul: () async => throw const FileSystemException('yok'));
+      await dosyaDeposu.yaz('WORD', utf8.encode('bir'));
+      expect(await dosyaDeposu.oku('WORD'), isNull);
+    });
+  });
+}
