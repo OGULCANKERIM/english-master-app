@@ -50,19 +50,62 @@ void main() {
     return metin.contains('overflowed') && (metin.contains('on the right') || metin.contains('on the left'));
   }
 
+  /// [baslik] kartının içinden bildirilen taşma hataları (ekranda sarı-siyah şerit).
+  /// Hata, taşan çizim nesnesini ayrıntılarında taşır; kartın içinde mi diye ona bakılır.
+  List<FlutterErrorDetails> karttakiTasmalar(WidgetTester tester, List<FlutterErrorDetails> hatalar, String baslik) {
+    final kartNesnesi = tester.renderObject(find.ancestor(of: find.text(baslik), matching: find.byType(ClipRRect)).first);
+    bool karttan(FlutterErrorDetails hata) {
+      if (!hata.exceptionAsString().contains('overflowed')) return false;
+      for (final bilgi in hata.informationCollector?.call() ?? const <DiagnosticsNode>[]) {
+        for (Object? nesne = bilgi.value; nesne is RenderObject; nesne = nesne.parent) {
+          if (identical(nesne, kartNesnesi)) return true;
+        }
+      }
+      return false;
+    }
+
+    return hatalar.where(karttan).toList();
+  }
+
+  testWidgets('taşma denetimi gerçek bir taşmayı yakalar ve doğru karta yazar', (tester) async {
+    final hatalar = <FlutterErrorDetails>[];
+    final eski = FlutterError.onError;
+    FlutterError.onError = hatalar.add;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              SizedBox(height: 40, child: ClipRRect(child: Column(children: [Text('Dar'), SizedBox(height: 100)]))),
+              SizedBox(height: 40, child: ClipRRect(child: Column(children: [Text('Geniş')]))),
+            ],
+          ),
+        ),
+      ),
+    );
+    FlutterError.onError = eski;
+
+    expect(karttakiTasmalar(tester, hatalar, 'Dar'), hasLength(1));
+    expect(karttakiTasmalar(tester, hatalar, 'Geniş'), isEmpty);
+  });
+
   for (final boyut in const [Size(360, 640), Size(412, 915)]) {
     final ad = '${boyut.width.toInt()}x${boyut.height.toInt()}';
 
     testWidgets('$ad: My Tutor kartı en üstte, kaydırmadan görünür ve yazısı taşmaz', (tester) async {
-      await menuyuAc(tester, boyut);
+      final hatalar = await menuyuAc(tester, boyut);
 
       final egitmen = kart(tester, 'My\nTutor');
       expect(egitmen.top, lessThan(kart(tester, 'Cinematic\nMode').top));
       expect(egitmen.top, lessThan(kart(tester, 'Voice\nStudio').top));
       expect(egitmen.bottom, lessThanOrEqualTo(boyut.height), reason: 'kart ilk ekrana sığmıyor');
       kartaSigiyor(tester, 'My\nTutor', 'Chat with your tutor');
+      expect(karttakiTasmalar(tester, hatalar, 'My\nTutor'), isEmpty);
       // Yerinden çıkan kartın eski komşusu artık tam genişlikte; o da taşmamalı.
       kartaSigiyor(tester, 'Favorite\nReels', 'Your saved scenes');
+      expect(karttakiTasmalar(tester, hatalar, 'Favorite\nReels'), isEmpty);
+      // Başlık satırı ve kartlar yatayda hiçbir yerde taşmaz.
+      expect(hatalar.where(yatayTasma), isEmpty);
     });
 
     testWidgets('$ad: okunmamış mesaj başlıktaki rozette ve karttaki noktada görünür', (tester) async {
