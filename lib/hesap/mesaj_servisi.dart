@@ -10,6 +10,32 @@ const int mesajUzunlukSiniri = 1000;
 /// Sohbet listesinde gösterilen son mesaj özetinin en fazla uzunluğu.
 const int sonMesajOzetSiniri = 100;
 
+/// Sohbet ekranının canlı dinlediği mesaj sayısı; daha eskisi sayfa sayfa okunur.
+const int canliMesajSiniri = 100;
+
+/// "Daha eski mesajlar" bir seferde bu kadar mesaj okur.
+const int eskiMesajSayfasi = 50;
+
+/// Gönderimin sunucu onayı için beklenen süre. Dolarsa mesaj telefonda sırada kalır.
+const Duration gonderimBeklemeSuresi = Duration(seconds: 15);
+
+/// [MesajServisi.gonder] ile aynı imza; testte Firebase'in yerine geçer.
+typedef MesajGonderici = Future<void> Function({
+  required String ogrenciId,
+  required String egitmenId,
+  required String metin,
+});
+
+/// Süreli gönderimin sonucu.
+enum GonderimDurumu {
+  /// Sunucu mesajı kabul etti.
+  gonderildi,
+
+  /// Süre doldu; mesaj telefonda sırada, bağlantı gelince kendiliğinden gider.
+  /// Yeniden göndermek aynı mesajı iki kez yollar.
+  sirada,
+}
+
 /// Sohbet belgesinin kimliği; `firestore.rules` aynı biçimi bekler.
 String sohbetKimligi(String ogrenciId, String egitmenId) => '${ogrenciId}_$egitmenId';
 
@@ -36,6 +62,8 @@ class Sohbet {
     required this.sonMesaj,
     required this.okunmamisOgrenci,
     required this.okunmamisEgitmen,
+    this.sonGonderen = '',
+    this.sonZaman,
   });
 
   factory Sohbet.belgeden(Map<String, dynamic> veri) {
@@ -45,6 +73,8 @@ class Sohbet {
       sonMesaj: veri['sonMesaj'] is String ? veri['sonMesaj'] as String : '',
       okunmamisOgrenci: _sayi(veri['okunmamisOgrenci']),
       okunmamisEgitmen: _sayi(veri['okunmamisEgitmen']),
+      sonGonderen: veri['sonGonderen'] is String ? veri['sonGonderen'] as String : '',
+      sonZaman: veri['sonZaman'] is Timestamp ? (veri['sonZaman'] as Timestamp).toDate() : null,
     );
   }
 
@@ -54,11 +84,24 @@ class Sohbet {
   final int okunmamisOgrenci;
   final int okunmamisEgitmen;
 
+  /// Son mesajı yazanın uid'si; bilinmiyorsa boş.
+  final String sonGonderen;
+
+  /// Son mesajın sunucu zamanı; henüz sunucuya ulaşmadıysa null.
+  final DateTime? sonZaman;
+
   /// [uid] için okunmamış mesaj sayısı.
   int okunmamis(String? uid) {
     if (uid == ogrenciId) return okunmamisOgrenci;
     if (uid == egitmenId) return okunmamisEgitmen;
     return 0;
+  }
+
+  /// [uid]'nin karşısındaki tarafın henüz okumadığı mesaj sayısı; [uid] taraf değilse null.
+  int? karsiOkunmamis(String? uid) {
+    if (uid == ogrenciId) return okunmamisEgitmen;
+    if (uid == egitmenId) return okunmamisOgrenci;
+    return null;
   }
 
   static int _sayi(Object? deger) => deger is num && deger > 0 ? deger.toInt() : 0;
@@ -115,30 +158,47 @@ class MesajServisi {
         );
   }
 
-  /// Son 100 mesaj, en yenisi başta.
+  static Mesaj _mesaj(QueryDocumentSnapshot<Map<String, dynamic>> belge) {
+    final veri = belge.data();
+    final zaman = veri['zaman'];
+    return Mesaj(
+      id: belge.id,
+      gonderen: veri['gonderen'] is String ? veri['gonderen'] as String : '',
+      metin: veri['metin'] is String ? veri['metin'] as String : '',
+      zaman: zaman is Timestamp ? zaman.toDate() : null,
+      bekliyor: belge.metadata.hasPendingWrites,
+    );
+  }
+
+  /// Son [canliMesajSiniri] mesaj, en yenisi başta.
   static Stream<List<Mesaj>> mesajlariIzle(String ogrenciId, String egitmenId) {
     _gerekliUid();
     return _sohbet(ogrenciId, egitmenId)
         .collection('mesajlar')
         .orderBy('zaman', descending: true)
-        .limit(100)
+        .limit(canliMesajSiniri)
         .snapshots(includeMetadataChanges: true)
-        .map((sonuc) {
-      return [
-        for (final belge in sonuc.docs)
-          () {
-            final veri = belge.data();
-            final zaman = veri['zaman'];
-            return Mesaj(
-              id: belge.id,
-              gonderen: veri['gonderen'] is String ? veri['gonderen'] as String : '',
-              metin: veri['metin'] is String ? veri['metin'] as String : '',
-              zaman: zaman is Timestamp ? zaman.toDate() : null,
-              bekliyor: belge.metadata.hasPendingWrites,
-            );
-          }(),
-      ];
-    });
+        .map((sonuc) => [for (final belge in sonuc.docs) _mesaj(belge)]);
+  }
+
+  /// [onceki] anından daha eski en çok [adet] mesajı bir kez okur, en yenisi başta.
+  /// Dinleyici açmaz: eski sayfalar değişmez (mesaj düzenlenemez, silinemez), kota
+  /// yalnızca okunan mesaj kadar harcanır. Sıralama tek alanla (`zaman`) yapılır;
+  /// bileşik dizin gerekmez.
+  static Future<List<Mesaj>> eskiMesajlariGetir(
+    String ogrenciId,
+    String egitmenId, {
+    required DateTime onceki,
+    int adet = eskiMesajSayfasi,
+  }) async {
+    _gerekliUid();
+    final sonuc = await _sohbet(ogrenciId, egitmenId)
+        .collection('mesajlar')
+        .orderBy('zaman', descending: true)
+        .startAfter(<Object?>[Timestamp.fromDate(onceki)])
+        .limit(adet)
+        .get();
+    return [for (final belge in sonuc.docs) _mesaj(belge)];
   }
 
   /// Mesajı ekler ve sohbet belgesini (son mesaj, karşı tarafın okunmamış sayacı)
@@ -173,6 +233,23 @@ class MesajServisi {
         SetOptions(merge: true),
       );
     return toplu.commit();
+  }
+
+  /// [gonder] gibi gönderir ama sunucu onayını en çok [sure] bekler. Boş metni reddeder
+  /// ([gonder] sessizce atlar). Süre dolarsa [GonderimDurumu.sirada] döner: yazma telefonda
+  /// sıradadır ve bağlantı gelince gider; sonradan reddedilirse bu çağrı bunu bildiremez.
+  static Future<GonderimDurumu> sureliGonder({
+    required String ogrenciId,
+    required String egitmenId,
+    required String metin,
+    Duration sure = gonderimBeklemeSuresi,
+    MesajGonderici? gonderici,
+  }) async {
+    if (mesajMetniniHazirla(metin) == null) throw const HesapHatasi('Mesaj boş olamaz.');
+    final Future<void> gonderim = (gonderici ?? gonder)(ogrenciId: ogrenciId, egitmenId: egitmenId, metin: metin);
+    return gonderim
+        .then<GonderimDurumu>((_) => GonderimDurumu.gonderildi)
+        .timeout(sure, onTimeout: () => GonderimDurumu.sirada);
   }
 
   /// Giriş yapan tarafın okunmamış sayacını sıfırlar.
