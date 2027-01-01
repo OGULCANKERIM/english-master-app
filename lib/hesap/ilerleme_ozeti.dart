@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/ilerleme.dart';
+import 'hesap_servisi.dart';
 import 'ilerleme_servisi.dart';
 
 // ==========================================
@@ -69,8 +70,12 @@ class EtkinlikSeridi extends StatelessWidget {
 /// Kullanıcının kendi ilerleme özeti: son 14 günün şeridi ve tek satırlık döküm. Küçük bir karttır;
 /// seçili temanın renklerini kullanır ve dar ekranda taşmaz. Giriş yapılmamışsa telefondaki
 /// (misafir) kayıtla çalışır; giriş yapılmışsa [IlerlemeServisi] belgeyle eşitlemeyi kendisi yapar.
+///
+/// Oturumu kendisi dinler: giriş, çıkış ya da hesap değişiminde o kimliğin özetini yeniden
+/// yükler. Ekranda kalan kart önceki hesabın sayılarını göstermeyi sürdürmez; kartı kuran ekranın
+/// kimliğe göre anahtar vermesi gerekmez.
 class IlerlemeOzeti extends StatefulWidget {
-  const IlerlemeOzeti({super.key, this.servis, this.saat, this.onTap});
+  const IlerlemeOzeti({super.key, this.servis, this.saat, this.onTap, this.oturum});
 
   /// Testte sahte servis vermek içindir; verilmezse [IlerlemeServisi.varsayilan] kullanılır.
   final IlerlemeServisi? servis;
@@ -81,6 +86,10 @@ class IlerlemeOzeti extends StatefulWidget {
   /// Karta dokununca çalışır (isteğe bağlı).
   final VoidCallback? onTap;
 
+  /// Oturumdaki kullanıcının kimliğini (giriş yoksa null) duyuran akış. Testte sahte akış vermek
+  /// içindir; verilmezse [HesapServisi.oturumuIzle] kullanılır.
+  final Stream<String?>? oturum;
+
   @override
   State<IlerlemeOzeti> createState() => _IlerlemeOzetiState();
 }
@@ -88,16 +97,41 @@ class IlerlemeOzeti extends StatefulWidget {
 class _IlerlemeOzetiState extends State<IlerlemeOzeti> {
   IlerlemeServisi get _servis => widget.servis ?? IlerlemeServisi.varsayilan;
 
+  StreamSubscription<String?>? _oturumAboneligi;
+
   @override
   void initState() {
     super.initState();
     unawaited(_servis.yukle());
+    _oturumuDinle();
   }
 
   @override
   void didUpdateWidget(IlerlemeOzeti eski) {
     super.didUpdateWidget(eski);
     if (widget.servis != eski.servis) unawaited(_servis.yukle());
+    if (widget.oturum != eski.oturum) _oturumuDinle();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_oturumAboneligi?.cancel());
+    super.dispose();
+  }
+
+  /// Her oturum değişiminde (giriş, çıkış, başka hesap) o kimliğin özetini yükletir. Firebase
+  /// yoksa ya da akış hata verirse sessizce geçilir; kart telefondaki kayıtla çalışmayı sürdürür.
+  void _oturumuDinle() {
+    unawaited(_oturumAboneligi?.cancel());
+    _oturumAboneligi = null;
+    try {
+      _oturumAboneligi = (widget.oturum ?? HesapServisi.oturumuIzle()).listen(
+        (_) => unawaited(_servis.yukle()),
+        onError: (Object e) => debugPrint('Oturum izlenemedi: $e'),
+      );
+    } catch (e) {
+      debugPrint('Oturum izlenemedi: $e');
+    }
   }
 
   @override

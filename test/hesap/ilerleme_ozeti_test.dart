@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -131,6 +133,117 @@ void main() {
       expect(find.textContaining('Henüz etkinlik yok'), findsNothing);
       expect(find.text('Son 14 günde 1 gün çalıştın'), findsOneWidget);
       expect(find.text('1 okuma · 1 eşleştirme'), findsOneWidget);
+    });
+
+    group('oturum değişimi', () {
+      const aKaydi = '{"kelimeSayisi":12,"sonZaman":1,"gunler":["2027-01-20"]}';
+      const bKaydi = '{"okumaSayisi":3,"sonZaman":1,"gunler":["2027-01-19","2027-01-20"]}';
+
+      /// Kart ekranda dururken (yeniden kurulmadan) oturum [oturum] akışıyla değişir.
+      Future<void> kur(WidgetTester tester, IlerlemeServisi servis, Stream<String?> oturum) async {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: IlerlemeOzeti(servis: servis, saat: () => bugun, oturum: oturum)),
+        ));
+        await tester.runAsync(servis.bosalt);
+        await tester.pump();
+      }
+
+      Future<void> oturumDegisti(WidgetTester tester, IlerlemeServisi servis, void Function() degisim) async {
+        degisim();
+        // Akışın olayı dinleyiciye ulaşır; sonra servis telefondaki kaydı gerçek zamanda yükler.
+        await tester.pump();
+        await tester.runAsync(servis.bosalt);
+        await tester.pump();
+      }
+
+      testWidgets('çıkış yapınca misafir özeti, başka hesap girince o hesabın özeti gösterilir', (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'ilerleme_ozet_a': aKaydi,
+          'ilerleme_ozet_b': bKaydi,
+          'ilerleme_hesap_kullanildi': true,
+        });
+        String? uid = 'a';
+        final oturum = StreamController<String?>();
+        addTearDown(() => unawaited(oturum.close()));
+        // Belge okunamıyor: özet yalnızca telefondaki kayıttan gelir.
+        final servis = IlerlemeServisi(
+          uidOku: () => uid,
+          belgeOku: () async => null,
+          belgeYaz: (_) async => fail('belgeye yazılmamalı'),
+          saat: () => bugun,
+          arkaPlaniIzle: false,
+        );
+        addTearDown(servis.kapat);
+
+        await kur(tester, servis, oturum.stream);
+        expect(find.text('12 kelime'), findsOneWidget);
+
+        await oturumDegisti(tester, servis, () {
+          uid = null;
+          oturum.add(null);
+        });
+        expect(find.text('12 kelime'), findsNothing, reason: 'çıkıştan sonra A hesabının sayıları kalmamalı');
+        expect(find.text('İlerlemen'), findsOneWidget);
+        expect(find.textContaining('Henüz etkinlik yok'), findsOneWidget);
+
+        await oturumDegisti(tester, servis, () {
+          uid = 'b';
+          oturum.add('b');
+        });
+        expect(find.text('3 okuma'), findsOneWidget);
+        expect(find.text('Son 14 günde 2 gün çalıştın'), findsOneWidget);
+      });
+
+      testWidgets('giriş yapınca belgeyle eşitleme başlar (yeni telefonda özet geri gelir)', (tester) async {
+        String? uid;
+        var okuma = 0;
+        final oturum = StreamController<String?>();
+        addTearDown(() => unawaited(oturum.close()));
+        final servis = IlerlemeServisi(
+          uidOku: () => uid,
+          belgeOku: () async {
+            okuma++;
+            return (rol: 'ogrenci', ilerleme: const Ilerleme(eslestirmeSayisi: 4, sonZaman: 1), alanVar: true);
+          },
+          belgeYaz: (_) async => fail('belgedekiyle aynı özet yeniden yazılmamalı'),
+          saat: () => bugun,
+          arkaPlaniIzle: false,
+        );
+        addTearDown(servis.kapat);
+
+        await kur(tester, servis, oturum.stream);
+        expect(find.textContaining('Henüz etkinlik yok'), findsOneWidget);
+        expect(okuma, 0);
+
+        await oturumDegisti(tester, servis, () {
+          uid = 'o1';
+          oturum.add('o1');
+        });
+        // Eşitlemeyi kartın kendi yukle çağrısı başlatır; belge okunur, birleşik özet telefona yazılır.
+        for (var i = 0; i < 3; i++) {
+          await tester.pump();
+          await tester.runAsync(servis.bosalt);
+        }
+        await tester.pump();
+        expect(okuma, 1);
+        expect(find.text('4 eşleştirme'), findsOneWidget);
+      });
+
+      testWidgets('kart kaldırılınca oturum dinleyicisi kapanır; akış hata verirse kart bozulmaz', (tester) async {
+        final oturum = StreamController<String?>();
+        addTearDown(() => unawaited(oturum.close()));
+        final servis = servisKur();
+        await kur(tester, servis, oturum.stream);
+        expect(oturum.hasListener, isTrue);
+
+        oturum.addError(StateError('Firebase yok'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(IlerlemeOzeti), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        expect(oturum.hasListener, isFalse);
+      });
     });
 
     testWidgets('dokunma verilmişse karta basınca çalışır', (tester) async {
