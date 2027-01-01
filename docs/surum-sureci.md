@@ -73,7 +73,7 @@ kayıttır. Sınıf yalnızca etiketlenen sürümleri görür. Yalnızca doküma
    - Etiketin adı `pubspec.yaml` içindeki sürümle aynı değil (`version: 1.2.0+5` için etiket
      `v1.2.0` olmalıdır).
    - Etiketlenen commit `main` dalında değil.
-   - İmza secret'larından biri eksik.
+   - İmza secret'larından biri eksik ya da derlenen APK'nın imzası denetlenemiyor.
    - `ANTHROPIC_API_KEY` secret'ı tanımlı değil ya da anahtar çalışmıyor. Elle başlatırken
      `anahtar_denemesini_atla` seçeneği etikette geçersizdir; anahtar her zaman denenir.
 

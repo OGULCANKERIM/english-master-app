@@ -185,31 +185,48 @@ jobs:
 
       - name: Imzayi Dogrula
         # build.gradle.kts key.properties'i gormeyip sessizce debug imzaya duserse burada yakalanir.
-        # Yalnizca kalici anahtar hazirlandiysa calisir.
-        if: steps.imza.outputs.sha256 != ''
+        # Kalici anahtar hazirlandiysa calisir; surum etiketinde her zaman calisir (parmak izi
+        # okunamadiysa da). Denetim yapilamazsa (parmak izi yok, apksigner yok, ciktisi taninmiyor)
+        # surum etiketi derlemesi durur: sinifa imzasi denetlenmemis APK gitmez. Oteki derlemeler
+        # uyari verip surer; arac arizasi testerlara dagitimi durdurmaz.
+        if: ${{ steps.imza.outputs.sha256 != '' || startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           BEKLENEN: ${{ steps.imza.outputs.sha256 }}
         run: |
+          denetlenemedi() {
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error title=Imza denetlenemedi::$1 Surum etiketi derlemesi durduruldu: sinifa imzasi denetlenmemis APK gitmez."
+              exit 1
+            fi
+            echo "::warning title=Imza denetlenemedi::$1 APK'nin hangi anahtarla imzalandigi denetlenmedi."
+            exit 0
+          }
+
+          if [ -z "$BEKLENEN" ]; then
+            denetlenemedi "Imza sertifikasinin parmak izi okunamadi."
+          fi
           apksigner=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$apksigner" ]; then
-            echo "::warning title=Imza denetlenemedi::apksigner bulunamadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
-            exit 0
+            denetlenemedi "apksigner bulunamadi."
           fi
+          # Sifir disi cikis cogunlukla APK'nin imza dogrulamasindan gecmedigi demektir: her derlemede dur.
           if ! cikti=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk 2>&1); then
             echo "$cikti"
-            echo "::warning title=Imza denetlenemedi::apksigner calismadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
-            exit 0
+            echo "::error title=Imza dogrulanamadi::apksigner APK'nin imzasini dogrulamadi. Dagitim durduruldu."
+            exit 1
           fi
           echo "$cikti"
           bulunan=$(printf '%s' "$cikti" | tr -d ':' | tr 'A-F' 'a-f')
-          if printf '%s' "$bulunan" | grep -q "$BEKLENEN"; then
+          # Karsilastirmalar boru hatti yerine here-string ile: "pipefail" altinda grep -q eslesmeyi
+          # bulup erken cikinca printf'in SIGPIPE'i boru hattini basarisiz gosterebilir.
+          if grep -qF -- "$BEKLENEN" <<<"$bulunan"; then
             echo "::notice title=Imza::APK kalici anahtarla imzali."
-          elif printf '%s' "$bulunan" | grep -qi 'sha-256'; then
+          elif grep -qi 'sha-256' <<<"$bulunan"; then
             echo "::error title=Imza yanlis::APK beklenen anahtarla imzalanmamis (debug imzaya dusmus olabilir). Dagitim durduruldu."
             exit 1
           else
-            echo "::warning title=Imza denetlenemedi::apksigner ciktisi taninmadi; APK'nin hangi anahtarla imzalandigi denetlenmedi."
+            denetlenemedi "apksigner ciktisi taninmadi."
           fi
 
       # APK, Actions "artifact"i olarak YUKLENMEZ: depo herkese acik ve APK'nin icinde Claude anahtari

@@ -193,7 +193,9 @@ Sürüm etiketinde bu seçenek geçersizdir: anahtar her zaman denenir.
 
 APK, GitHub Secrets'taki kalıcı anahtarla imzalanır ve imza derlemeden sonra denetlenir
 ([kurulum](kurulum.md#kalıcı-imza-anahtarı)). İmza secret'larından biri eksikse `main` derlemesi
-uyarı verip debug imzayla sürer; sürüm etiketi derlemesi durur.
+uyarı verip debug imzayla sürer; sürüm etiketi derlemesi durur. APK beklenen anahtarla
+imzalanmamışsa ya da imzası doğrulanmıyorsa her derleme durur. Denetim yapılamıyorsa (denetim aracı
+yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürüm etiketi derlemesi durur.
 
 ## Bilinen sınırlar
 
