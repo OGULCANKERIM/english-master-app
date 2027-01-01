@@ -1,6 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'core/destek_bilgisi.dart';
 import 'core/globals.dart';
 import 'core/temalar.dart';
 import 'screens/acilis_ekrani.dart';
@@ -10,17 +12,44 @@ import 'screens/acilis_ekrani.dart';
 // ==========================================
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Çöken ekran anlaşılır bir mesaj göstersin, yakalanmamış hatalar kaydedilsin.
+  hataYakalamayiKur();
+
+  await uygulamayiHazirla();
+
+  runApp(const IngilizceUygulamam());
+}
+
+/// Firebase'in başlaması için beklenen en uzun süre; dolarsa uygulama girişsiz açılır.
+const Duration _firebaseSuresi = Duration(seconds: 15);
+
+/// Ekranlar yalnızca dikey kullanım için tasarlandı. Tablet ve bölünmüş ekranda Android bu
+/// isteği yok sayabilir; o durumda ekran eskisi gibi döner.
+Future<void> ekraniDikeyeKilitle() async {
+  try {
+    await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  } catch (e) {
+    debugPrint("Ekran yönü kilitlenemedi: $e");
+  }
+}
+
+/// runApp'ten önceki hazırlık. Firebase başlatılamazsa uygulama yine açılır; hesap isteyen
+/// ekranlar kendi "kullanılamıyor" mesajını gösterir. [firebaseBaslat] testte değiştirilir.
+@visibleForTesting
+Future<void> uygulamayiHazirla({Future<void> Function()? firebaseBaslat}) async {
+  await ekraniDikeyeKilitle();
 
   try {
-    await Firebase.initializeApp();
+    final Future<void> Function() baslat = firebaseBaslat ?? () => Firebase.initializeApp();
+    await baslat().timeout(_firebaseSuresi);
+    firebaseBaslatmaHatasi = null;
   } catch (e) {
     debugPrint("Firebase Başlatılamadı: $e");
+    firebaseBaslatmaHatasi = hataOzeti(e);
   }
 
   await favorileriYukle();
   await temaYukle();
-
-  runApp(const IngilizceUygulamam());
 }
 
 class IngilizceUygulamam extends StatelessWidget {

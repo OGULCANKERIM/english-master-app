@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeni_english/core/destek_bilgisi.dart';
+import 'package:yeni_english/main.dart';
+import 'package:yeni_english/screens/ana_menu.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Testte internet yok; yazı tipi indirmeye çalışılmasın.
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  // Sistem kanalına giden çağrılar (ekran yönü isteği buradan geçer).
+  final List<MethodCall> sistemCagrilari = [];
+
+  setUp(() {
+    sistemCagrilari.clear();
+    SharedPreferences.setMockInitialValues({});
+    firebaseBaslatmaHatasi = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (cagri) async {
+      sistemCagrilari.add(cagri);
+      return null;
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
+  test('açılışta ekran yönü dikeye kilitlenir', () async {
+    await uygulamayiHazirla(firebaseBaslat: () async {});
+
+    final yon = sistemCagrilari.where((c) => c.method == 'SystemChrome.setPreferredOrientations').toList();
+    expect(yon, hasLength(1));
+    expect(yon.single.arguments, ['DeviceOrientation.portraitUp']);
+  });
+
+  test('Firebase başlatılınca hata kaydı boş kalır', () async {
+    firebaseBaslatmaHatasi = 'eski hata';
+    await uygulamayiHazirla(firebaseBaslat: () async {});
+    expect(firebaseBaslatmaHatasi, isNull);
+  });
+
+  testWidgets('Firebase başlatılamazsa uygulama yine ana menüye açılır', (tester) async {
+    tester.view.physicalSize = const Size(400, 850);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() => uygulamayiHazirla(firebaseBaslat: () async => throw StateError('google-services yok')));
+    expect(firebaseBaslatmaHatasi, 'StateError: Bad state: google-services yok');
+
+    await tester.pumpWidget(const IngilizceUygulamam());
+    // Açılış kapısı: 1 sn bekleme, 1,2 sn büyüme, 0,8 sn geçiş.
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AnaMenuEkrani), findsOneWidget);
+
+    // Menüdeki sürekli animasyonlar test bitmeden dursun.
+    await tester.pumpWidget(const SizedBox());
+  });
+}
