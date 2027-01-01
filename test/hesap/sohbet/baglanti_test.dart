@@ -47,6 +47,31 @@ void main() {
       expect(adresler('[https://example.com/a]'), ['https://example.com/a']);
     });
 
+    test('kesme işaretiyle gelen Türkçe ek adrese katılmaz', () {
+      expect(baglantilariAyikla("Derse https://meet.google.com/abc-defg-hij'e gel"), [
+        const MetinParcasi('Derse '),
+        MetinParcasi('https://meet.google.com/abc-defg-hij', adres: Uri.parse('https://meet.google.com/abc-defg-hij')),
+        const MetinParcasi("'e gel"),
+      ]);
+      expect(baglantilariAyikla("https://zoom.us/j/123?pwd=abc'den gir"), [
+        MetinParcasi('https://zoom.us/j/123?pwd=abc', adres: Uri.parse('https://zoom.us/j/123?pwd=abc')),
+        const MetinParcasi("'den gir"),
+      ]);
+      expect(adresler('Toplantı https://zoom.us/j/123’ün içinde'), ['https://zoom.us/j/123']);
+      expect(adresler("https://example.com/a'ya."), ['https://example.com/a']);
+      expect(adresler("(https://example.com/a)'dan"), ['https://example.com/a']);
+    });
+
+    test('kesme işareti adresin kendi parçasıysa kalır', () {
+      expect(adresler("https://example.com/wiki/O'Brien sayfası"), ["https://example.com/wiki/O'Brien"]);
+      expect(adresler("https://example.com/a'uzunbirkelime"), ["https://example.com/a'uzunbirkelime"]);
+      expect(adresler("https://example.com/it's/b"), ["https://example.com/it's/b"]);
+    });
+
+    test('virgülden sonra boşluksuz yazılan kelime adresten ayrılamaz', () {
+      expect(adresler('https://example.com/b,sonra yaz'), ['https://example.com/b,sonra']);
+    });
+
     test('Türkçe karakterli metinde adresin sınırı doğru bulunur', () {
       final parcalar = baglantilariAyikla('Öğrenciler için ödev şurada: https://example.com/odev çalışın, görüşürüz İyi günler');
       expect(parcalar.map((p) => p.metin).toList(), [
@@ -81,6 +106,7 @@ void main() {
         '(https://example.com/a) ve https://example.org/b, sonra https://',
         'şöyle 🌸 https://example.com/ç?ğ=ü 🌸 böyle',
         'xhttps://example.com https://example.com',
+        "Derse https://meet.google.com/abc-defg-hij'e gel, https://zoom.us/j/1’den değil.",
       ]) {
         expect(birlestir(metin), metin);
       }

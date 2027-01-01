@@ -25,14 +25,32 @@ final RegExp _adresKalibi = RegExp(r'https?://[^\s<>"]+', caseSensitive: false);
 /// Adresin sonuna yapışan ama adresin parçası olmayan noktalama.
 const String _sondakiNoktalama = '.,;:!?\'"’”»…';
 
+/// Adrese kesme işaretiyle yapışmış Türkçe ek: "…/abc-defg-hij'e gel", "…?pwd=abc'den gir".
+/// Yalnızca küçük harfli 1-5 harflik ek kesilir; "O'Brien" gibi adresin kendi parçası kalır.
+final RegExp _kesmeliEk = RegExp("['’][a-zçğıöşü]{1,5}\$");
+
 const Map<String, String> _parantezler = {')': '(', ']': '[', '}': '{'};
 
 int _say(String metin, String karakter) => karakter.allMatches(metin).length;
 
 /// Ham eşleşmenin sonundaki noktalamayı ve açılışı olmayan kapanış parantezini atar:
 /// "(bkz. https://a.com/b)." içinden "https://a.com/b" kalır, ama
-/// "https://tr.wikipedia.org/wiki/Ankara_(il)" olduğu gibi kalır.
+/// "https://tr.wikipedia.org/wiki/Ankara_(il)" olduğu gibi kalır. Kesme işaretiyle gelen
+/// Türkçe ek de atılır: "https://meet.google.com/abc-defg-hij'e" -> "…/abc-defg-hij".
+///
+/// Virgülden sonra boşluksuz yazılan kelime ("https://a.com/b,sonra") ayrılamaz: virgül
+/// adreslerde geçerlidir, adresin nerede bittiği bilinemez.
 String _adresiKirp(String ham) {
+  var adres = ham;
+  while (true) {
+    adres = _sonuKirp(adres);
+    final ek = _kesmeliEk.firstMatch(adres);
+    if (ek == null) return adres;
+    adres = adres.substring(0, ek.start);
+  }
+}
+
+String _sonuKirp(String ham) {
   var adres = ham;
   while (adres.isNotEmpty) {
     final son = adres[adres.length - 1];
