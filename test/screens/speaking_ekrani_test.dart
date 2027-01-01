@@ -12,6 +12,7 @@ import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/dikte.dart';
 import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
 
 import 'sahte_konusma_tanima.dart';
@@ -715,6 +716,62 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await bekle(tester);
     }
+  });
+  group('ilerleme kaydı', () {
+    late IlerlemeServisi ilerleme;
+    setUp(() => ilerleme = IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false));
+
+    ClaudeServisi yanitlayanClaude() => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((_) async => http.Response.bytes(
+                utf8.encode(jsonEncode({
+                  'content': [
+                    {'type': 'text', 'text': 'Sounds good.'}
+                  ]
+                })),
+                200,
+                headers: {'content-type': 'application/json'},
+              )),
+        );
+
+    Future<void> yazVeGonder(WidgetTester tester, String mesaj) async {
+      await tester.enterText(find.byType(TextField), mesaj);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+    }
+
+    testWidgets('yanıt alınan her mesaj bir tur, sohbetin ilk turu bir sohbet sayılır', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: yanitlayanClaude())),
+      );
+      await bekle(tester);
+      await konuSec(tester, 'Small Talk');
+      expect(ilerleme.ozet.value.bosMu, isTrue, reason: 'konu seçmek tek başına etkinlik sayılmaz');
+
+      await yazVeGonder(tester, 'I like football.');
+      expect(find.text('Sounds good.'), findsOneWidget);
+      expect(ilerleme.ozet.value.konusmaSohbet, 1);
+      expect(ilerleme.ozet.value.konusmaMesaj, 1);
+
+      await yazVeGonder(tester, 'And tennis.');
+      expect(ilerleme.ozet.value.konusmaSohbet, 1, reason: 'aynı sohbet yeniden sayılmaz');
+      expect(ilerleme.ozet.value.konusmaMesaj, 2);
+      expect(ilerleme.ozet.value.sonTur, 'konusma');
+    });
+
+    testWidgets('yanıt alınamayan mesaj sayılmaz', (tester) async {
+      // Anahtar yok: istek gitmez, hata balonu gelir.
+      await ekraniAc(tester);
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      expect(find.text(ClaudeServisi.anahtarYokMesaji), findsNWidgets(2));
+      expect(ilerleme.ozet.value.bosMu, isTrue);
+    });
   });
 }
 

@@ -15,6 +15,7 @@ import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
+import '../hesap/ilerleme_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 part 'speaking/konusma_verisi.dart';
@@ -465,6 +466,9 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       if (metin.isEmpty) throw const ClaudeHatasi(ClaudeServisi.yanitKesildiMesaji);
       _sohbetGecmisi.add({"role": "assistant", "content": metin});
       _mesajEkle("AI", metin);
+      // İlerleme özeti: yalnızca tur sayılır, konuşmanın içeriği kaydedilmez. Geçmiş açılış çiftiyle
+      // başlar; dört kayıt (açılış çifti + bu tur) sohbetin ilk turudur.
+      IlerlemeServisi.varsayilan.konusmaTuru(yeniSohbet: _sohbetGecmisi.length == 4);
       // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
       _acikSohbetiSakla();
       // Kullanıcı bu arada konu ekranına döndüyse ya da uygulama arka plandaysa yanıt
