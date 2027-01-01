@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/destek_bilgisi.dart';
 import 'package:yeni_english/core/icerik_onbellek.dart';
+import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/main.dart';
 import 'package:yeni_english/screens/ana_menu.dart';
@@ -16,6 +19,16 @@ void main() {
 
   // Sistem kanalına giden çağrılar (ekran yönü isteği buradan geçer).
   final List<MethodCall> sistemCagrilari = [];
+
+  // Test ortamında Poppins yazı tipi indirilemez; temalar ilk kez burada, yazı tipi hatasını
+  // yutan bir bölgede kurulur. Yoksa bu dosya tek başına koşunca (CI böyle koşar) temayı ilk
+  // kuran test düşer.
+  setUpAll(() async {
+    await runZonedGuarded(() async {
+      AppThemes.themes;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }, (_, _) {});
+  });
 
   setUp(() {
     sistemCagrilari.clear();
@@ -58,6 +71,19 @@ void main() {
     firebaseBaslatmaHatasi = 'eski hata';
     await uygulamayiHazirla(firebaseBaslat: () async {});
     expect(firebaseBaslatmaHatasi, isNull);
+  });
+
+  testWidgets('Firebase hiç yanıt vermezse 15 saniye sonra beklemeden vazgeçilir', (tester) async {
+    bool bitti = false;
+    unawaited(uygulamayiHazirla(firebaseBaslat: () => Completer<void>().future).then((_) => bitti = true));
+
+    await tester.pump(const Duration(seconds: 14));
+    expect(bitti, isFalse);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(bitti, isTrue);
+    expect(firebaseBaslatmaHatasi, startsWith('TimeoutException'));
   });
 
   testWidgets('Firebase başlatılamazsa uygulama yine ana menüye açılır', (tester) async {
