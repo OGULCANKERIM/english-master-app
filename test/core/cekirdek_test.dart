@@ -169,17 +169,24 @@ void main() {
         expect(kullanilacakProfilSeviyesi(egitmen), isNull);
         expect(kullanilacakProfilSeviyesi(null), isNull);
       });
+      // Aşağıdaki testler mevcutSeviye'ye profilin kendisini verir; eğitmen süzgecini
+      // mevcutSeviye uygulamazsa (belgedeki seviyeyi doğrudan dönerse) kırılırlar.
       test('eğitmen belgesindeki A1 yerine cihazdaki seçimi kullanır', () async {
         SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
-        expect(await mevcutSeviye(profilSeviyesi: () async => kullanilacakProfilSeviyesi(egitmen)), 'C1');
+        expect(await mevcutSeviye(profilOku: () async => egitmen), 'C1');
       });
       test('eğitmenin cihazında kayıt yoksa A2', () async {
         SharedPreferences.setMockInitialValues({});
-        expect(await mevcutSeviye(profilSeviyesi: () async => kullanilacakProfilSeviyesi(egitmen)), 'A2');
+        expect(await mevcutSeviye(profilOku: () async => egitmen), 'A2');
       });
       test('öğrencide profil seviyesi cihazdaki kaydın önündedir', () async {
         SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
-        expect(await mevcutSeviye(profilSeviyesi: () async => kullanilacakProfilSeviyesi(ogrenci)), 'B2');
+        expect(await mevcutSeviye(profilOku: () async => ogrenci), 'B2');
+      });
+      test('profil yoksa ya da okunamazsa cihazdaki kayıt kullanılır', () async {
+        SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+        expect(await mevcutSeviye(profilOku: () async => null), 'C1');
+        expect(await mevcutSeviye(profilOku: () async => throw TimeoutException('ağ yok')), 'C1');
       });
     });
   });
