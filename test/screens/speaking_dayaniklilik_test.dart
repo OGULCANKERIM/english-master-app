@@ -243,6 +243,94 @@ void main() {
     });
   });
 
+  group('yarıda kesilen yanıt (token sınırı)', () {
+    http.Response kesikYanit(String yazi) => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'stop_reason': 'max_tokens',
+            'content': [
+              {'type': 'text', 'text': yazi}
+            ]
+          })),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+
+    Iterable<String> okunanlar() =>
+        ttsCagrilari.where((c) => c.method == 'speak').map((c) => c.arguments.toString());
+
+    testWidgets('son tam cümlesinde kesilir: yarım cümle okunmaz, saklanmaz, sonraki isteğe gitmez', (tester) async {
+      await ekraniAc(
+        tester,
+        sahteClaude((sira) => sira == 1 ? kesikYanit('Nice try! You should say I went to the') : metinYaniti('Ok.')),
+      );
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed to school.');
+
+      expect(find.text('Nice try!'), findsOneWidget);
+      expect(find.textContaining('You should say'), findsNothing);
+      expect(okunanlar().last, 'Nice try!');
+      final prefs = await SharedPreferences.getInstance();
+      final String kayit = prefs.getString('konusmaKayitlari')!;
+      expect(kayit, contains('Nice try!'));
+      expect(kayit, isNot(contains('You should say')));
+
+      await yazVeGonder(tester, 'Thanks.');
+      final List<dynamic> giden = istekler.last['messages'] as List<dynamic>;
+      expect(giden[giden.length - 2], {'role': 'assistant', 'content': 'Nice try!'});
+    });
+
+    testWidgets('hiç tam cümle yoksa hata balonu çıkar: okunmaz, saklanmaz, geçmişe girmez', (tester) async {
+      await ekraniAc(
+        tester,
+        sahteClaude((sira) => sira == 1 ? kesikYanit('You should say I went to the') : metinYaniti('Ok.')),
+      );
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed to school.');
+
+      expect(find.text(ClaudeServisi.yanitKesildiMesaji), findsOneWidget);
+      expect(find.textContaining('You should say'), findsNothing);
+      expect(okunanlar().length, 1, reason: 'yalnızca açılış cümlesi okunmuş olmalı');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('konusmaKayitlari'), isNull);
+
+      // Yanıtsız kalan mesaj geçmişten çıkar; sonraki istekte ne o ne yarım yanıt vardır.
+      await yazVeGonder(tester, 'Thanks.');
+      final List<dynamic> giden = istekler.last['messages'] as List<dynamic>;
+      expect(giden.length, 3);
+      expect(giden.map((m) => m['content']), isNot(contains('I goed to school.')));
+      expect(giden.last, {'role': 'user', 'content': 'Thanks.'});
+    });
+
+    testWidgets('kesilen çeviri gösterilmez ve saklanmaz; uyarı çıkar, yeniden istenebilir', (tester) async {
+      await ekraniAc(tester, sahteClaude((sira) => sira == 1 ? kesikYanit('Merhaba! Bugün') : metinYaniti('Merhaba!')));
+      await konuSec(tester, 'Small Talk');
+
+      await tester.tap(find.text('Translate'));
+      await bekle(tester);
+      expect(find.textContaining('Merhaba'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.yanitKesildiMesaji), findsOneWidget);
+
+      // Yarım çeviri saklanmadığı için ikinci dokunuş yeni bir istek yapar.
+      await tester.tap(find.text('Translate'));
+      await bekle(tester);
+      expect(istekler.length, 2);
+      expect(find.textContaining('Merhaba!'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('kesilen ipucu penceresi açılmaz, uyarı çıkar', (tester) async {
+      await ekraniAc(tester, sahteClaude((_) => kesikYanit('• I am fine.\n• Not')));
+      await konuSec(tester, 'Small Talk');
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      expect(find.text('You can say:'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.yanitKesildiMesaji), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
   group('ekrandan çıkış ve arka plan', () {
     // Telefondaki sıra: resumed -> inactive -> hidden -> paused ve tersi. Ara durumlar
     // atlanmaz; framework geçersiz geçişte hata verir.

@@ -161,6 +161,34 @@ void main() {
     });
   });
 
+  group('tamCumleyeKirp', () {
+    test('yarım kalan son cümle atılır', () {
+      expect(tamCumleyeKirp('Nice try! You should say I went to the'), 'Nice try!');
+      expect(tamCumleyeKirp('Good. Do you like it? I think that'), 'Good. Do you like it?');
+    });
+
+    test('hiç tam cümle yoksa boş metin döner', () {
+      expect(tamCumleyeKirp('You should say I went to the'), '');
+      expect(tamCumleyeKirp(''), '');
+      expect(tamCumleyeKirp('   '), '');
+    });
+
+    test('cümle sonunda biten metin değişmez', () {
+      expect(tamCumleyeKirp('Nice try! You should say "I went".'), 'Nice try! You should say "I went".');
+      expect(tamCumleyeKirp(' Really?  '), 'Really?');
+    });
+
+    test('kapanan tırnak ve parantez cümleyle birlikte kalır', () {
+      expect(tamCumleyeKirp('Say "I went there." Then tell me wh'), 'Say "I went there."');
+      expect(tamCumleyeKirp('Well done (really!) and now'), 'Well done (really!)');
+    });
+
+    test('sayının içindeki nokta cümle sonu sayılmaz', () {
+      expect(tamCumleyeKirp('Great! It costs 3.5 dol'), 'Great!');
+      expect(tamCumleyeKirp('It costs 3.5 dol'), '');
+    });
+  });
+
   test('konusmaDokumu uzun sohbette yalnızca son mesajları yazar', () {
     final gecmis = [
       for (var i = 0; i < 50; i++) {'role': i.isEven ? 'user' : 'assistant', 'content': 'm$i'},

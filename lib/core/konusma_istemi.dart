@@ -67,6 +67,21 @@ List<Map<String, dynamic>> gonderilecekGecmis(List<Map<String, dynamic>> gecmis,
   return pencere.isEmpty ? List.of(gecmis) : pencere;
 }
 
+/// Cümle sonu: nokta, ünlem, soru işareti ya da üç nokta; ardından kapanan tırnak ya da parantez
+/// gelebilir, sonra boşluk ya da metnin sonu. "3.5" içindeki nokta cümle sonu sayılmaz.
+final RegExp _cumleSonu = RegExp(r'''[.!?…]+["'”’)\]]*(?=\s|$)''');
+
+/// Yarıda kesilen bir yanıtın ([metin]) son tam cümlesine kadar olan kısmı; yarım kalan son cümle
+/// atılır. Hiç tam cümle yoksa boş metin döner.
+///
+/// Token sınırına takılan öğretmen yanıtı ("Nice try! You should say I went to the") yarım
+/// cümlesiyle seslendirilmesin ve saklanmasın diye kullanılır. Kesilmemiş yanıta uygulanmaz.
+String tamCumleyeKirp(String metin) {
+  final String duz = metin.trim();
+  final RegExpMatch? son = _cumleSonu.allMatches(duz).lastOrNull;
+  return son == null ? '' : duz.substring(0, son.end);
+}
+
 /// Sohbet geçmişinin ipucu isteğine konan dökümü. İlk mesaj (sohbeti başlatan gizli
 /// "user" mesajı) atlanır; asistan "Teacher", kullanıcı "Student" diye yazılır.
 /// Uzun sohbette yalnızca son [enFazla] mesaj yazılır.

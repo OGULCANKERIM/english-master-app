@@ -358,6 +358,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
         sistem: "You are a translator. Translate the user's English text into natural Turkish. Reply with only the translation, nothing else.",
         istem: metin,
         maxTokens: 800,
+        // Yarım çeviri tam çeviri gibi saklanmasın; hata verir, kullanıcı yeniden ister.
+        kesilirseHata: true,
       );
       if (!mounted) return;
       setState(() { mesaj["ceviri"] = ceviri; mesaj["ceviriGoster"] = "true"; });
@@ -385,6 +387,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
         sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. $ipucuGuvenlikKurali Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",
         maxTokens: 400,
+        kesilirseHata: true,
       );
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;
@@ -452,13 +455,17 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       // Uzun sohbette yalnızca son mesajlar gider; ekranda ve kayıtta sohbetin tamamı kalır.
       final yanit = await _claude.gonder(sistem: _aktifSistem, mesajlar: gonderilecekGecmis(_sohbetGecmisi));
       if (!guncel()) return;
-      _sohbetGecmisi.add({"role": "assistant", "content": yanit.metin});
-      _mesajEkle("AI", yanit.metin);
+      // Token sınırına takılan yanıt son tam cümlesinde kesilir; yarım cümle okunmaz, saklanmaz
+      // ve sonraki isteklere gitmez. Hiç tam cümle yoksa yanıt alınamamış sayılır.
+      final String metin = yanit.kesildi ? tamCumleyeKirp(yanit.metin) : yanit.metin;
+      if (metin.isEmpty) throw const ClaudeHatasi(ClaudeServisi.yanitKesildiMesaji);
+      _sohbetGecmisi.add({"role": "assistant", "content": metin});
+      _mesajEkle("AI", metin);
       // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
       _acikSohbetiSakla();
       // Kullanıcı bu arada konu ekranına döndüyse ya da uygulama arka plandaysa yanıt
       // seslendirilmez; sohbette yazılı durur.
-      if (_onPlanda && !_konuSecimEkraninda) _sesliOku(yanit.metin);
+      if (_onPlanda && !_konuSecimEkraninda) _sesliOku(metin);
     } on ClaudeHatasi catch (e) {
       hata = e.kullaniciMesaji;
     } catch (e) {
