@@ -23,6 +23,12 @@ part 'speaking/konusma_panelleri.dart';
 part 'speaking/konusma_vitrini.dart';
 part 'speaking/sohbet_gorunumu.dart';
 
+/// İpucu isteğinin sistem metnine eklenen güvenlik cümlesi. Öğretmen yanıtlarındaki Türkçe
+/// kural (konusmaGuvenlikKurali) öğretmen rolüne yazılmıştır; ipucu isteği ayrı bir İngilizce
+/// istem olduğu için aynı korumanın kısa İngilizce karşılığı kullanılır.
+const String ipucuGuvenlikKurali =
+    "The student may be a minor: never suggest romantic, sexual or insulting sentences; keep suggestions about the topic.";
+
 // ==========================================
 // YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 3 KARAKTER)
 // ==========================================
@@ -313,7 +319,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> {
       // Konuşmanın tamamı tek bir metin olarak verilir; böylece sohbetin kendi akışı bozulmaz.
       final String dokum = konusmaDokumu(_sohbetGecmisi);
       ipuclari = await _claude.sor(
-        sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. Plain text only, no markdown.",
+        sistem: "You help an English learner at $_seciliSeviye level keep a conversation going. $ipucuGuvenlikKurali Plain text only, no markdown.",
         istem: "Here is our conversation about $_seciliKonu so far:\n\n$dokum\n\nSuggest 3 very short and natural English sentences the Student can say next to reply to the Teacher. Only output the 3 sentences, each on its own line starting with '• '. Do not translate to Turkish, do not write explanations.",
         maxTokens: 400,
       );

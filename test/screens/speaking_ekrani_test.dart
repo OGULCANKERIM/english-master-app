@@ -394,6 +394,33 @@ void main() {
       expect(find.textContaining('• I am fine.'), findsOneWidget);
     });
 
+    testWidgets('ipucu isteği güvenlik cümlesini taşır: romantik, cinsel ya da hakaret içeren öneri istenmez',
+        (tester) async {
+      final List<Map<String, dynamic>> istekler = [];
+      await sohbetiAc(
+        tester,
+        ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            istekler.add(jsonDecode(istek.body) as Map<String, dynamic>);
+            return metinYaniti('• I am fine.');
+          }),
+        ),
+      );
+      istekler.clear();
+
+      await tester.tap(find.byIcon(Icons.lightbulb_rounded));
+      await bekle(tester);
+
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, contains(ipucuGuvenlikKurali));
+      // Cümlenin kendisi zayıflatılırsa da test kırılsın.
+      expect(ipucuGuvenlikKurali, contains('may be a minor'));
+      expect(ipucuGuvenlikKurali, contains('never suggest romantic, sexual or insulting sentences'));
+      expect(sistem, startsWith('You help an English learner at A2 level'));
+    });
+
     testWidgets('ipucu alınamazsa pencere açılmaz, Türkçe uyarı çıkar', (tester) async {
       await sohbetiAc(
         tester,
