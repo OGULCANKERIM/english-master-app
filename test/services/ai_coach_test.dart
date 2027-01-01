@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/nova_dili.dart';
+import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/services/ai_coach_system.dart';
 
 void main() {
@@ -180,6 +181,26 @@ void main() {
       expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ClaudeServisi.genelHataMesaji);
       await novaDiliniKaydet(NovaDili.ingilizce);
       expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ingilizceKapali);
+    });
+
+    test('yapay zekâ uzaktan kapatıldıysa istek atmaz, bunu seçili dilde söyler', () async {
+      var istekSayisi = 0;
+      final servis = ClaudeServisi(
+        anahtar: 'k',
+        uzakAyar: () => const UzakAyarlar(aiAcik: false),
+        istemci: MockClient((_) async {
+          istekSayisi++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis), ClaudeServisi.aiKapaliMesaji);
+      await novaDiliniKaydet(NovaDili.ingilizce);
+      final ingilizce = await AiCoachSystem.getLiveAdviceForScreen('AnaMenu', servis: servis);
+      expect(ingilizce, AiCoachSystem.novaAiKapaliCumlesi(NovaDili.ingilizce));
+      expect(ingilizce, contains('temporarily turned off'));
+      // Genel "yeni sürümü kur" cümlesi değil: güncelleme bu durumu düzeltmez.
+      expect(ingilizce, isNot(ingilizceKapali));
+      expect(istekSayisi, 0);
     });
 
     test('anahtar yoksa istek atmaz, bunu seçili dilde söyler', () async {
