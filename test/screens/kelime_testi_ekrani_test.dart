@@ -355,6 +355,49 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('gönderim bildirimi sonuç penceresinin üstünde çıkar, arkasında kalmaz', (tester) async {
+      final pencereAlani = find.byKey(const ValueKey('test-sonucu-bildirim-alani'));
+      var hataVer = true;
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[0],
+        home: TestEkrani(
+          tumKelimeler: kelimeler(5),
+          hocaHedefiBul: () async => hedef,
+          hocaGonderici: ({required String ogrenciId, required String egitmenId, required String metin}) async {
+            if (hataVer) throw const HesapHatasi('Eğitmenin değişmiş.');
+            giden.add(metin);
+          },
+        ),
+      ));
+      await bekle(tester);
+      await testiCoz(tester);
+
+      // Hata: açıklama pencerenin kendi alanında görünür, düğme yeniden kullanılabilir.
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(find.descendant(of: pencereAlani, matching: find.text('Eğitmenin değişmiş.')), findsOneWidget);
+      expect(dugme, findsOneWidget);
+      expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+
+      // Başarı bildirimi de aynı yerde çıkar.
+      hataVer = false;
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(find.descendant(of: pencereAlani, matching: find.text('Eğitmenine gönderildi.')), findsOneWidget);
+      expect(giden, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+
+      // Pencere yine "Close" ile kapanır ve giriş ekranına dönülür.
+      await tester.tap(find.text('Close'));
+      await bekle(tester);
+      expect(find.text('Select Level for Quiz'), findsOneWidget);
+    });
+
     testWidgets('onay verilmezse gönderilmez, düğme yeniden kullanılabilir', (tester) async {
       await ac(tester, hedefBul: () async => hedef);
       await testiCoz(tester);

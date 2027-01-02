@@ -57,7 +57,9 @@ class _TestEkraniState extends State<TestEkrani> {
     // Bu teste özgü kimlik: aynı sonuç eğitmene ikinci kez gönderilemez.
     final String sonucKimligi = 'kelime-testi-${DateTime.now().microsecondsSinceEpoch}';
     await showDialog<void>(context: context, barrierDismissible: false, builder: (ctx) {
-          return AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          // Gönderim bildirimi (başarı, "sırada", hata) pencerenin karartmasının altında kalmasın diye
+          // pencere kendi bildirim alanıyla sarılır: SnackBar pencerenin üstünde, ekranın altında çıkar.
+          return ScaffoldMessenger(child: Scaffold(key: const ValueKey('test-sonucu-bildirim-alani'), backgroundColor: Colors.transparent, body: AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
             content: Text("Your Score: $dogru / $toplam", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
             // Düğme giriş yoksa, eğitmen seçilmemişse ya da hesap eğitmense hiç çizilmez. Yalnızca
@@ -66,7 +68,7 @@ class _TestEkraniState extends State<TestEkrani> {
               HocamaGonderDugmesi(sonucKimligi: sonucKimligi, metinUret: () => kelimeTestiMesaji(dogru: dogru, toplam: toplam, seviye: seviye), hedefBul: widget.hocaHedefiBul ?? hocaHedefiniBul, gonderici: widget.hocaGonderici),
               TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop()),
             ]
-          );
+          )));
         });
     // Pencere telefonun geri tuşuyla kapansa da giriş ekranına dönülür.
     if (mounted) setState(() => testDevamEdiyor = false);
