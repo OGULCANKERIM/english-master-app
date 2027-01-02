@@ -11,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/dikte.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
+import 'package:yeni_english/hesap/hocama_gonder.dart';
 import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/reading_modulu.dart';
 
@@ -882,6 +884,218 @@ void main() {
       await okuVeBitir(tester);
       expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
       expect(ilerleme.ozet.value.bosMu, isTrue);
+      await ekraniKapat(tester);
+    });
+  });
+
+  group('eğitmenime gönder', () {
+    late List<String> giden;
+    late int hedefAramasi;
+    Future<void> kaydet({required String ogrenciId, required String egitmenId, required String metin}) async {
+      giden.add('$ogrenciId|$egitmenId|$metin');
+    }
+
+    HocaHedefiBulucu profille(Map<String, dynamic> veri, {String uid = 'o1'}) => () async {
+          hedefAramasi++;
+          return hocaHedefi(Kullanici.belgeden(uid, veri));
+        };
+    final ogrenci = <String, dynamic>{'rol': 'ogrenci', 'egitmenId': 'e1'};
+
+    setUp(() {
+      giden = [];
+      hedefAramasi = 0;
+      hocamaGonderBelleginiSifirla();
+      IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false);
+    });
+
+    Future<void> ac(
+      WidgetTester tester, {
+      HocaHedefiBulucu? hedefBul,
+      ClaudeServisi? claude,
+      Size boyut = const Size(1080, 2400),
+    }) async {
+      tester.view.physicalSize = boyut;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: OkumaPratigiEkrani(
+          konusmaTanima: stt.SpeechToText.withMethodChannel(),
+          claude: claude ?? sahteClaude(),
+          hocaHedefiBul: hedefBul,
+          hocaGonderici: kaydet,
+        ),
+      ));
+      await bekle(tester);
+    }
+
+    /// [kart] numaralı kartı okur (0 tam metin, 1 ilk cümle, ...) ve değerlendirme gelene kadar bekler.
+    Future<void> okuVeBitir(WidgetTester tester, {int kart = 1, String soz = 'hello there'}) async {
+      await tester.ensureVisible(mikrofon(kart));
+      await tester.pump();
+      await tester.tap(mikrofon(kart));
+      await bekle(tester);
+      await kanal.soz(soz);
+      await kanal.parcayiBitir(soz);
+      await bekle(tester);
+      await sessizlik();
+      await bekle(tester);
+    }
+
+    final dugme = find.widgetWithText(OutlinedButton, 'Eğitmenime gönder');
+    final gonderildi = find.widgetWithText(OutlinedButton, 'Eğitmenine gönderildi');
+
+    testWidgets('giriş yokken (Firebase yok) puan gelse de düğme çizilmez', (tester) async {
+      await ac(tester);
+      await okuVeBitir(tester);
+      expect(find.text('90%'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('eğitmen seçilmemişse ya da hesap eğitmense düğme çizilmez', (tester) async {
+      final bulucular = [
+        profille({'rol': 'ogrenci'}),
+        profille({'rol': 'egitmen', 'egitmenId': 'e2'}, uid: 'e1'),
+      ];
+      for (final bulucu in bulucular) {
+        await ac(tester, hedefBul: bulucu);
+        await okuVeBitir(tester);
+        expect(find.text('90%'), findsOneWidget);
+        expect(find.byType(OutlinedButton), findsNothing);
+        await ekraniKapat(tester);
+      }
+      expect(giden, isEmpty);
+    });
+
+    testWidgets('puan gelmeden düğme çizilmez ve eğitmen aranmaz', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      expect(hedefAramasi, 0, reason: 'ekran açılırken profil okunmaz');
+      expect(find.byType(OutlinedButton), findsNothing);
+
+      // Kayıt sürerken de düğme yoktur.
+      await tester.tap(mikrofon(1));
+      await bekle(tester);
+      await kanal.soz('hello there');
+      await bekle(tester);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(hedefAramasi, 0);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('değerlendirme alınamazsa düğme çizilmez', (tester) async {
+      await ac(
+        tester,
+        hedefBul: profille(ogrenci),
+        claude: siraliClaude([
+          () => yanit(metin),
+          () => http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529),
+        ]),
+      );
+      await okuVeBitir(tester);
+      expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(hedefAramasi, 0);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('onaydan sonra yalnızca puan, bölüm ve seviye gider; aynı puan ikinci kez gitmez', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await okuVeBitir(tester);
+      expect(find.text('90%'), findsOneWidget);
+      expect(dugme, findsOneWidget);
+
+      await tester.ensureVisible(dugme);
+      await tester.pump();
+      await tester.tap(dugme);
+      await bekle(tester);
+      const mesaj = 'Okuma puanım: 90/100. Metin: 1. cümle. Seviye: A2.';
+      expect(find.text('Eğitmenine gönderilsin mi?'), findsOneWidget);
+      expect(find.text(mesaj), findsOneWidget);
+      expect(giden, isEmpty, reason: 'onaydan önce gönderilmez');
+
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, ['o1|e1|$mesaj']);
+      // Okunan metin, öğrencinin söyledikleri ve geri bildirim mesaja girmez.
+      final String gidenKucuk = giden.single.toLowerCase();
+      expect(gidenKucuk, isNot(contains('hello')));
+      expect(gidenKucuk, isNot(contains('how are you')));
+      expect(gidenKucuk, isNot(contains('great reading')));
+      expect(gonderildi, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(gonderildi).onPressed, isNull);
+
+      await tester.tap(gonderildi, warnIfMissed: false);
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      await tester.pump(const Duration(seconds: 5));
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('her puanın kendi düğmesi vardır; eğitmen ekran başına bir kez aranır', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await okuVeBitir(tester);
+      await okuVeBitir(tester, kart: 0, soz: 'hello there how are you today');
+      expect(dugme, findsNWidgets(2));
+      expect(hedefAramasi, 1);
+
+      // Tam metnin puanı gönderilir; cümlenin düğmesi kullanılabilir kalır.
+      await tester.ensureVisible(dugme.first);
+      await tester.pump();
+      await tester.tap(dugme.first);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, ['o1|e1|Okuma puanım: 90/100. Metin: Tam metin. Seviye: A2.']);
+      expect(gonderildi, findsOneWidget);
+      expect(dugme, findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+
+      // Kart sıfırlanıp yeniden okununca yeni bir sonuç olur: yeniden gönderilebilir.
+      await tester.ensureVisible(find.byIcon(Icons.refresh_rounded).first);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.refresh_rounded).first);
+      await bekle(tester);
+      expect(gonderildi, findsNothing);
+      expect(dugme, findsOneWidget);
+      await okuVeBitir(tester, kart: 0, soz: 'hello there how are you today');
+      expect(gonderildi, findsNothing);
+      expect(dugme, findsNWidgets(2));
+      expect(hedefAramasi, 1);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('yeni metin istenince eski puanın düğmesi kalkar', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await okuVeBitir(tester);
+      expect(dugme, findsOneWidget);
+      await tester.tap(find.text('Generate New Text'));
+      await bekle(tester);
+      expect(find.byType(OutlinedButton), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('küçük ekranda (360x640) puanlı kart ve düğme taşmaz', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci), boyut: const Size(720, 1280));
+      // Test yazı tipinde her harf kare olduğu için üst başlık ("Reading Practice") bu genişlikte
+      // düğmeden bağımsız olarak taşar; o bildirim burada alınır, sonrası düğmeyle ilgilidir.
+      expect(tester.takeException(), isFlutterError);
+      await okuVeBitir(tester);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(dugme);
+      await tester.pump();
+      final kutu = tester.getRect(dugme);
+      expect(kutu.left, greaterThanOrEqualTo(0));
+      expect(kutu.right, lessThanOrEqualTo(360));
+
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      expect(gonderildi, findsOneWidget);
+      expect(tester.getRect(gonderildi).right, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
       await ekraniKapat(tester);
     });
   });

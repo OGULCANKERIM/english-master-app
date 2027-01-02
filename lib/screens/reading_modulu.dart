@@ -11,7 +11,9 @@ import '../core/dikte.dart';
 import '../core/globals.dart';
 import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
+import '../hesap/hocama_gonder.dart';
 import '../hesap/ilerleme_servisi.dart';
+import '../hesap/mesaj_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 /// Claude'un telaffuz değerlendirmesini güvenli şekilde okur: puan 0-100 arasına çekilir,
@@ -39,12 +41,17 @@ List<String> cumlelereBol(String metin) {
 // YAPAY ZEKA DESTEKLİ OKUMA (READING) EKRANI (TOK VE YUMUŞAK ERKEK SESİ)
 // ==========================================
 class OkumaPratigiEkrani extends StatefulWidget {
-  const OkumaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
+  const OkumaPratigiEkrani({super.key, this.konusmaTanima, this.claude, this.hocaHedefiBul, this.hocaGonderici});
 
   /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir;
   /// verilmezse uygulamanın tekil nesneleri kullanılır.
   final stt.SpeechToText? konusmaTanima;
   final ClaudeServisi? claude;
+
+  /// Testlerde "Eğitmenime gönder" düğmesine sahte hedef ve sahte gönderici vermek içindir;
+  /// verilmezse giriş yapan öğrencinin seçili eğitmeni ve mesaj servisi kullanılır.
+  final HocaHedefiBulucu? hocaHedefiBul;
+  final MesajGonderici? hocaGonderici;
 
   @override
   State<OkumaPratigiEkrani> createState() => _OkumaPratigiEkraniState();
@@ -100,6 +107,12 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
   bool _metinIsteniyor = false;
 
   final Map<int, Map<String, dynamic>> _kullaniciVerileri = {};
+
+  // "Eğitmenime gönder" düğmesinin hedefi (öğrencinin seçili eğitmeni). Ekran açılırken değil,
+  // ilk puan geldiğinde ve ekran başına bir kez aranır: her kart kendi profil okumasını yapmaz.
+  // Giriş yoksa, eğitmen seçilmemişse ya da hesap eğitmense null kalır ve düğme çizilmez.
+  HocaHedefi? _hocaHedefi;
+  bool _hocaHedefiArandi = false;
 
   @override
   void initState() {
@@ -546,6 +559,53 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     });
   }
 
+  Future<void> _hocaHedefiniAra() async {
+    if (_hocaHedefiArandi) return;
+    _hocaHedefiArandi = true;
+    HocaHedefi? hedef;
+    try {
+      hedef = await (widget.hocaHedefiBul ?? hocaHedefiniBul)();
+    } catch (e) {
+      // Profil okunamadı (bağlantı yok vb.): sonraki puanda yeniden denenir.
+      debugPrint("Eğitmen bilgisi okunamadı: $e");
+      _hocaHedefiArandi = false;
+    }
+    if (!mounted || hedef == null) return;
+    setState(() => _hocaHedefi = hedef);
+  }
+
+  /// Puanlanan kartın altındaki "Eğitmenime gönder" düğmesi. Yalnızca puan, okunan bölüm
+  /// (tam metin ya da kaçıncı cümle) ve seviye gider; metnin kendisi, öğrencinin söyledikleri
+  /// ve geri bildirim gönderilmez.
+  Widget _hocamaGonderDugmesi(int index, Map<String, dynamic> veri) {
+    final int puan = veri['skor'] as int;
+    final String seviye = _seciliSeviye;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Align(
+        alignment: Alignment.centerRight,
+        // Ekranın zemini temadan bağımsız koyudur; düğme açık renkle çizilir.
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white54,
+                side: const BorderSide(color: Colors.white38),
+              ),
+            ),
+          ),
+          child: HocamaGonderDugmesi(
+            sonucKimligi: veri['sonucKimligi'] as String,
+            metinUret: () => okumaPuaniMesaji(puan: puan, baslik: index == -1 ? 'Tam metin' : '${index + 1}. cümle', seviye: seviye),
+            hedefBul: () async => _hocaHedefi,
+            gonderici: widget.hocaGonderici,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _okumayiDegerlendir(int index) async {
     final Map<String, dynamic>? kayit = _kullaniciVerileri[index];
     if (kayit == null || !mounted) return;
@@ -590,9 +650,13 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
       kayit['skor'] = skor;
       kayit['geribildirim'] = geriBildirim;
       kayit['degerlendiriliyor'] = false;
+      // Bu değerlendirmeye özgü kimlik: aynı puan eğitmene ikinci kez gönderilemez. Değerlendirme
+      // alınamadıysa gönderilecek bir puan yoktur.
+      if (basarili) kayit['sonucKimligi'] = 'okuma-${DateTime.now().microsecondsSinceEpoch}-$index';
     });
     // İlerleme özeti: yalnızca puan kaydedilir; okunan metin ve geri bildirim kaydedilmez.
     if (basarili) IlerlemeServisi.varsayilan.okumaDegerlendirildi(skor);
+    if (basarili) unawaited(_hocaHedefiniAra());
     // Öğrenci bu arada başka bir kartı kaydediyorsa geri bildirim seslendirilmez (mikrofon onu yazardı).
     if (basarili && _aktifDinlemeIndex == null) {
       try { await _flutterTts.speak(geriBildirim); } catch (e) { debugPrint("Okuma hatası: $e"); }
@@ -733,7 +797,9 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                     Text(veri['geribildirim'], style: GoogleFonts.poppins(color: Colors.white70, fontSize: 14)),
                   ],
                 ),
-              )
+              ),
+
+              if (_hocaHedefi != null && veri['sonucKimligi'] != null) _hocamaGonderDugmesi(index, veri),
             ]
           ]
         ],
