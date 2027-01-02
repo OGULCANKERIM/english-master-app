@@ -18,6 +18,20 @@ import 'package:yeni_english/screens/ana_menu/ozet_bolumu.dart';
 
 import '../core/sahte_uzak_ayar.dart';
 
+/// Ana menünün ilerleme servisine yaptığı çağrıları sayar; telefona ve belgeye dokunmaz.
+class _SayanIlerlemeServisi extends IlerlemeServisi {
+  _SayanIlerlemeServisi() : super(uidOku: () => null, arkaPlaniIzle: false);
+
+  int simdiYazSayisi = 0;
+  final List<({String uid, String rol})> roller = [];
+
+  @override
+  Future<void> simdiYaz() async => simdiYazSayisi++;
+
+  @override
+  void rolBildir({required String uid, required String rol}) => roller.add((uid: uid, rol: rol));
+}
+
 /// Girişsiz, boş ilerleme servisi: belgeye hiç dokunmaz.
 IlerlemeServisi _misafirServisi() => IlerlemeServisi(
       uidOku: () => null,
@@ -743,6 +757,53 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Profilim'), findsOneWidget);
+    });
+
+    testWidgets('her profil olayında rol ilerleme servisine bildirilir; profil yokken bildirilmez', (tester) async {
+      final servis = _SayanIlerlemeServisi();
+      IlerlemeServisi.varsayilan = servis;
+      final profil = StreamController<Kullanici?>();
+      addTearDown(profil.close);
+      await ac(tester, profil: profil.stream, egitmenleriOku: () async => []);
+      expect(servis.roller, isEmpty);
+
+      profil.add(ogrenci());
+      await tester.pump();
+      expect(servis.roller, [(uid: 'u1', rol: rolOgrenci)]);
+
+      // Uygulama açıkken hesap konsoldan eğitmen yapılır: aynı akıştan gelen olay bildirilir.
+      profil.add(Kullanici.belgeden('u1', {'ad': 'Deniz', 'rol': rolEgitmen}));
+      await tester.pump();
+      profil.add(Kullanici.belgeden('u1', {'ad': 'Deniz Y.', 'rol': rolEgitmen}));
+      await tester.pump();
+      expect(servis.roller, [
+        (uid: 'u1', rol: rolOgrenci),
+        (uid: 'u1', rol: rolEgitmen),
+        (uid: 'u1', rol: rolEgitmen),
+      ]);
+
+      // Çıkış (profil yok) bildirilmez.
+      profil.add(null);
+      await tester.pump();
+      expect(servis.roller, hasLength(3));
+    });
+
+    testWidgets('modülden ana menüye dönünce bekleyen ilerleme hemen gönderilir; açılışta gönderilmez', (tester) async {
+      final servis = _SayanIlerlemeServisi();
+      IlerlemeServisi.varsayilan = servis;
+      await ac(tester, profil: Stream<Kullanici?>.value(ogrenci(egitmenId: 'e1')));
+      expect(servis.simdiYazSayisi, 0);
+
+      final NavigatorState gezgin = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(gezgin.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Alıştırma')))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(servis.simdiYazSayisi, 0, reason: 'modül açılırken gönderilmez');
+
+      gezgin.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(servis.simdiYazSayisi, 1);
     });
   });
 }

@@ -11,6 +11,7 @@ import '../core/temalar.dart';
 import '../core/uzak_ayar.dart';
 import '../hesap/egitmen_ekranlari.dart';
 import '../hesap/hesap_servisi.dart';
+import '../hesap/ilerleme_servisi.dart';
 import '../hesap/mesaj_rozeti.dart';
 import '../hesap/mesaj_servisi.dart';
 import '../hesap/profil_ekrani.dart';
@@ -98,7 +99,12 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     // Başka bir ekrandan ana menüye dönülünce de bakılır: güncelleme penceresi alıştırmanın
     // ortasında açılmaz, menüye dönüşü bekler.
     final bool enUstte = ModalRoute.of(context)?.isCurrent ?? true;
-    if (enUstte && !_enUstteydi) _uzakAyarlariYenile();
+    if (enUstte && !_enUstteydi) {
+      _uzakAyarlariYenile();
+      // Modülde biriken ilerleme özeti iki dakikayı beklemeden belgeye gider. Sonuç beklenmez;
+      // servis hata fırlatmaz, yazılacak bir şey yoksa Firestore'a gitmez.
+      unawaited(IlerlemeServisi.varsayilan.simdiYaz());
+    }
     _enUstteydi = enUstte;
   }
 
@@ -144,8 +150,12 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     }
   }
 
+  /// Her profil olayında çalışır. İlerleme servisi rolü oturumda bir kez okur; uygulama açıkken
+  /// eğitmen yapılan hesabı buradan öğrenir ve özetini herkese açık eğitmen belgesine yazmaz.
+  /// Ayrı bir dinleyici açılmaz: menünün zaten dinlediği profil akışı kullanılır.
   void _profilGeldi(String? uid, Kullanici? ben) {
     _hesap.value = (uid: uid, profil: ben, bilindi: true);
+    if (uid != null && ben != null) IlerlemeServisi.varsayilan.rolBildir(uid: uid, rol: ben.rol);
   }
 
   /// İlk adımlar kartındaki düğme: giriş ve eğitmen seçimi "My Tutor" ekranından yapılır (giriş
