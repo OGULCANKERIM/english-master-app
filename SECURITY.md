@@ -57,17 +57,45 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
 
 - Firebase Authentication'da tutulan: e-posta, şifre (Firebase saklar, uygulama görmez) ve
   görünen ad.
-- Firestore'da tutulan: ad, hesap kimliği, rol, seviye, hedef, eğitmen profili, birebir mesajlar
-  ([veri modeli](docs/mimari.md#veri-modeli)).
+- Firestore'da tutulan: ad, hesap kimliği, rol, seviye, hedef, eğitmen profili, öğrencinin ilerleme
+  özeti, birebir mesajlar ([veri modeli](docs/mimari.md#veri-modeli)).
 - Claude'a gönderilen: kullanıcının konuşma ve okuma pratiğinde yazdığı ya da söylediği metin ve
   seviyesi. Nova ayrıca kullanıcının görünen adını, bulunduğu ekranı ve o oturumda çalıştığı
   kelime türü ile sayısını gönderir. Uygulama Claude'a ses kaydı göndermez; konuşmayı yazıya telefonun kendi konuşma tanıma
   servisi çevirir (bu servis telefonun ayarına göre sesi Google'a gönderebilir).
 - Yalnızca telefonda tutulan: favoriler, kayıtlı sohbetler, tema, ses ayarları, Voice
   Studio tercihleri, eğitmenin randevu listesi, indirilen videolar, son indirilen kelime ve video
-  listesi, kapatılan son duyuru, yakalanan son hatanın özeti. Profil kaydedilince
-  seviyenin bir kopyası da telefona yazılır. Kayıtlı sohbetler hesaba bağlı değildir ve çıkış
-  yapınca silinmez: aynı telefonu kullanan başka biri görebilir.
+  listesi, kapatılan son duyuru, yakalanan son hatanın özeti, ilerleme özetinin telefondaki kopyası
+  (girişsiz kullanımınki dahil), Word Vault'ta sayılmış kelimelerin listesi, kapatılan ilk adım
+  kartları. Profil kaydedilince seviyenin bir kopyası da telefona yazılır. Kayıtlı sohbetler hesaba
+  bağlı değildir ve çıkış yapınca silinmez: aynı telefonu kullanan başka biri görebilir.
+
+### Öğrenci ilerleme özeti
+
+Uygulama öğrencinin çalışmasını küçük bir özette tutar
+([nasıl çalışır](docs/mimari.md#öğrenci-ilerleme-özeti)).
+
+- **İçerir:** biten kelime testi sayısı, son testin doğru ve soru sayısı ile seviyesi, en iyi test
+  sonucu; Word Vault'ta öğrenildi diye işaretlenen kelime sayısı; Word Match tur sayısı;
+  değerlendirilen okuma sayısı, son puan ve puan toplamı; Voice Studio sohbet ve mesaj turu sayısı;
+  son etkinliğin zamanı ve türü; son 14 günde çalışılan günlerin tarihleri.
+- **İçermez:** kelimelerin kendisi, okunan metin, öğrencinin söylediği ya da yazdığı cümleler,
+  yapay zekânın geri bildirimi, konuşmaların içeriği, ses. Word Vault'ta sayılmış kelimelerin
+  listesi yalnızca telefonda durur.
+- **Kim görür:** öğrencinin kendisi ve o anda seçili olan eğitmeni. Özet, öğrencinin kendi
+  `users` belgesinde durur; başka öğrenciler ve seçilmemiş eğitmenler okuyamaz. Girişsiz
+  kullanımın ve eğitmen hesabının özeti yalnızca telefonda kalır, Firestore'a yazılmaz.
+- **Eğitmen değişince:** öğrenci eğitmeni bırakır ya da değiştirirse eski eğitmen özeti artık
+  okuyamaz; yeni eğitmen özetin tamamını (önceki eğitmen dönemindeki çalışma dahil) görür. Özet
+  eğitmene göre ayrılmaz ve sıfırlanmaz. Uygulama bırakma ve değiştirme onayında eğitmenin özeti
+  artık göremeyeceğini söyler.
+- **Kapatılamaz ve silinemez.** Uygulamada özeti silme ya da paylaşımı kapatma ayarı yoktur;
+  eğitmeni olan öğrencinin özeti o eğitmene görünür. Öğrenci eğitmenlik rolüne alınırsa alan
+  belgeden silinir ([kurulum](docs/kurulum.md#birini-eğitmen-yapmak)); o ana kadar, eğitmen belgesi
+  giriş yapan herkese açık olduğu için alan da okunabilir.
+- **"Eğitmenime gönder"** özeti değil, öğrencinin onayladığı tek bir sonucu eğitmenine mesaj olarak
+  yollar: sayı, puan, seviye, okunan bölümün ya da konunun adı. Mesaj öteki mesajlar gibi saklanır
+  ve geri alınamaz.
 
 ### Destek bilgisi
 
@@ -99,8 +127,8 @@ bir metin üretir.
   ([uzaktan yönetim](docs/mimari.md#uzaktan-yönetim)).
 
 Kim neyi okuyabilir: giriş yapmış her kullanıcı kendi belgesini ve bütün eğitmen profillerini
-okur. Eğitmen, kendisini seçen öğrencilerin belgesini (ad, seviye, hedef) okur. Mesajları yalnızca
-sohbetin iki tarafı görür. Kayıt herkese açık olduğu için eğitmen profiline yazılan her şey hesap
+okur. Eğitmen, kendisini seçen öğrencilerin belgesini (ad, seviye, hedef, ilerleme özeti) okur.
+Mesajları yalnızca sohbetin iki tarafı görür. Kayıt herkese açık olduğu için eğitmen profiline yazılan her şey hesap
 açan herkese görünür.
 
 Erişim kuralları `firestore.rules` dosyasındadır. Bu dosya değiştiğinde kurallar Firebase

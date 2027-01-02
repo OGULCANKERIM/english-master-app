@@ -12,7 +12,7 @@ flowchart LR
   T[Telefon: Flutter uygulaması]
   T -->|metin üretme, puanlama, sohbet| C[Claude Messages API]
   T -->|giriş| A[Firebase Authentication]
-  T -->|profil, mesajlar| F[Cloud Firestore]
+  T -->|profil, ilerleme özeti, mesajlar| F[Cloud Firestore]
   T -->|güncel sürüm, uzaktan yönetim değerleri| R[Firebase Remote Config]
   T -->|kelime ve video listesi| S[Google Sheets, opensheet.elk.sh üzerinden]
   T -->|kelime resmi, isteğe bağlı| P[Pixabay]
@@ -28,10 +28,10 @@ flowchart LR
 |---|---|---|
 | `lib/main.dart` | Hata yakalamayı kurar, ekranı dikeye kilitler, Firebase'i başlatır, temayı ve favorileri yükler, açılış ekranını açar ([açılış sırası](#açılış-sırası)) | Mantık içermez |
 | `lib/core/` | Ekranlardan bağımsız mantık ve ortak servisler | Ekran içermez (tema tanımı, sayfa geçişi ve güncelleme penceresi buradadır); birim testi burada yoğunlaşır |
-| `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün parçaları kendi alt klasöründe (`speaking/`, `kelime/`) |
+| `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün ve ana menünün parçaları kendi alt klasöründe (`speaking/`, `kelime/`, `ana_menu/`) |
 | `lib/services/` | Nova yapay zekâ koçu | |
-| `lib/hesap/` | Giriş, profil, eğitmenler, mesajlaşma, randevular | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar |
-| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar, ana menü, giriş, profil ve randevu formu, mesaj rozeti, Word Vault quiz'i, Reading ve Voice Studio için widget testleri | Testler Firebase'e ve ağa bağlanmaz (sahte servis ve akışlarla çalışır); eğitmen paneli, sohbet, Word Vault kartları, Word Match ve Cinematic Mode için widget testi yok |
+| `lib/hesap/` | Giriş, profil, eğitmenler, Eğitmen Paneli, mesajlaşma, ilerleme özeti, randevular ([dosyalar](#libhesap-dosyaları)) | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar; ilerleme, herkese mesaj ve "Eğitmenime gönder" bu ikisi üzerinden gider |
+| `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar, ana menü (ilk adımlar kartı ve özet dahil), giriş, profil ve randevu formu, mesaj rozeti, sohbet, herkese mesaj, "Eğitmenime gönder", Eğitmen Paneli'nin öğrenci listesi, öğrenci detayı, ilerleme kartı, kelime testi, Word Vault, Word Match, Reading ve Voice Studio için widget testleri | Testler Firebase'e ve ağa bağlanmaz (sahte servis, sahte sohbet kaynağı ve akışlarla çalışır); "My Tutor" akışının eğitmen listesi ve seçili eğitmen ekranları ile Cinematic Mode'un video oynatımı için widget testi yok |
 
 Firebase'i `lib/hesap` dışında dört dosya daha kullanır: `lib/main.dart` (başlatma),
 `lib/core/uzak_ayar.dart` (Remote Config), `lib/core/destek_bilgisi.dart` (Firebase'in başlayıp
@@ -48,6 +48,7 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `ekran_acik.dart` | Android penceresinin ekranı açık tutma bayrağını açıp kapatan ince kanal sarmalayıcısı (`yeni_english/ekran`); Voice Studio sohbeti kullanır |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
+| `ilerleme.dart` | İlerleme özetinin saf modeli (`Ilerleme`): olayları işleme, aktif gün ve 14 günlük şerit hesabı, göreli zaman ("3 gün önce"), telefondaki ve belgedeki kaydı birleştirme kuralı |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
 | `icerik_onbellek.dart` | Kelime ve video listesini indirme, son başarılı yanıtı telefonda saklama, taban adres ve liste yokken çıkan "Tekrar dene" görünümü |
@@ -59,6 +60,29 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
 | `guncelleme.dart` | `uzak_ayar.dart` üzerinden gelen `current_version` ile karşılaştırıp, ana menü en üstteyken güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
 
+### `lib/hesap` dosyaları
+
+| Dosya | Görev |
+|---|---|
+| `hesap_servisi.dart` | Oturum, `users` belgesini okuma ve yazma (profil, eğitmen seçimi, `ilerleme` alanı), eğitmen ve öğrenci sorguları |
+| `mesaj_servisi.dart` | `sohbetler` ve `mesajlar`: canlı dinleme, eski sayfa okuma, gönderme (süreli gönderim dahil), okundu işareti, okunmamış sayaçları |
+| `giris_ekrani.dart` | Giriş ve kayıt ekranı, hesap ekranlarının ortak parçaları, çıkış onayı, eğitmeni bırakma ve değiştirme onayının metni ve penceresi |
+| `profil_ekrani.dart` | Profilim; çıkıştan önce bekleyen ilerleme özetini gönderme |
+| `egitmen_ekranlari.dart` | "My Tutor" akışı (eğitmen listesi, eğitmen profili, seçili eğitmen) ve `EgitmenPaneliEkrani` |
+| `egitmen/ogrenci_listesi.dart` | Eğitmen Paneli'nin "Öğrencilerim" bölümü: sıralama, Türk alfabesine göre ad karşılaştırma, öğrenci kartı, "Herkese mesaj" girişi ([Eğitmen Paneli](#eğitmen-paneli)) |
+| `ogrenci_detay_ekrani.dart` | Eğitmenin bir öğrencisinin ilerleme özetine baktığı ekran |
+| `ilerleme_servisi.dart` | Öğrenme ekranlarının olaylarını toplar, özeti telefonda saklar, öğrencinin belgesine seyrek yazar ([öğrenci ilerleme özeti](#öğrenci-ilerleme-özeti)) |
+| `ilerleme_ozeti.dart` | Kullanıcının kendi özet kartı (`IlerlemeOzeti`), 14 günlük şerit (`EtkinlikSeridi`), tek satırlık döküm |
+| `sohbet_ekrani.dart` | Birebir sohbet ekranı ve okunmamış noktası ([mesajlaşma](#mesajlaşma)) |
+| `sohbet/sohbet_kaynagi.dart` | Sohbet ekranının veri kapısı (`SohbetKaynagi`); varsayılanı `MesajServisi`'ne gider, testte sahtesi verilir |
+| `sohbet/sohbet_mantigi.dart` | Sohbetin saf mantığı: gün etiketi, canlı pencere ile eski sayfaları birleştirme, "Görüldü" ve okundu koşulları, gönderilemeyen metni geri koyma |
+| `sohbet/baglanti.dart` | Mesaj metninden `http`/`https` bağlantılarını ayıklama |
+| `sohbet/mesaj_balonu.dart` | Mesaj balonu, tıklanabilir bağlantılı metin, gün ayırıcısı, bağlantıyı dış uygulamada açma |
+| `toplu_mesaj.dart` | "Herkese mesaj": gönderim mantığı (`TopluMesaj`) ve sayfası |
+| `hocama_gonder.dart` | "Eğitmenime gönder" düğmesi, gönderim ve mesaj metinlerini üreten saf işlevler |
+| `mesaj_rozeti.dart` | Ana menü başlığındaki mesaj düğmesi ve rozet metni |
+| `randevu_bolumu.dart` | Eğitmen Paneli'ndeki speaking randevuları bölümü |
+
 ### Ekranlar
 
 | Ana menüdeki kart | Sınıf | Dosya |
@@ -69,7 +93,7 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 | Word Vault | `SeviyeliKelimeEkrani`, `TestEkrani` | `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/` |
 | Reading Lounge | `OkumaPratigiEkrani` | `lib/screens/reading_modulu.dart` |
 | Word Match | `EslestirmeModulu` | `lib/screens/eslestirme_modulu.dart` |
-| My Tutor | `EgitmenimEkrani`, `EgitmenPaneliEkrani`, `SohbetEkrani` | `lib/hesap/` |
+| My Tutor (eğitmende My Students) | `EgitmenimEkrani`, `EgitmenPaneliEkrani`, `OgrenciDetayEkrani`, `TopluMesajSayfasi`, `SohbetEkrani` | `lib/hesap/` |
 | My Profile | `ProfilEkrani`, `GirisEkrani` | `lib/hesap/` |
 
 ### Bölünmüş modüller
@@ -93,6 +117,8 @@ alt klasördeki dosyalardadır. `part` ile bağlanan dosyalar aynı kütüphaned
 | `lib/screens/kelime/kelime_basligi.dart` | `KelimeBasligi`: kartta ve quizde uzun kelimeyi harf ortasından bölmeden sığdıran başlık |
 | `lib/screens/kelime/kelime_kartlari.dart` (part) | Kartın ön ve arka yüzü, çevirme, arka plan kartları |
 | `lib/screens/kelime/kelime_panelleri.dart` (part) | İlerleme, kaydırma hedefleri, alt düğmeler, yan menü, filtre penceresi, istatistikler |
+| `lib/screens/ana_menu/ilk_adimlar.dart` | Ana menüdeki ilk adımlar kartı: gösterilecek adımı hesaplayan saf `ilkAdim`, kart metinleri, kapatılanların telefondaki kaydı ([ilk adımlar kartı](#ana-menü-ilk-adımlar-kartı)) |
+| `lib/screens/ana_menu/ozet_bolumu.dart` | Ana menüdeki ilerleme özeti: kartın ne zaman gösterileceği (`ozetGosterilsinMi`) ve etkinlik yokken gizlenmesi |
 
 ## Yapay zekâ
 
@@ -277,6 +303,206 @@ neyin yazılıp neyin örtüldüğü [güvenlik](../SECURITY.md#destek-bilgisi) 
   Kullanıcı listeyi elle yukarı kaydırdıysa gelen yanıt listeyi çekmez; kendi mesajını gönderince
   ya da elle en alta dönünce izleme yeniden başlar.
 
+## Öğrenci ilerleme özeti
+
+Uygulama, öğrencinin ne kadar çalıştığını küçük bir özette tutar: yalnızca sayı, puan, tarih ve
+seviye. Kelimeler, okunan metin, geri bildirim ve konuşmaların içeriği özete girmez. Model ve
+hesaplar `lib/core/ilerleme.dart` içindedir (saf; Firebase'e, telefona ve saate dokunmaz), saklama
+ve gönderme `lib/hesap/ilerleme_servisi.dart` içindeki `IlerlemeServisi`'ndedir. Neden böyle
+tutulduğu [karar 0007](kararlar/0007-ilerleme-ozeti-users-belgesinde.md) kaydındadır.
+
+### Ne zaman kaydedilir
+
+Öğrenme ekranları tek satırlık, beklenmeyen çağrılarla `IlerlemeServisi.varsayilan`'a haber verir;
+servis hiçbir durumda hata fırlatmaz ve ekranı bekletmez.
+
+| Olay | Nerede | Kaydedilen |
+|---|---|---|
+| Kelime testi bitti | `kelime/test_ekrani.dart`, sonuç penceresi açılırken | Test sayısı, son testin doğru ve soru sayısı, seviyesi, en iyi sonuç (yüzde) |
+| Word Vault'ta kart yukarı kaydırıldı | `kelime_modulu.dart` | Öğrenilen kelime sayısı; aynı kelime bir telefonda bir kez sayılır (yeniden kaydırılırsa yalnızca gün aktif sayılır) |
+| Word Match'te masa tamamlandı | `eslestirme_modulu.dart` | Tur sayısı |
+| Reading'de okuma değerlendirildi | `reading_modulu.dart`, yalnızca değerlendirme başarılıysa | Okuma sayısı, son puan, puanların toplamı (ortalama buradan hesaplanır) |
+| Voice Studio'da öğrencinin mesajına yanıt alındı | `speaking_modulu.dart` | Mesaj turu sayısı; sohbetin ilk turuysa sohbet sayısı da artar |
+
+Her olay ayrıca son etkinliğin zamanını ve türünü yazar ve o günü aktif günlere ekler. Aktif gün,
+telefonun yerel takvim günüdür; liste son 14 günle sınırlıdır, saat ileri alınmışsa oluşan gelecek
+günler atılır.
+
+### Telefon ve belge
+
+- **Önce telefon.** Her olay hemen SharedPreferences'a yazılır; giriş gerekmez.
+- **Kayıt kimliğe bağlıdır.** Her hesabın telefonda ayrı kaydı vardır, girişsiz kullanımın kaydı
+  ayrıdır ([anahtarlar](#telefonda-saklananlar-sharedpreferences)). Hesap değişince öteki hesabın
+  sayıları yeni hesaba geçmez; eski hesabın gönderilmemiş özeti telefonda kalır ve o hesap yeniden
+  giriş yapınca yazılır.
+- **Girişsizken biriken kayıt** yalnızca o telefonda hiç hesap kullanılmamışken giriş yapan ilk
+  hesaba devredilir. Telefonda bir kez hesap kullanıldıktan sonra girişsiz biriken kayıt hiçbir
+  hesaba geçmez; yalnızca girişsizken görünür.
+- **Belgeye yalnızca öğrenci yazar.** Giriş yapmış öğrencinin özeti kendi `users/{uid}` belgesindeki
+  `ilerleme` haritasına yazılır ([veri modeli](#firestore)). Yazma `HesapServisi.ilerlemeyiYaz`
+  üzerinden, yalnızca bu alanı değiştiren bir `update` ile gider; belge yoksa oluşturulmaz.
+- **Eğitmenin özeti belgeye yazılmaz.** Eğitmen belgesini giriş yapan herkes okuyabildiği için
+  eğitmen hesabının özeti yalnızca telefonda kalır; belgede öğrencilikten kalma `ilerleme` alanı
+  varsa silinir. Rol, oturumun ilk eşitlemesinde belgeden okunur; uygulama açıkken rol değişirse
+  ana menü, zaten dinlediği profil akışındaki her olayda `IlerlemeServisi.rolBildir` ile bunu
+  bildirir (ayrı dinleyici açılmaz). Eğitmenlikten öğrenciliğe geri alınan hesap, uygulama yeniden
+  açılınca yazmaya başlar.
+
+### Yazma zamanlaması
+
+Belgeye tek bir `update` şu anlarda gider; arada biriken olaylar aynı yazmada toplanır:
+
+- ilk değişiklikten 2 dakika sonra (`yazmaBeklemesi`),
+- uygulama arka plana geçerken (`paused`, `hidden`),
+- bir modülden ana menüye dönülünce (`ana_menu.dart`, `simdiYaz`),
+- Profilim'de çıkış onaylandıktan sonra, oturum kapanmadan önce; en çok 2 saniye beklenir, internet
+  yoksa çıkış bekletilmez.
+
+Belgedekiyle aynı özet yeniden yazılmaz (karşılaştırma özetin JSON metniyle yapılır). Yazma
+reddedilirse sonraki denemede yeniden gönderilir; zaman aşımında yazmanın Firestore'un kendi
+kuyruğunda kalıp bağlantı gelince gittiği varsayılır ve aynı özet o oturumda yeniden gönderilmez.
+
+### Birleştirme kuralı
+
+Oturumda hesap başına bir kez belge okunur ve telefondaki kayıtla birleştirilir (`birlestir`);
+yeni telefonda özet böyle geri gelir.
+
+- Sayaçlarda ve en iyi test sonucunda **büyük olan** alınır; iki taraf toplanmaz.
+- Bir modülün "son" değerleri (son test puanı ve seviyesi, son okuma puanı ve puan toplamı) o
+  modülde sayısı büyük olan taraftan, sayılar eşitse son etkinliği yeni olan taraftan gelir.
+- Son etkinliğin zamanı ve türü yeni olandan alınır.
+- Aktif günler iki tarafın birleşimidir; en yeni güne göre son 14 güne indirilir.
+
+### Nerede gösterilir
+
+- **Ana menü:** `lib/screens/ana_menu/ozet_bolumu.dart`, `IlerlemeOzeti` kartını hiç etkinlik yokken
+  çizmeden ağaçta tutar (kart özeti yüklemeyi ve oturumu izlemeyi kendisi yapar; giriş, çıkış ya da
+  hesap değişiminde o kimliğin özetini yeniden yükler). Kart oturum durumu bilinmeden ve eğitmen
+  hesabında gösterilmez; girişsizken telefondaki kayıtla çalışır.
+- **Eğitmen Paneli:** öğrenci kartındaki "Son çalışma" satırı ve `OgrenciDetayEkrani`
+  ([Eğitmen Paneli](#eğitmen-paneli)).
+
+## Mesajlaşma
+
+### Sohbet ekranı
+
+`SohbetEkrani` Firestore'a `lib/hesap/sohbet/sohbet_kaynagi.dart` içindeki `SohbetKaynagi`
+üzerinden ulaşır; varsayılan kaynak `MesajServisi`'ni kullanır.
+
+- **Canlı pencere ve eski sayfalar.** Son 100 mesaj canlı dinlenir (`canliMesajSiniri`). Daha
+  eskisi "Daha eski mesajlar" düğmesiyle 50'lik sayfalar hâlinde (`eskiMesajSayfasi`) bir kez
+  okunur; dinleyici açılmaz. Eski sayfa yalnızca sunucudan okunur: çevrimdışıyken hata verir, ekran
+  "Eski mesajlar yüklenemedi." der ve düğme kalır. Canlı pencereden kayan ve sayfayla yüklenen
+  mesajlar ekranda kalır (`mesajlariBirlestir`).
+- **Okundu.** Gelen mesajlar yalnızca uygulama öndeyken (`resumed`) ve sohbet sayfası en üstteyken
+  okundu işaretlenir; arka planda ya da üstte başka sayfa varken gelen mesaj, ekran yeniden öne
+  gelince işaretlenir. Sunucu okundu yazmasını reddederse (sohbet kapanmış) yeniden denenmez;
+  geçici hatada aynı sayaç değeri için yeniden denenmez.
+- **"Görüldü".** Yeni alan yoktur. Karşı tarafın okunmamış sayacı 0 ise ve kullanıcının son mesajı
+  sunucuya ulaşmışsa o mesajın altında "Görüldü" yazar. Yani bilgi "karşı taraf bütün mesajlarımı
+  okudu" demektir; mesaj başına okuma zamanı tutulmaz.
+- **Bağlantılar.** Mesajdaki `http://` ve `https://` adresleri tıklanır ve dış uygulamada açılır
+  (`url_launcher`). Adresin sonundaki noktalama, açılışı olmayan kapanış parantezi ve kesme
+  işaretiyle gelen 1–5 küçük harflik Türkçe ek ("...hij'e") adrese katılmaz. `www.` ile başlayan ya
+  da şemasız adresler düz yazı kalır; virgülden sonra boşluksuz yazılan kelime adresten ayrılamaz.
+- **Gönderilemeyen mesajın** metni yazı kutusuna geri konur; kutu bu arada doluysa eski metin başa
+  eklenir, ikisi birlikte 1000 karakteri aşıyorsa kutuya dokunulmaz.
+- Mesaja uzun basınca metni panoya kopyalanır; günler arasına "Bugün", "Dün" ya da tarih yazılır.
+  Eğitmen tarafında başlığın altında öğrencinin seviyesi görünür (`karsiSeviye`).
+
+### Herkese mesaj
+
+`lib/hesap/toplu_mesaj.dart` ortak bir duyuru belgesi yazmaz: metin, her öğrenciye kendi
+sohbetinde ayrı bir mesaj olarak, var olan `MesajServisi.gonder` yazmasıyla gider. Öğrencide
+sıradan bir mesaj gibi görünür; bir öğrencinin yanıtını ötekiler görmez.
+
+- Gönderimler koşut yapılır; her biri sunucu onayını en çok 15 saniye bekler
+  (`gonderimBeklemeSuresi`). Sonuç dört listedir: gönderilen, sırada (süre doldu, yazma telefonda
+  bekliyor), gönderilemeyen, atlanan. Bir öğrencideki hata ötekileri durdurmaz.
+- Aynı metin 2 dakika içinde (`topluMesajTekrarSuresi`) aynı öğrenciye yeniden gönderilmez; bu
+  yüzden "Gönderilemeyenlere yeniden dene" yalnızca hata alanlara gider. Bu kayıt bellektedir.
+- Öğrenci eğitmeni bıraktıysa kurallar yazmayı reddeder ve o öğrenci "gönderilemeyenler"e düşer.
+
+### "Eğitmenime gönder"
+
+`lib/hesap/hocama_gonder.dart` içindeki `HocamaGonderDugmesi`, öğrencinin bir sonucunu seçtiği
+eğitmenle olan sohbetine mesaj olarak yollar. Düğme giriş yoksa, eğitmen seçilmemişse ya da hesap
+eğitmen hesabıysa hiç çizilmez; dokununca gidecek metni gösterip onay ister.
+
+| Ekran | Yeri | Giden mesaj |
+|---|---|---|
+| Kelime testi (`kelime/test_ekrani.dart`) | Sonuç penceresi | Doğru sayısı, soru sayısı, yüzde, seviye |
+| Reading (`reading_modulu.dart`) | Başarıyla puanlanan kartın altı | Puan, okunan bölüm ("Tam metin" ya da "N. cümle"), seviye |
+| Voice Studio (`speaking/sohbet_gorunumu.dart`) | Sohbet başlığının altı, en az bir turdan sonra | Konu adı, tur sayısı, seviye |
+
+- Mesaj metinlerini saf işlevler üretir (`kelimeTestiMesaji`, `okumaPuaniMesaji`,
+  `voiceStudioMesaji`). Okunan metin, öğrencinin söyledikleri, geri bildirim ve konuşmanın içeriği
+  gönderilmez.
+- Aynı sonuç (sonuç kimliği) aynı oturumda ikinci kez gönderilmez; bu bellek uygulama kapanınca
+  sıfırlanır. Voice Studio'da kimlik sohbetin ilk dört geçmiş girişinden türetilir ve tur sayısını
+  taşır: sohbet sürüp tur sayısı artınca yeni özet gönderilebilir.
+- Reading ve Voice Studio eğitmeni ekran başına bir kez, ilk puan ya da ilk tur geldiğinde (en az
+  bir turu olan kayıtlı sohbet açılınca da) arar: öğrencinin kendi belgesinin tek okuması, en çok
+  8 saniye. Okuma hata verirse sonraki puanda ya da turda yeniden dener. Kelime testi her sonuç
+  penceresinde bir kez arar.
+- Öğrencinin eğitmeni bu arada değiştiyse kurallar yazmayı reddeder; mesaj eski eğitmene gitmez.
+- Kelime testinin sonuç penceresi kendi bildirim alanıyla sarılıdır; gönderim bildirimi pencerenin
+  arkasında kalmaz.
+
+### Eğitmeni bırakma ve değiştirme
+
+Öğrencinin belgesindeki `egitmenId` değişince kurallardaki `aktif` koşulu eski sohbete iki tarafın
+da yazmasını reddeder; eski mesajlar okunabilir kalır ve aynı eğitmen yeniden seçilirse sohbet
+(kimliği aynı olduğu için) kaldığı yerden açılır. Eski eğitmen öğrencinin belgesini, dolayısıyla
+ilerleme özetini artık okuyamaz. Bırakma ve başka eğitmen seçme bunu söyleyen bir onay ister
+(`giris_ekrani.dart`, `egitmenDegisimOnayiIste`); ilk kez eğitmen seçerken onay sorulmaz.
+
+## Eğitmen Paneli
+
+`EgitmenPaneliEkrani` üstte "Öğrencilerim" bölümünü (`OgrenciListesiBolumu`), altında speaking
+randevularını (`RandevuBolumu`) gösterir. İkisi ayrı kümelerdir: "Öğrencilerim" eğitmeni uygulamadan
+seçmiş hesaplardır; randevulardaki öğrenciler eğitmenin elle eklediği, yalnızca telefonda duran
+kayıtlardır ([karar 0003](kararlar/0003-randevular-telefonda.md)).
+
+- **Veri.** Bölüm iki canlı sorgu dinler ve ekrandan çıkınca bırakır: eğitmeni seçmiş öğrenciler
+  (`HesapServisi.ogrencilerimiIzle`) ve eğitmenin sohbetleri
+  (`MesajServisi.egitmenSohbetleriniIzle`). Sohbetler yalnızca en az bir öğrenci varken dinlenir.
+  İlerleme özeti öğrenci belgesinin içinde geldiği için kart başına ek okuma yapılmaz.
+- **Sıralama** istemcide yapılır (`ogrenciSatiriKarsilastir`): önce okunmamış mesajı olan, sonra
+  son mesajı ya da son çalışması (hangisi yeniyse) yeni olan, sonra Türk alfabesine göre ad, en son
+  hesap kimliği. `turkceKarsilastir` ç, ğ, ı, ö, ş, ü harflerini alfabedeki yerine koyar; "I" ile
+  "ı", "İ" ile "i" aynı harftir; boş ad sona gider.
+- **Kart:** ad, seviye, son mesajın tek satırlık özeti (eğitmenin kendi mesajı "Sen: " ile başlar),
+  son mesajın zamanı, okunmamış rozeti ve "Son çalışma" satırı. Karta dokununca
+  `OgrenciDetayEkrani`, karttaki mesaj düğmesine dokununca sohbet açılır.
+- **Öğrenci detayı** öğrencinin belgesini canlı dinler: son etkinlik, 14 günlük şerit ve beş modülün
+  sayıları. Öğrenci eğitmeni bırakırsa dinleme reddedilir; ekran listeden gelen son bilinen özeti
+  bir notla gösterir.
+- **"Herkese mesaj"** düğmesi bölüm başlığındadır; liste gelmediyse ya da boşsa dokunulamaz
+  ([herkese mesaj](#herkese-mesaj)).
+
+## Ana menü: ilk adımlar kartı
+
+`lib/screens/ana_menu/ilk_adimlar.dart` içindeki `IlkAdimlarKarti`, karşılamanın altında duruma göre
+tek bir adım gösterir; gösterilecek adım yoksa yer kaplamaz. Hangi adımın gösterileceğini saf
+`ilkAdim` işlevi hesaplar.
+
+| Durum | Kart | Düğme nereye götürür |
+|---|---|---|
+| Giriş yok | "Giriş yap" | "My Tutor" ekranı (giriş yokken giriş ekranını gösterir) |
+| Giriş var, profil henüz gelmedi | Kart yok | |
+| Öğrenci, eğitmeni yok | "Eğitmenini seç" | Eğitmen listesi; sistemde tek eğitmen varsa doğrudan onun profili |
+| Öğrenci, eğitmeni var | Kart yok | |
+| Eğitmen hesabı | "Eğitmen hesabın hazır" | Profilim |
+
+- Kart oturum durumu öğrenilmeden çizilmez (açılışta "Giriş yap" kartı bir an görünüp kaybolmasın).
+- Kapatılan adım telefona yazılır ve geri gelmez. Giriş kartı telefona, öteki iki kart hesaba
+  bağlıdır: aynı telefonda başka bir hesap kendi kartını görür.
+- Kart Firestore'a yalnızca bir durumda gider: "Eğitmenini seç" görünürken eğitmen listesi hesap
+  başına bir kez okunur (`ilkDeger`: ilk değerde ya da 10 saniyede abonelik kapanır). Okunamazsa
+  kart genel metniyle kalır.
+- Eğitmen kartı öğrenci sayısına bakmaz; eğitmen kapatana kadar görünür.
+
 ## Veri modeli
 
 ### Firestore
@@ -295,18 +521,37 @@ tek denetler; `users` belgesinde yalnızca `rol` alanını kilitler, öteki alan
 | `hedef` | metin | Öğrencinin öğrenme hedefi |
 | `egitmenId` | uid | Öğrencinin seçtiği eğitmen; bırakınca silinir |
 | `tanitim`, `uzmanliklar`, `diller`, `musaitGunler` | metin / liste | Eğitmen profili |
+| `ilerleme` | harita | Öğrencinin ilerleme özeti (aşağıda); eğitmen belgesinde tutulmaz |
 | `olusturma` | zaman | |
+
+`ilerleme` haritasının alanları (`lib/core/ilerleme.dart`, `haritaya`). Haritayı öğrencinin kendi
+telefonu yazar; öğrencinin kendisi ve `egitmenId` alanındaki eğitmen okur. Kurallarda bu alan için
+ayrı bir koşul yoktur; belgenin okuma ve güncelleme kuralı geçerlidir.
+
+| Alan | Tür | Not |
+|---|---|---|
+| `testSayisi` | sayı | Biten kelime testi |
+| `testSonPuan`, `testSonToplam` | sayı | Son testin doğru ve soru sayısı |
+| `testEnIyi` | sayı | En iyi test sonucu, yüzde |
+| `testSeviye` | metin | Son testin seviyesi |
+| `kelimeSayisi` | sayı | Word Vault'ta öğrenildi diye işaretlenen kelime; kelimelerin kendisi yazılmaz |
+| `eslestirmeSayisi` | sayı | Word Match'te tamamlanan tur |
+| `okumaSayisi`, `okumaSonPuan`, `okumaPuanToplami` | sayı | Değerlendirilen okuma, son puan (0–100), puanların toplamı |
+| `konusmaSohbet`, `konusmaMesaj` | sayı | Voice Studio'da başlatılan sohbet ve yanıt alınan tur |
+| `sonZaman`, `sonTur` | sayı (Unix milisaniye), metin | Son etkinliğin zamanı ve türü (`test`, `kelime`, `eslestirme`, `okuma`, `konusma`) |
+| `gunler` | metin listesi | Son 14 günün aktif günleri, `YYYY-AA-GG`, öğrencinin yerel gününe göre |
 
 **`sohbetler/{ogrenciId}_{egitmenId}`** – her öğrenci–eğitmen çifti için bir belge.
 
 | Alan | Not |
 |---|---|
 | `ogrenciId`, `egitmenId` | Belge kimliğiyle aynı olmak zorunda |
-| `sonMesaj`, `sonGonderen`, `sonZaman` | Liste görünümü için |
-| `okunmamisOgrenci`, `okunmamisEgitmen` | Okunmamış sayaçları |
+| `sonMesaj`, `sonGonderen`, `sonZaman` | Eğitmen Paneli'ndeki öğrenci kartı ve sıralama için |
+| `okunmamisOgrenci`, `okunmamisEgitmen` | Okunmamış sayaçları; karşı tarafın sayacı 0 ise sohbette "Görüldü" yazar |
 
 **`sohbetler/{id}/mesajlar/{mesajId}`** – `gonderen`, `metin` (1–1000 karakter), `zaman`. Mesaj
-değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılamaz.
+değiştirilemez ve silinemez (herkese mesajla gidenler dahil). Öğrenci eğitmeni bırakırsa ya da
+değiştirirse sohbete yazılamaz ([eğitmeni bırakma ve değiştirme](#eğitmeni-bırakma-ve-değiştirme)).
 
 ### Telefonda saklananlar (SharedPreferences)
 
@@ -315,6 +560,10 @@ değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılama
 | `favori_sahneler` | Beğenilen reels ve verilen adlar |
 | `konusmaKayitlari` | Kayıtlı Voice Studio sohbetleri |
 | `egitmen_ogrencileri_<uid>` | Eğitmenin öğrencileri ve randevuları |
+| `ilerleme_ozet_<uid>`, `ilerleme_ozet_misafir` | Hesabın ve girişsiz kullanımın ilerleme özeti (belgedekiyle aynı harita, JSON) |
+| `ilerleme_kelimeler_<uid>`, `ilerleme_kelimeler_misafir` | Word Vault'ta sayılmış kelimeler (küçük harfle); aynı kelime ikinci kez sayılmasın diye. Belgeye gitmez |
+| `ilerleme_hesap_kullanildi` | Bu telefonda bir hesap kullanıldı mı; girişsiz kaydın ilk hesaba devri için |
+| `kapatilan_ilk_adimlar` | Kapatılan ilk adım kartları: `girisYap`, `egitmenSec:<uid>`, `egitmenBilgisi:<uid>` |
 | `userLevel` | Seviye |
 | `app_theme_index` | Seçili tema |
 | `tts_perde`, `tts_hiz` | Sesli okuma ayarları |
@@ -323,8 +572,10 @@ değiştirilemez ve silinemez. Öğrenci eğitmeni bırakırsa sohbete yazılama
 | `kapatilan_duyuru` | Kapatılan son duyurunun metni |
 | `son_hata_ozeti`, `son_hata_zamani` | Yakalanan son hatanın özeti ve zamanı (Destek bilgisi'nde görünür) |
 
-`egitmen_ogrencileri_<uid>` dışındaki anahtarlar hesaba bağlı değildir; hiçbiri çıkış yapınca
-silinmez. Veriler uygulama silinince ya da telefon değişince kaybolur.
+`egitmen_ogrencileri_<uid>`, `ilerleme_ozet_<uid>`, `ilerleme_kelimeler_<uid>` ve
+`kapatilan_ilk_adimlar` içindeki hesaplı kayıtlar dışındaki anahtarlar hesaba bağlı değildir;
+hiçbiri çıkış yapınca silinmez. Veriler uygulama silinince ya da telefon değişince kaybolur;
+yalnızca giriş yapmış öğrencinin ilerleme özeti belgeden geri gelir.
 
 SharedPreferences dışında telefonda duranlar:
 
@@ -411,5 +662,19 @@ yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürü
   başka telefona taşınmaz. Sohbetler hesaba bağlı değildir: aynı telefonda başka hesapla girilince
   de görünür.
 - **Telefona bildirim gelmez.** Mesajlar yalnızca uygulama açıkken görünür.
+- **İlerleme özeti kesin bir kayıt değildir.** Öğrenilen kelimelerin listesi yalnızca telefonda
+  durur: yeni telefonda sayı geri gelir ama daha önce sayılmış bir kelime yeniden kaydırılırsa bir
+  kez daha sayılır. Aynı hesap iki telefonda aynı anda kullanılırsa son yazan kazanır; öteki
+  telefon ancak sonraki açılışında birleştirir. Aktif günler öğrencinin telefonunun yerel gününe
+  göredir; eğitmenin gördüğü şerit saat farkında ya da yanlış telefon saatinde bir gün kayabilir.
+  Özet eğitmene anında ulaşmaz ([yazma zamanlaması](#yazma-zamanlaması)).
+- **"Görüldü" bir sayaca dayanır,** mesaj başına okuma kaydına değil; karşı taraf okundu
+  düzeltmesinden önceki bir sürümü kullanıyorsa erken görünebilir.
+- **Çift gönderim korumaları bellektedir.** Herkese mesajdaki 2 dakikalık koruma ve "Eğitmenime
+  gönder"deki "gönderildi" bilgisi uygulama kapatılıp açılınca sıfırlanır. Süre dolup "sırada"
+  kalan bir mesaj sonradan reddedilirse gönderene bildirilmez.
+- **Eğitmen Paneli'nde iki ayrı öğrenci kümesi vardır:** uygulamadan eğitmeni seçmiş hesaplar ve
+  randevu için elle eklenen, yalnızca telefonda duran kayıtlar; birbirine bağlı değildir.
+- **Eğitmen öğrenciyi listesinden çıkaramaz;** bağı yalnızca öğrenci koparır.
 
 Bunların ne zaman ele alınacağı [yol haritasında](yol-haritasi.md) yazılıdır.

@@ -14,6 +14,12 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   ([kalıcı imza anahtarı](kurulum.md#kalıcı-imza-anahtarı)).
 - 0.2 App Tester'daki kaydın sürüm numarası, denenecek sürümle aynı olmalı. 1.1.1'den sonraki
   sürümlerde numara Ayarlar ekranının en altında da yazar.
+- 0.3 **[İKİ HESAP]** ile başlayan maddeler iki telefon ister: birinde eğitmen hesabı, ötekinde o
+  eğitmeni seçmiş bir öğrenci hesabı açık olmalı (eğitmen rolü
+  [kurulumdaki adımla](kurulum.md#birini-eğitmen-yapmak) verilir). Tek telefonda çıkış yapıp öteki
+  hesapla girerek denenirse "öteki taraf o sırada ne görüyor" kısmı denenmemiş sayılır; maddeyi
+  bildirirken hangi telefonda ne görüldüğünü yaz. **[KONSOL]** ile başlayan maddeler Firebase
+  konsolunda Firestore Database → Data → `users` → ilgili belgeye bakmayı ister.
 
 ## 1. Reading Lounge
 
@@ -55,6 +61,13 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 1.17 İnterneti kapatıp "Generate New Text"e dokun. Birkaç saniye sonra (uygulama isteği iki kez
   yeniden dener) "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene." çıkar ve
   düğme yeniden dokunulabilir olur.
+- 1.18 Eğitmen seçmiş öğrenci hesabıyla bir cümle oku ve puan al. Kartta "Teacher's Note"un
+  altında, sağda "Eğitmenime gönder" düğmesi çıkar (ekrandaki ilk puanda bir iki saniye gecikebilir).
+  Koyu zeminde düğme okunur; küçük ekranlı telefonda kart taşmaz. Gönderim
+  [13. bölümdeki](#13-eğitmenime-gönder) maddelerle denenir.
+- 1.19 Bir kartı puanla, sonra uçak moduna alıp başka bir kartı oku: hata veren kartta "Eğitmenime
+  gönder" düğmesi çıkmaz, ilk karttaki düğme durur. "Generate New Text" eski kartların düğmelerini
+  kaldırır.
 
 ## 2. Nova
 
@@ -139,6 +152,14 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   Voice Studio'dan çıkıp ana menüde de aynı şeyi dene.
 - 3.36 Sohbet açıkken güç tuşuyla ekranı kilitle. Öğretmen susar, mikrofon kapanır; kilidi açınca
   sohbet yerinde durur.
+- 3.37 Eğitmen seçmiş öğrenci hesabıyla bir konu aç. İlk yanıt gelmeden "Eğitmenime gönder" düğmesi
+  yoktur; bir tur konuşunca sohbet başlığının altında, sağda çıkar. Küçük ekranlı telefonda klavye
+  açıkken mesaj listesi, yazı çubuğu ve mikrofon kullanılabilir kalır.
+- 3.38 Özeti gönder (13.4), sonra bir tur daha konuş: düğme yeniden etkinleşir ve yeni tur sayısıyla
+  bir kez daha gönderilebilir.
+- 3.39 Özeti gönder, ana menüye dön, Voice Studio'ya yeniden gir ve aynı sohbeti kayıtlı sohbetler
+  listesinden aç: düğme "Eğitmenine gönderildi" yazar ve dokunulamaz. (Uygulama kapatılıp açılınca
+  düğme yeniden etkin olur; bilinen sınır.)
 
 ## 4. Cinematic Mode
 
@@ -184,6 +205,15 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   ortasından bölünmez, küçülerek sığar.
 - 6.11 Word Vault'ta hoparlöre dokun, okuma sürerken geri çık: ses kesilir. Aynısını okuma sürerken
   yan menüden "Vocabulary Test"e geçerek dene.
+- 6.12 Eğitmen seçmiş öğrenci hesabıyla kelime testini bitir. Sonuç penceresinde "Close"un yanında
+  "Eğitmenime gönder" düğmesi vardır; dar ekranda iki düğme alt alta dizilir, pencere taşmaz.
+  Gönderim 13.2 ile denenir.
+- 6.13 Sonucu gönder: "Eğitmenine gönderildi." bildirimi sonuç penceresi açıkken ekranın altında
+  okunur, düğme "Eğitmenine gönderildi" olur ve dokunulamaz. Pencere "Close" ile ve telefonun geri
+  tuşuyla kapanır. Yeni bir test çözünce düğme yeniden kullanılabilir.
+- 6.14 Uçak modunda sonucu gönder: yaklaşık 15 saniye sonra "Bağlantı yavaş: mesaj sırada, bağlantı
+  gelince eğitmenine gidecek." bildirimi pencerenin üstünde okunur. Uçak modunu kapat: mesaj
+  eğitmene bir kez ulaşır.
 
 ## 7. Hesap ve eğitmen
 
@@ -192,9 +222,10 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 7.2 Profilde ad, seviye ve hedefi değiştir. Değişiklik kalır. Seviyeyi C2 yapıp uygulamayı
   kapatıp aç: C2 seçili kalır, Reading ve Voice Studio C2 ile açılır.
 - 7.3 Öğrenci olarak bir eğitmen seç, mesaj yaz.
-- 7.4 Eğitmen hesabıyla gir. Mesaj görünür, okunmamış işareti çıkar; yanıt yaz.
+- 7.4 Eğitmen hesabıyla gir. Eğitmen Paneli'nde öğrencinin kartında mesaj ve okunmamış rozeti
+  görünür; sohbeti açıp yanıt yaz.
 - 7.5 Öğrenci eğitmeni bıraksın. Sohbete artık yazılamaz.
-- 7.6 B1 seçerek kayıt olan öğrenci bir eğitmen seçsin. Eğitmen panelinde o öğrencinin kartında
+- 7.6 B1 seçerek kayıt olan öğrenci bir eğitmen seçsin. Eğitmen Paneli'nde o öğrencinin kartında
   "Seviye: B1" yazar (A1 değil); öğrencide Reading ve Voice Studio B1 ile açılır.
 - 7.7 Eğitmen öğrenciye 3 mesaj yazsın. Öğrencinin ana menüsünde başlıktaki mesaj düğmesinde "3"
   yazar, en üstteki "My Tutor" kartında kırmızı nokta görünür; ikisi de kaydırmadan ekrandadır.
@@ -212,18 +243,87 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 7.11 Kayıt formunda seviyeye dokunmadan kayıt ol: profilde ve Reading'de seviye A2'dir.
 - 7.12 Profilim'de "Çıkış yap"a dokun. "Hesaptan çıkılsın mı?" penceresi açılır. "Vazgeç" ve
   pencere dışına dokunmak hesabı açık bırakır; "Çıkış yap" çıkış yapar.
+- 7.13 **[İKİ HESAP]** Eğitmen "Derse https://meet.google.com/abc-defg-hij'e gel." yazsın (kendi
+  toplantı adresiyle). Öğrencide yalnızca adres altı çizilidir, "'e gel." düz yazıdır; dokununca
+  Meet ya da tarayıcı doğru toplantıyı açar. Aynısını parolalı bir Zoom adresiyle
+  ("...?pwd=abc'den gir") dene. "www.ornek.com" gibi `http://` ya da `https://` ile başlamayan adres
+  tıklanmaz.
+- 7.14 Sohbette bir mesaja uzun bas: "Mesaj kopyalandı." çıkar; başka bir uygulamaya yapıştırınca
+  mesajın tamamı gelir.
+- 7.15 Dünden ve bugünden mesajı olan bir sohbette "Dün" ve "Bugün" başlıkları doğru mesajların
+  üstündedir; balonlarda yalnızca saat ve dakika yazar.
+- 7.16 100'den fazla mesajı olan bir sohbette en üste kaydır ve "Daha eski mesajlar"a dokun: eski
+  mesajlar üste eklenir, liste zıplamaz; eskiler bitince düğme kaybolur. 100'den az mesajlı sohbette
+  düğme yoktur. Uçak modunda dokun: "Eski mesajlar yüklenemedi." uyarısı çıkar, düğme yerinde
+  kalır; uçak modunu kapatıp yeniden dokununca mesajlar gelir.
+- 7.17 **[İKİ HESAP]** Öğrenci bir mesaj yazsın. Eğitmen sohbeti açmadan önce öğrencide "Görüldü"
+  yoktur; eğitmen sohbeti açınca öğrencinin son mesajının altında "Görüldü" çıkar. Saat simgeli
+  (henüz gönderilmekte olan) mesajda çıkmaz.
+- 7.18 **[İKİ HESAP]** Öğrenci sohbet açıkken ana ekran tuşuyla uygulamadan çıksın. Eğitmen mesaj
+  yazsın: eğitmende "Görüldü" yazmaz. Öğrenci uygulamaya dönünce eğitmende "Görüldü" çıkar.
+  Bildirim perdesi inikken gelen mesajın da perde kalkınca okundu sayıldığına bak.
+- 7.19 **[İKİ HESAP]** Öğrenci "My Tutor" → "Eğitmeni bırak"a dokunsun. Pencere sohbetin
+  kapanacağını, iki tarafın da yazamayacağını, eğitmenin ilerleme özetini artık göremeyeceğini ve
+  eski mesajların silinmeyeceğini söyler. "Vazgeç" hiçbir şeyi değiştirmez. "Bırak"tan sonra
+  eğitmen o sohbete yazmayı denesin (sohbet açık kaldıysa): "Mesaj gönderilemedi: bu sohbet artık
+  kapalı." çıkar ve yazdığı metin yazı kutusuna geri gelir; öğrenci eğitmenin "Öğrencilerim"
+  listesinden düşer. Öğrenci aynı eğitmeni yeniden seçsin: eski mesajlar durur, iki taraf da
+  yazabilir.
+- 7.20 **[İKİ HESAP]** (iki eğitmen hesabı gerekir) Eğitmeni olan öğrenci "Eğitmeni değiştir"den
+  başka bir eğitmenin profilini açıp "Bu eğitmeni seç"e dokunsun: "Eğitmeni değiştir" penceresi
+  yeni eğitmenin adını yazar ve eski sohbetin kapanacağını söyler; "Vazgeç" eğitmeni değiştirmez,
+  "Değiştir" değiştirir. İlk kez eğitmen seçen öğrenciye bu pencere çıkmaz.
 
-## 8. Eğitmen Paneli: speaking randevuları
+## 8. Eğitmen Paneli
 
-- 8.1 Uygulamanın yeni kurulduğu bir telefonda paneli aç. Randevu bölümü boştur; "Elif Kaya" ve
+### Speaking randevuları
+
+- 8.1 Uygulamanın yeni kurulduğu bir telefonda paneli aç. Randevu bölümü (öğrenci listesinin
+  altındadır) boştur; "Elif Kaya" ve
   "Can Demir" adlı örnek öğrenciler çıkmaz. Öğrenci ekledikçe liste bir sonraki randevuya göre
   sıralanır. Eski sürümde paneli açmış bir telefonda güncellemeden sonra dokunulmamış örnek
   kayıtlar kalkar, eğitmenin eklediği ya da düzenlediği kayıtlar yerinde durur.
 - 8.2 Bir öğrenci ekle, birinin gününü ve saatini değiştir, birini sil.
 - 8.3 Uygulamayı kapatıp aç. Değişiklikler yerinde durur.
-- 8.4 Bölüm görünmüyorsa hesabın rolü `egitmen` değildir ([kurulum](kurulum.md#birini-eğitmen-yapmak)).
+- 8.4 Panel görünmüyorsa hesabın rolü `egitmen` değildir ([kurulum](kurulum.md#birini-eğitmen-yapmak)).
 - 8.5 "Öğrenci ekle" formunu 5 temanın her birinde aç. Seviye ve gün seçenekleri her temada
   okunur; seçili olan mor dolgulu ve onay işaretlidir. C2 seçip kaydet: kartta "Seviye: C2" yazar.
+
+### Öğrenciler ve herkese mesaj
+
+- 8.6 Eğitmen hesabıyla paneli aç: üstte "Öğrencilerim (N)", altında speaking randevuları görünür.
+  Her öğrenci yalnızca bir kez listelenir; randevulardaki elle eklenen öğrenciler bu listeye
+  karışmaz.
+- 8.7 Hiç öğrencisi olmayan eğitmen hesabıyla paneli aç: "Henüz seni seçen öğrenci yok." ile
+  başlayan açıklama öğrencinin ana menüdeki "My Tutor" kartından seçeceğini söyler; "Herkese mesaj"
+  soluktur ve dokunulamaz.
+- 8.8 **[İKİ HESAP]** Öğrencilerden biri eğitmene mesaj yazsın: o öğrencinin kartı en üste çıkar,
+  mesaj simgesinde kırmızı sayı rozeti, kartta mesajın özeti ve "Son mesaj: Az önce" görünür.
+  Mesaj simgesine dokun: sohbet doğrudan açılır (özet ekranı açılmaz); dönünce rozet kaybolur.
+- 8.9 **[İKİ HESAP]** Eğitmen bir öğrenciye mesaj yazıp panele dönsün: o kartta son mesaj "Sen: "
+  ile başlar.
+- 8.10 **[İKİ HESAP]** Öğrenci bir kelime testi bitirip ana menüye dönsün; eğitmen paneli açsın:
+  kartta "Son çalışma: Az önce · Kelime testi" (ya da geçen süre) yazar. Hiç çalışmamış öğrencide
+  "Son çalışma: Henüz etkinlik yok" yazar.
+- 8.11 Mesajı ve çalışması olmayan öğrenciler Türk alfabesine göre sıralanır: Cem, Çağla, Işıl,
+  İpek, Okan, Özge, Selin, Şule (bu kadar hesap yoksa eldeki adlarla ç, ı, ö, ş, ü harflerinin
+  yerine bak).
+- 8.12 Bir öğrencinin kartına dokun: adı, seviyesi ve ilerleme özeti açılır (12.7); altındaki
+  "Mesaj yaz" sohbeti açar ve sohbet başlığının altında "Seviye: B1" gibi öğrencinin seviyesi yazar.
+  Öğrencinin kendi sohbet ekranında seviye satırı yoktur.
+- 8.13 Telefonun yazı boyutunu en büyüğe al ve paneli aç: "Herkese mesaj" düğmesi başlığın altına
+  iner; hiçbir kartta sarı-siyah taşma şeridi çıkmaz.
+- 8.14 **[İKİ HESAP]** "Herkese mesaj"a dokun, bir mesaj yaz ve "Herkese gönder"e bas. Onay
+  penceresi "N öğrenciye gönderilecek" başlığını, mesajın metnini ve geri alınamayacağını gösterir;
+  "Gönder"den sonra "Mesaj N öğrencinin hepsine gönderildi." (tek öğrencide "Mesaj öğrencine
+  gönderildi.") yazar. Her öğrenci mesajı kendi sohbetinde ve ana menüdeki mesaj rozetinde görür;
+  bir öğrencinin yanıtını öteki öğrenci görmez.
+- 8.15 **[İKİ HESAP]** Eğitmeni yeni seçmiş, onunla hiç yazışmamış öğrenciye de herkese mesaj
+  ulaşır.
+- 8.16 Uçak modunda herkese mesaj gönder: yaklaşık 15 saniye sonra "Sırada bekleyenler (bağlantı
+  gelince kendiliğinden gider, yeniden gönderme): ..." özeti çıkar. Uçak modunu kapat: mesaj her
+  öğrenciye bir kez gider. Aynı metni iki dakika içinde yeniden göndermeyi dene: "Bu mesaj az önce
+  gönderildi. Aynı mesaj ikinci kez gönderilmedi." uyarısı çıkar.
 
 ## 9. Genel
 
@@ -256,6 +356,20 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   kapatmadan Ayarlar → Destek bilgisi'ni aç: "Son yapay zekâ hatası" satırında tarih, saat ve kısa
   bir teknik ayrıntı görünür; anahtar ya da sohbet metni yoktur. Uygulamayı kapatıp aç: satır
   yeniden "yok" yazar (kayıt yalnızca uygulama açıkken tutulur).
+- 9.12 Uygulamayı yeni kur ve giriş yapmadan aç: ana menüde karşılamanın altında "Giriş yap" kartı
+  görünür; "Giriş yap ya da kayıt ol" giriş ekranını açar. Karttaki kapatma düğmesine dokun,
+  uygulamayı kapatıp aç: kart geri gelmez.
+- 9.13 Yeni bir öğrenci hesabıyla giriş yap (eğitmen seçmeden): "Eğitmenini seç" kartı görünür.
+  Sistemde tek eğitmen varsa düğme "<ad> adlı eğitmeni seç" yazar ve o eğitmenin profilini açar;
+  "Bu eğitmeni seç"ten sonra ana menüde kart kalkar. Birden çok eğitmen varsa düğme "Eğitmenleri
+  gör" yazar ve eğitmen listesini açar.
+- 9.14 Eğitmen hesabıyla giriş yap: "Eğitmen hesabın hazır" kartı görünür, ilerleme özeti kartı
+  görünmez. "Tanıtımını yaz" Profilim'i açar. Kartı kapat: geri gelmez.
+- 9.15 Giriş yapmış bir hesapla uygulamayı kapatıp aç: açılışta "Giriş yap" kartı bir an bile
+  görünmez.
+- 9.16 5 temanın her birinde ve küçük ekranlı telefonda ana menüye bak: ilk adım kartı ve ilerleme
+  özeti kartı okunur, sarı-siyah taşma şeridi çıkmaz; "My Tutor" kartına ulaşmak için ne kadar
+  kaydırmak gerektiğini not et.
 
 ## 10. Derleme ve dağıtım
 
@@ -338,25 +452,119 @@ eski hâline getir.
 - 11.17 Voice Studio'da mikrofon izni penceresinden ve bildirim perdesinden dönüşte beklenmedik bir
   pencere açılmadığına, ana menünün takılmadığına bak.
 
+## 12. İlerleme kaydı
+
+Uygulamanın çalışmayı kaydetmesi, ana menüdeki özet kartı ve eğitmenin öğrenci özetini görmesi.
+Neyin kaydedildiği ve ne zaman gönderildiği [mimari](mimari.md#öğrenci-ilerleme-özeti)
+dosyasındadır.
+
+- 12.1 Hiç çalışılmamış (yeni kurulmuş) telefonda giriş yapmadan ana menüye bak: ilerleme özeti
+  kartı yoktur. Word Vault'ta 3 kelimeyi yukarı kaydır, bir kelime testi bitir ve ana menüye dön:
+  kart görünür, "Son 14 günde 1 gün çalıştın" ve "3 kelime · Test x/10" yazar, şeridin son çubuğu
+  doludur. Uygulamayı kapatıp aç: kart aynı sayılarla durur.
+- 12.2 Word Vault'ta daha önce yukarı kaydırdığın bir kelimeyi ("Refresh Cards"tan sonra) yeniden
+  yukarı kaydır: kelime sayısı artmaz. Aşağı kaydırılan kelime sayılmaz.
+- 12.3 Reading'de bir cümle oku ve puan al: dökümde "1 okuma" görünür; değerlendirme hata verirse
+  (uçak modu) sayı artmaz. Voice Studio'da yeni bir konuda iki mesaj yazıp yanıt al: "1 sohbet"
+  görünür. Word Match'te bir masayı bitir: "1 eşleştirme" görünür.
+- 12.4 Gece yarısından hemen önce ve hemen sonra birer etkinlik yap: şeritte iki ayrı gün dolar,
+  yazı "2 gün çalıştın" olur.
+- 12.5 5 temanın her birinde, küçük ekranlı telefonda ve telefonun yazı boyutu en büyükken karta
+  bak: yazı ve şerit okunur, kart taşmaz.
+- 12.6 **[KONSOL]** Öğrenci hesabıyla giriş yap, bir kelime testi bitir ve ana menüye dön. O
+  hesabın belgesinde `ilerleme` haritası oluşur; `rol`, `ad`, `seviye` ve öteki alanlar değişmemiştir.
+  Haritada yalnızca sayılar, puanlar, seviye, zaman ve gün listesi vardır; kelime, okunan metin ya
+  da konuşma yoktur.
+- 12.7 **[İKİ HESAP]** Öğrenci bir test bitirip ana menüye dönsün. Eğitmen panelde o öğrencinin
+  kartına dokunsun: ad, seviye, "Az önce · Kelime testi", 14 günlük şerit, "Son 14 günde N gün
+  çalıştı" ve beş modül kartı (Kelime testi, Word Vault, Word Match, Reading Lounge, Voice Studio)
+  görünür. Ekran açıkken öğrenci bir etkinlik daha yapıp ana menüye dönsün: eğitmenin ekranı
+  kendiliğinden güncellenir.
+- 12.8 **[İKİ HESAP]** Öğrenci bir modülde çalışıp ana menüye dönmeden ana ekran tuşuyla uygulamadan
+  çıksın: eğitmen tarafında son etkinlik güncellenir. Öğrenci modülden hiç çıkmadan çalışmayı
+  sürdürsün: eğitmen tarafı en geç birkaç dakikada güncellenir.
+- 12.9 **[İKİ HESAP]** Hiç çalışmamış (ya da eski sürümü kullanan) öğrencinin özetinde "Henüz
+  etkinlik yok" ve uygulamayı güncellemesi gerekebileceğini söyleyen not görünür.
+- 12.10 **[İKİ HESAP]** Eğitmen bir öğrencinin özet ekranını açık tutarken öğrenci eğitmeni
+  bıraksın: ekranda "Güncel bilgi alınamadı; son bilinen özet gösteriliyor." ile başlayan not
+  çıkar, ekran çökmez.
+- 12.11 Aynı telefonda A öğrencisiyle çalış ve çıkış yap: ana menüdeki kart A'nın sayılarını
+  göstermeyi sürdürmez. B öğrencisiyle giriş yap: kart B'nin kendi özetini gösterir (B yeniyse
+  kart yoktur). A yeniden giriş yapınca kendi sayıları durur. **[KONSOL]** B'nin belgesine A'nın
+  sayıları yazılmamıştır.
+- 12.12 Yeni kurulmuş telefonda giriş yapmadan birkaç etkinlik yap, sonra kayıt ol: sayılar yeni
+  hesaba geçer. Çıkış yap, girişsiz birkaç etkinlik daha yap, başka bir hesapla giriş yap: bu kez
+  girişsiz sayılar o hesaba geçmez.
+- 12.13 Uygulamanın verilerini temizle (ya da başka telefona kur) ve aynı öğrenci hesabıyla giriş
+  yap: ana menüdeki kart birkaç saniye içinde eski sayılarla geri gelir; bir modüle girmek
+  gerekmez.
+- 12.14 Uçak modunda Word Vault'ta, kelime testinde ve Word Match'te çalış (liste önbellekten
+  açılır): ekranlar takılmaz, kart telefonda güncellenir. Uçak modunu kapat ve bir etkinlik daha
+  yapıp ana menüye dön. **[İKİ HESAP]** Eğitmen tarafında uçak modundaki çalışma da görünür.
+- 12.15 Uçak modunda bir etkinlik yap ve Profilim'den çıkış yap: çıkış birkaç saniyeden uzun
+  sürmez, uygulama takılmaz. İnterneti açıp aynı hesapla giriş yap: özet yerindedir.
+- 12.16 Eğitmen hesabıyla bir kelime testi bitir: ana menüde ilerleme özeti kartı görünmez.
+  **[KONSOL]** 3 dakika sonra eğitmenin belgesinde `ilerleme` alanı yoktur.
+- 12.17 **[KONSOL]** Bir öğrenci hesabıyla çalış ve belgesinde `ilerleme` alanının oluştuğunu gör.
+  Uygulama açıkken `rol` alanını `egitmen` yap: birkaç saniye içinde `ilerleme` alanı belgeden
+  silinir. Bir modülde daha çalışıp 3 dakika bekle: alan yeniden oluşmaz. Denemeden sonra rolü geri
+  al.
+- 12.18 **[KONSOL]** Öğrenci hesabıyla hiçbir şey yapmadan uygulamayı birkaç kez açıp kapat:
+  belgedeki `ilerleme.sonZaman` değişmez.
+
+## 13. "Eğitmenime gönder"
+
+Düğmenin ekranlardaki yeri ve görünümü 1.18, 1.19, 3.37–3.39 ve 6.12–6.14 maddelerindedir; bu
+bölüm gönderimin kendisini dener.
+
+- 13.1 Giriş yapmadan, eğitmen seçmemiş öğrenci hesabıyla ve eğitmen hesabıyla: kelime testi
+  sonucunda, Reading'de puanlanan kartta ve Voice Studio sohbetinde "Eğitmenime gönder" düğmesi hiç
+  görünmez.
+- 13.2 **[İKİ HESAP]** Kelime testini bitir ve "Eğitmenime gönder"e dokun: "Eğitmenine gönderilsin
+  mi?" penceresi gidecek metni gösterir ("Kelime testi sonucum: 10 sorudan 8 doğru (%80). Seviye:
+  B1." biçiminde). "Vazgeç" hiçbir şey göndermez. "Gönder"den sonra eğitmen mesajı o öğrencinin
+  sohbetinde görür; panelde öğrencinin kartı okunmamış rozetiyle üste çıkar.
+- 13.3 **[İKİ HESAP]** Reading'de puanlanan bir kartı gönder: eğitmene "Okuma puanım: 90/100. Metin:
+  1. cümle. Seviye: A2." biçiminde bir mesaj gider (tam metin kartında "Metin: Tam metin."). Okunan
+  metin, söylenenler ve "Teacher's Note" mesajda yoktur.
+- 13.4 **[İKİ HESAP]** Voice Studio'da bir tur konuşup gönder: eğitmene "Voice Studio'da konuşma
+  pratiği yaptım. Konu: <konu>. 1 tur konuştum. Seviye: A2." biçiminde bir mesaj gider; konuşulan
+  cümleler mesajda yoktur.
+- 13.5 Gönderilen sonucun düğmesi "Eğitmenine gönderildi" yazar ve aynı sonuç ikinci kez
+  gönderilemez; yeni bir test, yeni bir puan ya da Voice Studio'da yeni bir tur yeniden
+  gönderilebilir.
+- 13.6 **[İKİ HESAP]** Uçak modunda gönder: "Bağlantı yavaş: mesaj sırada, bağlantı gelince
+  eğitmenine gidecek." bildirimi çıkar; uçak modu kapanınca mesaj eğitmene bir kez ulaşır.
+- 13.7 **[İKİ HESAP]** (aynı öğrenci hesabı ikinci bir telefonda da açıkken) Birinci telefonda
+  Reading'de puan al; ikinci telefondan eğitmeni bırak ya da değiştir; birinci telefonda
+  "Eğitmenime gönder"e dokun: "Gönderilemedi: eğitmenin değişmiş olabilir." ile başlayan uyarı
+  çıkar, eski eğitmene mesaj gitmez.
+
 ## Hangi değişiklikte hangi bölüm
 
 | Değişen yer | Denenecek bölümler |
 |---|---|
 | `lib/core/claude_servisi.dart` | 1, 2, 3, 9.11, 11.4–11.6, 11.16 |
 | `lib/core/konusma_tanima.dart`, `lib/core/dikte.dart` | 1, 3 |
-| `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/`, `lib/core/konusma_istemi.dart`, `lib/core/konusma_kaydi.dart` | 3 |
-| `lib/screens/reading_modulu.dart` | 1 |
+| `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/`, `lib/core/konusma_istemi.dart`, `lib/core/konusma_kaydi.dart` | 3, 12.3, 13.4 |
+| `lib/screens/reading_modulu.dart` | 1, 12.3, 13.3 |
 | `lib/services/ai_coach_system.dart` | 2 |
-| `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/`, `lib/screens/eslestirme_modulu.dart` | 6 |
+| `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/`, `lib/screens/eslestirme_modulu.dart` | 6, 12.1–12.3, 13.2 |
 | `lib/screens/reels_modulu.dart`, `lib/core/video_onbellek.dart` | 4, 5 |
 | `lib/core/icerik_onbellek.dart` | 4.4, 4.5, 6.4–6.6, 11.9–11.12 |
 | `lib/core/uzak_ayar.dart`, `lib/core/guncelleme.dart` | 11 |
 | `lib/core/destek_bilgisi.dart`, `lib/screens/ayarlar_ekrani.dart` | 2.4, 9.7–9.11, 11.16 |
 | `lib/main.dart` | 9.2, 9.5–9.7, 11.9, 11.11, 11.12 |
-| `lib/hesap/`, `firestore.rules` | 7, 8 |
+| `lib/hesap/`, `firestore.rules` | 7, 8, 12, 13 |
+| `lib/core/ilerleme.dart`, `lib/hesap/ilerleme_servisi.dart`, `lib/hesap/ilerleme_ozeti.dart`, `lib/hesap/ogrenci_detay_ekrani.dart` | 12, 8.10, 8.12 |
+| `lib/hesap/sohbet_ekrani.dart`, `lib/hesap/sohbet/`, `lib/hesap/mesaj_servisi.dart` | 7.3–7.5, 7.7, 7.13–7.19, 8.8, 8.9, 8.14–8.16, 13 |
+| `lib/hesap/toplu_mesaj.dart` | 8.14–8.16 |
+| `lib/hesap/hocama_gonder.dart` | 13, 1.18, 1.19, 3.37–3.39, 6.12–6.14 |
+| `lib/hesap/egitmen/`, `lib/hesap/egitmen_ekranlari.dart`, `lib/hesap/giris_ekrani.dart` | 7.19, 7.20, 8 |
+| `lib/screens/ana_menu/` | 9.12–9.16, 12.1, 12.5, 12.11–12.13, 12.16 |
 | `lib/core/seviye.dart` | 1.1, 3.1, 7 |
 | `lib/core/randevu.dart` | 8 |
 | `android/app/build.gradle.kts`, `.github/workflows/flutter_build.yml` | 0.1, 10 |
 | `android/app/src/main/kotlin/com/example/yeni_english/MainActivity.kt`, `lib/core/ekran_acik.dart` | 3.34–3.36, 10.8 |
-| `lib/core/temalar.dart`, `lib/screens/ana_menu.dart` | 9 ve her modülün ilk maddesi; ana menü için ayrıca 11.1–11.3, 11.7, 11.13–11.15, 11.17 |
+| `lib/core/temalar.dart`, `lib/screens/ana_menu.dart` | 9 ve her modülün ilk maddesi; ana menü için ayrıca 11.1–11.3, 11.7, 11.13–11.15, 11.17, 12.7, 12.8, 12.17 |
 | Sürüm çıkarken | Tamamı |

@@ -47,6 +47,36 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
   bunu düz metin olarak panoya koyar; giriş yapmadan da çalışır.
 - Bir ekran çökerse gri ekran yerine "Bu bölüm açılamadı" mesajı ve ne yapılacağı gösterilir;
   yakalanan son hata telefona kaydedilir ve Destek bilgisi'nde görünür.
+- Uygulama çalışmayı kaydeder: biten kelime testleri ve puanları, Word Vault'ta yukarı kaydırılan
+  ("öğrendim") kelime sayısı, Word Match turları, Reading puanları ve Voice Studio'da yanıt alınan
+  sohbet turları. Kayıt telefonda tutulur ve giriş yapmadan da çalışır; yalnızca sayı, puan, tarih
+  ve seviye saklanır, kelimeler, okunan metin ve konuşmaların içeriği saklanmaz.
+- Ana menüde ilerleme özeti kartı: son 14 günde çalışılan günlerin şeridi ve kısa döküm ("42 kelime
+  · Test 8/10"). Hiç etkinlik yokken yer kaplamaz; eğitmen hesabında gösterilmez.
+- Giriş yapmış öğrencinin ilerleme özeti hesabına da yazılır; yalnızca kendisi ve seçtiği eğitmen
+  görür. Telefon değişince aynı hesapla giriş yapınca özet geri gelir. Özet, çalışma sürerken en
+  geç iki dakikada, ayrıca modülden ana menüye dönünce, uygulama arka plana geçince ve çıkış
+  yapmadan önce gönderilir; internet yoksa çıkış bekletilmez.
+- Eğitmen, panelde bir öğrencinin kartına dokununca ilerleme özetini görür: son etkinlik, son 14
+  günün şeridi ve beş modülün sayıları ile puanları; altındaki "Mesaj yaz" sohbeti açar.
+- Eğitmen Paneli'nde "Herkese mesaj": eğitmen tek yazıyla bütün öğrencilerine mesaj gönderir. Her
+  öğrenci mesajı kendi sohbetinde görür, başkasının yanıtını görmez; gönderimden önce kaç öğrenciye
+  gideceği onaylatılır, sonunda kime ulaştığı yazılır. Gönderilen mesaj geri alınamaz.
+- "Eğitmenime gönder": eğitmen seçmiş öğrenci kelime testi sonucunu (sonuç penceresinden), Reading
+  puanını (puanlanan karttan) ve Voice Studio sohbetinin özetini (en az bir tur konuştuktan sonra,
+  sohbet başlığının altından) onaylayarak eğitmenine mesaj olarak gönderir. Yalnızca sayı, puan,
+  seviye, okunan bölüm ve konu adı gider; okunan metin, söylenenler ve konuşmanın içeriği gitmez.
+  Aynı sonuç ikinci kez gönderilemez; düğme girişsizken, eğitmen seçilmemişken ve eğitmen
+  hesabında görünmez.
+- Sohbette mesajdaki `http://` ve `https://` bağlantılarına dokununca adres ilgili uygulamada ya da
+  tarayıcıda açılır (adrese kesme işaretiyle eklenen Türkçe ek adrese katılmaz); mesaja uzun basınca
+  metni kopyalanır; günler arasına "Bugün", "Dün" ya da tarih yazılır; "Daha eski mesajlar" son 100
+  mesajdan eskisini yükler; kendi son mesajının altında, karşı taraf okuduysa "Görüldü" yazar.
+  Eğitmen sohbet başlığının altında öğrencinin seviyesini görür.
+- Ana menüde yeni kullanıcıya sıradaki adımı gösteren kapatılabilir kart: giriş yapılmamışsa
+  giriş önerir (giriş zorunlu değildir), eğitmeni olmayan öğrenciyi eğitmen seçmeye götürür
+  (sistemde tek eğitmen varsa onu adıyla önerir), eğitmen hesabında öğrencilerin onu nasıl
+  seçeceğini anlatır. Kapatılan kart geri gelmez.
 
 ### Değişti
 
@@ -98,6 +128,15 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - Duyuru ve güncelleme denetimi uygulama arka plandan öne gelince ve ana menüye dönülünce de
   yenilenir. Güncelleme penceresi yalnızca ana menü ekrandayken açılır; alıştırmanın ortasında
   çıkmaz, menüye dönüşü bekler.
+- Eğitmen Paneli'nde öğrenciler tek listede ("Öğrencilerim") ve en üsttedir; speaking randevuları
+  listenin altına indi (davranışı değişmedi). Her kartta seviye, son mesajın özeti ve zamanı,
+  okunmamış mesaj rozeti ve "Son çalışma" satırı görünür. Okunmamış mesajı olan öğrenci en üste
+  çıkar, sonra son mesajı ya da çalışması yeni olan gelir; adlar Türk alfabesine göre sıralanır.
+  Karttaki mesaj düğmesi sohbeti doğrudan açar. Hiç öğrencisi olmayan eğitmene öğrencilerin onu
+  nasıl seçeceği anlatılır.
+- Eğitmeni bırakma onayı, sohbetin kapanacağını (iki taraf da yazamaz, eski mesajlar silinmez) ve
+  eğitmenin ilerleme özetini artık göremeyeceğini söyler. Eğitmeni olan öğrenci başka bir eğitmen
+  seçerken de aynı uyarıyla onay istenir.
 
 ### Düzeltildi
 
@@ -145,6 +184,9 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
   kilitlenmez; küçük ekranlı telefonda dört şık da ekrana sığar.
 - Uzun kelimeler Word Vault kartında ve kelime testinde harf ortasından bölünmez.
 - Firebase açılışta 15 saniye içinde başlamazsa uygulama beklemeden girişsiz açılır.
+- Sohbette uygulama arka plandayken ya da sohbetin üstünde başka bir sayfa açıkken gelen mesajlar
+  okundu sayılmaz; uygulamaya dönülünce sayılır.
+- Sohbette gönderilemeyen mesajın metni kaybolmaz, yazı kutusuna geri döner.
 
 ### Kaldırıldı
 
