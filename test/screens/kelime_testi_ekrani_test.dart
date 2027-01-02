@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
+import 'package:yeni_english/hesap/hocama_gonder.dart';
 import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/kelime_modulu.dart';
 
@@ -241,6 +243,168 @@ void main() {
       expect(ilerleme.ozet.value.testSonPuan, 5);
       expect(ilerleme.ozet.value.testSonToplam, 5);
       expect(ilerleme.ozet.value.testEnIyi, 100);
+    });
+  });
+
+  group('eğitmenime gönder', () {
+    const hedef = HocaHedefi(ogrenciId: 'o1', egitmenId: 'e1');
+    late List<String> giden;
+    Future<void> kaydet({required String ogrenciId, required String egitmenId, required String metin}) async {
+      giden.add('$ogrenciId|$egitmenId|$metin');
+    }
+
+    setUp(() {
+      giden = [];
+      hocamaGonderBelleginiSifirla();
+      SharedPreferences.setMockInitialValues({});
+      IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false);
+    });
+
+    Future<void> ac(WidgetTester tester, {HocaHedefiBulucu? hedefBul, Size boyut = const Size(1080, 2400)}) async {
+      tester.view.physicalSize = boyut;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[0],
+        home: TestEkrani(tumKelimeler: kelimeler(5), hocaHedefiBul: hedefBul, hocaGonderici: kaydet),
+      ));
+      await bekle(tester);
+    }
+
+    /// Beş soruluk testi çözer; ilk [dogruSayisi] soru doğru, kalanı yanlış cevaplanır.
+    Future<void> testiCoz(WidgetTester tester, {int dogruSayisi = 5}) async {
+      await tester.tap(find.text('START TEST'));
+      await bekle(tester);
+      for (var i = 0; i < 5; i++) {
+        final dogru = dogruCevap(tester);
+        final secilen = i < dogruSayisi
+            ? dogru
+            : tester
+                .widgetList<Text>(find.textContaining(RegExp(r'^anlam\d+$')))
+                .map((t) => t.data!)
+                .firstWhere((m) => m != dogru);
+        await tester.tap(find.text(secilen));
+        await bekle(tester, 1700);
+      }
+    }
+
+    final dugme = find.widgetWithText(OutlinedButton, 'Eğitmenime gönder');
+    final gonderildi = find.widgetWithText(OutlinedButton, 'Eğitmenine gönderildi');
+
+    testWidgets('giriş yokken (Firebase yok) sonuç penceresinde düğme çizilmez', (tester) async {
+      await ac(tester);
+      await testiCoz(tester);
+      expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('Close'), findsOneWidget);
+    });
+
+    testWidgets('eğitmen seçilmemişse ya da hesap eğitmense düğme çizilmez', (tester) async {
+      // Parçanın kendi kuralı: eğitmeni olmayan öğrenci ve eğitmen hesabı için hedef yoktur.
+      final profiller = [
+        Kullanici.belgeden('o1', {'rol': 'ogrenci'}),
+        Kullanici.belgeden('e1', {'rol': 'egitmen', 'egitmenId': 'e2'}),
+      ];
+      for (final profil in profiller) {
+        await ac(tester, hedefBul: () async => hocaHedefi(profil));
+        await testiCoz(tester);
+        expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+        expect(find.byType(OutlinedButton), findsNothing, reason: profil.rol);
+        await tester.tap(find.text('Close'));
+        await bekle(tester);
+        await tester.pumpWidget(const SizedBox());
+      }
+      expect(giden, isEmpty);
+    });
+
+    testWidgets('hedef aranırken hata çıkarsa düğme çizilmez, pencere bozulmaz', (tester) async {
+      await ac(tester, hedefBul: () async => throw StateError('ağ yok'));
+      await testiCoz(tester);
+      expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('onaydan sonra doğru sayısı, soru sayısı ve seviye eğitmene gider; ikinci kez gitmez', (tester) async {
+      await ac(tester, hedefBul: () async => hocaHedefi(Kullanici.belgeden('o1', {'rol': 'ogrenci', 'egitmenId': 'e1'})));
+      await testiCoz(tester, dogruSayisi: 3);
+      expect(find.text('Your Score: 3 / 5'), findsOneWidget);
+      expect(dugme, findsOneWidget);
+
+      await tester.tap(dugme);
+      await bekle(tester);
+      const mesaj = 'Kelime testi sonucum: 5 sorudan 3 doğru (%60). Seviye: A1.';
+      expect(find.text('Eğitmenine gönderilsin mi?'), findsOneWidget);
+      expect(find.text(mesaj), findsOneWidget);
+      expect(giden, isEmpty, reason: 'onaydan önce gönderilmez');
+
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, ['o1|e1|$mesaj']);
+      // Gönderilen metinde sorulan kelimeler yoktur.
+      expect(giden.single, isNot(contains('word')));
+      expect(giden.single, isNot(contains('anlam')));
+      expect(gonderildi, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(gonderildi).onPressed, isNull);
+      // Sonuç penceresi açık kalır.
+      expect(find.text('Your Score: 3 / 5'), findsOneWidget);
+
+      await tester.tap(gonderildi, warnIfMissed: false);
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('onay verilmezse gönderilmez, düğme yeniden kullanılabilir', (tester) async {
+      await ac(tester, hedefBul: () async => hedef);
+      await testiCoz(tester);
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Vazgeç'));
+      await bekle(tester);
+      expect(giden, isEmpty);
+      expect(dugme, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(dugme).onPressed, isNotNull);
+    });
+
+    testWidgets('yeni çözülen test ayrı sonuçtur: o da bir kez gönderilebilir', (tester) async {
+      await ac(tester, hedefBul: () async => hedef);
+      for (var tur = 1; tur <= 2; tur++) {
+        await testiCoz(tester);
+        await tester.tap(dugme);
+        await bekle(tester);
+        await tester.tap(find.text('Gönder'));
+        await bekle(tester);
+        expect(giden, hasLength(tur), reason: '$tur. test');
+        await tester.tap(find.text('Close'));
+        await bekle(tester);
+        await tester.pump(const Duration(seconds: 5));
+      }
+    });
+
+    testWidgets('küçük ekranda (360x640) sonuç penceresi taşmaz, iki düğme de ekranda kalır', (tester) async {
+      await ac(tester, hedefBul: () async => hedef, boyut: const Size(720, 1280));
+      await testiCoz(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Your Score: 5 / 5'), findsOneWidget);
+      for (final Finder f in [dugme, find.text('Close')]) {
+        final kutu = tester.getRect(f);
+        expect(kutu.left, greaterThanOrEqualTo(0));
+        expect(kutu.right, lessThanOrEqualTo(360));
+        expect(kutu.bottom, lessThanOrEqualTo(640));
+      }
+      // Onay penceresi de taşmaz.
+      await tester.tap(dugme);
+      await bekle(tester);
+      expect(find.text('Eğitmenine gönderilsin mi?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Vazgeç'));
+      await bekle(tester);
+      // Pencere kapanınca giriş ekranına dönülür (1. aşamadaki davranış korunur).
+      await tester.tap(find.text('Close'));
+      await bekle(tester);
+      expect(find.text('Select Level for Quiz'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/globals.dart';
+import '../../hesap/hocama_gonder.dart';
 import '../../hesap/ilerleme_servisi.dart';
+import '../../hesap/mesaj_servisi.dart';
 import '../../services/ai_coach_system.dart';
 import 'kelime_basligi.dart';
 
@@ -13,7 +15,13 @@ import 'kelime_basligi.dart';
 // ==========================================
 class TestEkrani extends StatefulWidget {
   final List<dynamic> tumKelimeler;
-  const TestEkrani({super.key, required this.tumKelimeler});
+
+  /// Testlerde "Eğitmenime gönder" düğmesine sahte hedef ve sahte gönderici vermek içindir;
+  /// verilmezse giriş yapan öğrencinin seçili eğitmeni ve mesaj servisi kullanılır.
+  final HocaHedefiBulucu? hocaHedefiBul;
+  final MesajGonderici? hocaGonderici;
+
+  const TestEkrani({super.key, required this.tumKelimeler, this.hocaHedefiBul, this.hocaGonderici});
 
   @override
   State<TestEkrani> createState() => _TestEkraniState();
@@ -42,12 +50,22 @@ class _TestEkraniState extends State<TestEkrani> {
 
   Future<void> _sonucuGoster() async {
     // İlerleme özeti: yalnızca puan, soru sayısı ve seviye kaydedilir.
-    IlerlemeServisi.varsayilan.testBitti(puan: puan, toplam: min(10, testKelimeleri.length), seviye: seciliSeviye);
+    final int dogru = puan;
+    final int toplam = min(10, testKelimeleri.length);
+    final String seviye = seciliSeviye;
+    IlerlemeServisi.varsayilan.testBitti(puan: dogru, toplam: toplam, seviye: seviye);
+    // Bu teste özgü kimlik: aynı sonuç eğitmene ikinci kez gönderilemez.
+    final String sonucKimligi = 'kelime-testi-${DateTime.now().microsecondsSinceEpoch}';
     await showDialog<void>(context: context, barrierDismissible: false, builder: (ctx) {
           return AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
-            content: Text("Your Score: $puan / ${min(10, testKelimeleri.length)}", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
-            actions: [ TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop()) ]
+            content: Text("Your Score: $dogru / $toplam", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
+            // Düğme giriş yoksa, eğitmen seçilmemişse ya da hesap eğitmense hiç çizilmez. Yalnızca
+            // doğru sayısı, soru sayısı ve seviye gider. Dar ekranda düğmeler alt alta dizilir.
+            actions: [
+              HocamaGonderDugmesi(sonucKimligi: sonucKimligi, metinUret: () => kelimeTestiMesaji(dogru: dogru, toplam: toplam, seviye: seviye), hedefBul: widget.hocaHedefiBul ?? hocaHedefiniBul, gonderici: widget.hocaGonderici),
+              TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop()),
+            ]
           );
         });
     // Pencere telefonun geri tuşuyla kapansa da giriş ekranına dönülür.
