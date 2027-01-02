@@ -87,6 +87,60 @@ Future<bool> cikisOnayiIste(BuildContext context) async {
   return onay ?? false;
 }
 
+/// Eğitmeni bırakma ya da değiştirme onayının metni.
+///
+/// `firestore.rules` içindeki `aktif` kuralıyla uyumludur: öğrencinin belgesindeki `egitmenId`
+/// değişince eski sohbete iki taraf da yazamaz, eski mesajlar okunabilir kalır; öğrencinin
+/// belgesini (ilerleme özeti dahil) yalnızca seçili eğitmen okur. Aynı eğitmen yeniden seçilirse
+/// sohbetin kimliği aynı olduğu için sohbet yeniden açılır.
+///
+/// [eskiAd] bırakılan eğitmenin adıdır (bilinmiyorsa boş). [yeniAd] verilirse eğitmen
+/// değiştiriliyordur; null ise eğitmen bırakılıyordur.
+({String baslik, String aciklama, String onay}) egitmenDegisimMetni({String eskiAd = '', String? yeniAd}) {
+  final eski = eskiAd.trim().isEmpty ? 'Şu anki eğitmenin' : eskiAd.trim();
+  final sohbet = '$eski ile sohbetin kapanır: ikiniz de artık bu sohbete yazamazsınız.';
+  const gecmis = 'Eski mesajlar silinmez; aynı eğitmeni yeniden seçersen sohbet kaldığı yerden açılır.';
+  if (yeniAd == null) {
+    return (
+      baslik: 'Eğitmeni bırak',
+      aciklama: '$sohbet $eski ilerleme özetini de artık göremez.\n\n$gecmis',
+      onay: 'Bırak',
+    );
+  }
+  final yeni = yeniAd.trim().isEmpty ? 'Yeni eğitmenin' : yeniAd.trim();
+  return (
+    baslik: 'Eğitmeni değiştir',
+    aciklama: '$sohbet\n\n$yeni ilerleme özetini görür; $eski artık göremez.\n\n$gecmis',
+    onay: 'Değiştir',
+  );
+}
+
+/// Eğitmeni bırakmadan ya da değiştirmeden önce onay ister; metin [egitmenDegisimMetni]'dir.
+/// Yalnızca onay düğmesi seçilirse true döner.
+Future<bool> egitmenDegisimOnayiIste(BuildContext context, {String eskiAd = '', String? yeniAd}) async {
+  final metin = egitmenDegisimMetni(eskiAd: eskiAd, yeniAd: yeniAd);
+  final bool? onay = await showDialog<bool>(
+    context: context,
+    builder: (pencere) => AlertDialog(
+      backgroundColor: const Color(0xFF302b63),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(metin.baslik, style: hesapYazi(boyut: 18, kalinlik: FontWeight.w600)),
+      content: SingleChildScrollView(child: Text(metin.aciklama, style: hesapYazi(renk: Colors.white70))),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(pencere).pop(false),
+          child: Text('Vazgeç', style: hesapYazi(renk: Colors.white70)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(pencere).pop(true),
+          child: Text(metin.onay, style: hesapYazi(kalinlik: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+  return onay ?? false;
+}
+
 /// Gradyan arka planlı, başlıklı sayfa iskeleti.
 class HesapSayfasi extends StatelessWidget {
   const HesapSayfasi({super.key, required this.baslik, required this.child});
