@@ -16,6 +16,8 @@ import '../hesap/mesaj_servisi.dart';
 import '../hesap/profil_ekrani.dart';
 import '../hesap/sohbet_ekrani.dart';
 import '../services/ai_coach_system.dart';
+import 'ana_menu/ilk_adimlar.dart';
+import 'ana_menu/ozet_bolumu.dart';
 import 'ayarlar_ekrani.dart';
 import 'eslestirme_modulu.dart';
 import 'kelime_modulu.dart';
@@ -23,8 +25,9 @@ import 'reading_modulu.dart';
 import 'reels_modulu.dart';
 import 'speaking_modulu.dart';
 
-/// Ana menünün hesaptan bildiği: oturumun uid'si (giriş yoksa null) ve gelmişse profil.
-typedef _Hesap = ({String? uid, Kullanici? profil});
+/// Ana menünün hesaptan bildiği: oturumun uid'si (giriş yoksa null), gelmişse profil ve oturum
+/// durumunun öğrenilip öğrenilmediği (açılışta ilk oturum olayı gelene kadar false).
+typedef _Hesap = ({String? uid, Kullanici? profil, bool bilindi});
 
 /// Eğitmen kartının başlığı ve alt metni. Kart öğrencide eğitmenini, eğitmende
 /// Eğitmen Paneli'ni açar; bu yüzden eğitmen "tutor" değil "students" görür.
@@ -45,7 +48,7 @@ String karsilamaAdi({required String? uid, required Kullanici? profil}) {
 // ANA MENÜ (PREMIUM BENTO BOX / STAGGERED GRID TASARIMI)
 // ==========================================
 class AnaMenuEkrani extends StatefulWidget {
-  const AnaMenuEkrani({super.key, this.okunmamis, this.profil});
+  const AnaMenuEkrani({super.key, this.okunmamis, this.profil, this.egitmenleriOku});
 
   /// Okunmamış mesaj sayısı. Uygulamada boş bırakılır ve
   /// [MesajServisi.okunmamisSayisiniIzle] dinlenir; testte Firebase'in yerine geçer.
@@ -54,6 +57,10 @@ class AnaMenuEkrani extends StatefulWidget {
   /// Giriş yapan kullanıcının profili; giriş yoksa null yayınlar. Uygulamada boş
   /// bırakılır ve [HesapServisi] dinlenir; testte Firebase'in yerine geçer.
   final Stream<Kullanici?>? profil;
+
+  /// İlk adımlar kartının eğitmen listesini bir kez okuduğu işlev. Uygulamada boş bırakılır;
+  /// testte Firebase'in yerine geçer.
+  final Future<List<Kullanici>> Function()? egitmenleriOku;
 
   @override
   State<AnaMenuEkrani> createState() => _AnaMenuEkraniState();
@@ -68,7 +75,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
 
   // Oturum ve profil bir kez dinlenir; karşılama yazısı ve eğitmen kartı aynı değeri
   // okur. Menü yeniden çizildiğinde (ör. tema değişince) Firestore'a yeniden abone olunmaz.
-  final ValueNotifier<_Hesap> _hesap = ValueNotifier<_Hesap>((uid: null, profil: null));
+  final ValueNotifier<_Hesap> _hesap = ValueNotifier<_Hesap>((uid: null, profil: null, bilindi: false));
   StreamSubscription<String?>? _oturumAboneligi;
   StreamSubscription<Kullanici?>? _profilAboneligi;
 
@@ -113,7 +120,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   void _hesabiDinle() {
     final disaridan = widget.profil;
     if (disaridan != null) {
-      _profilAboneligi = disaridan.listen((ben) => _hesap.value = (uid: ben?.uid, profil: ben), onError: _hesapHatasi);
+      _profilAboneligi = disaridan.listen((ben) => _profilGeldi(ben?.uid, ben), onError: _hesapHatasi);
       return;
     }
     _oturumAboneligi = HesapServisi.oturumuIzle().listen(_oturumDegisti, onError: _hesapHatasi);
@@ -124,17 +131,33 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     if (uid == _hesap.value.uid && _profilAboneligi != null) return;
     unawaited(_profilAboneligi?.cancel());
     _profilAboneligi = null;
-    _hesap.value = (uid: uid, profil: null);
+    _hesap.value = (uid: uid, profil: null, bilindi: true);
     if (uid == null) return;
     try {
       _profilAboneligi = HesapServisi.profilimiIzle().listen(
-        (ben) => _hesap.value = (uid: uid, profil: ben),
+        (ben) => _profilGeldi(uid, ben),
         onError: _hesapHatasi,
       );
     } catch (e) {
       // Tam bu anda çıkış yapıldıysa profil akışı kurulamaz; "Friend" gösterilir.
       debugPrint("Profil akışı kurulamadı: $e");
     }
+  }
+
+  void _profilGeldi(String? uid, Kullanici? ben) {
+    _hesap.value = (uid: uid, profil: ben, bilindi: true);
+  }
+
+  /// İlk adımlar kartındaki düğme: giriş ve eğitmen seçimi "My Tutor" ekranından yapılır (giriş
+  /// yoksa o ekran giriş ekranını, eğitmen yoksa eğitmen listesini gösterir); sistemde tek eğitmen
+  /// varsa doğrudan onun profili açılır. Eğitmen kendi profiline gider.
+  void _ilkAdimiAc(IlkAdim adim, Kullanici? tekEgitmen) {
+    final Widget sayfa = switch (adim) {
+      IlkAdim.girisYap => const EgitmenimEkrani(),
+      IlkAdim.egitmenSec => tekEgitmen == null ? const EgitmenimEkrani() : EgitmenProfilEkrani(egitmen: tekEgitmen),
+      IlkAdim.egitmenBilgisi => const ProfilEkrani(),
+    };
+    unawaited(Navigator.push(context, kayarakGecis(sayfa)));
   }
 
   // Oturum ya da profil okunamazsa menü son bildiğiyle kalır.
@@ -331,6 +354,25 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Yeni kullanıcıya sıradaki adım ve kullanıcının kendi ilerleme özeti.
+                        // İkisi de gösterecek bir şey yokken yer kaplamaz.
+                        ValueListenableBuilder<_Hesap>(
+                          valueListenable: _hesap,
+                          builder: (context, hesap, _) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              IlkAdimlarKarti(
+                                hazir: hesap.bilindi && (widget.profil != null || HesapServisi.hazir),
+                                uid: hesap.uid,
+                                profil: hesap.profil,
+                                onAc: _ilkAdimiAc,
+                                egitmenleriOku: widget.egitmenleriOku,
+                              ),
+                              if (ozetGosterilsinMi(oturumBilindi: hesap.bilindi, uid: hesap.uid, profil: hesap.profil))
+                                const OzetBolumu(),
+                            ],
+                          ),
+                        ),
                         Text(
                           "Your Learning Modules",
                           style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.5)

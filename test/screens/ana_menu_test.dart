@@ -5,25 +5,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/guncelleme.dart';
+import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/core/uzak_ayar.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
+import 'package:yeni_english/hesap/ilerleme_ozeti.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/hesap/mesaj_rozeti.dart';
 import 'package:yeni_english/hesap/sohbet_ekrani.dart';
 import 'package:yeni_english/screens/ana_menu.dart';
+import 'package:yeni_english/screens/ana_menu/ilk_adimlar.dart';
+import 'package:yeni_english/screens/ana_menu/ozet_bolumu.dart';
 
 import '../core/sahte_uzak_ayar.dart';
+
+/// Girişsiz, boş ilerleme servisi: belgeye hiç dokunmaz.
+IlerlemeServisi _misafirServisi() => IlerlemeServisi(
+      uidOku: () => null,
+      belgeOku: () async => fail('girişsizken belge okunmamalı'),
+      belgeYaz: (_) async => fail('girişsizken belge yazılmamalı'),
+      arkaPlaniIzle: false,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // Testte internet yok; yazı tipi indirmeye çalışılmasın.
   GoogleFonts.config.allowRuntimeFetching = false;
 
+  final IlerlemeServisi asilServis = IlerlemeServisi.varsayilan;
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     UzakAyar.sifirla();
     guncellemeDurumunuSifirla();
+    // Menü uygulamanın tekil ilerleme servisini kullanır; her test boş bir servisle başlar.
+    IlerlemeServisi.varsayilan = _misafirServisi();
   });
   tearDown(() {
+    IlerlemeServisi.varsayilan.kapat();
+    IlerlemeServisi.varsayilan = asilServis;
     UzakAyar.sifirla();
     guncellemeDurumunuSifirla();
   });
@@ -514,6 +533,216 @@ void main() {
       await menuyuAc(tester, boyut);
       expect(find.text('GÜNCELLE'), findsOneWidget);
       expect(okuyucu.cekimSayisi, 2);
+    });
+  });
+
+  group('ozetGosterilsinMi', () {
+    test('oturum durumu bilinmeden gösterilmez', () {
+      expect(ozetGosterilsinMi(oturumBilindi: false, uid: null, profil: null), isFalse);
+      expect(ozetGosterilsinMi(oturumBilindi: false, uid: 'u1', profil: kullanici(rol: rolOgrenci)), isFalse);
+    });
+
+    test('girişsiz kullanımda telefondaki kayıt gösterilir', () {
+      expect(ozetGosterilsinMi(oturumBilindi: true, uid: null, profil: null), isTrue);
+    });
+
+    test('giriş varsa rol bilinene kadar beklenir; öğrencide gösterilir, eğitmende gösterilmez', () {
+      expect(ozetGosterilsinMi(oturumBilindi: true, uid: 'u1', profil: null), isFalse);
+      expect(ozetGosterilsinMi(oturumBilindi: true, uid: 'u1', profil: kullanici(rol: rolOgrenci)), isTrue);
+      expect(ozetGosterilsinMi(oturumBilindi: true, uid: 'u1', profil: kullanici(rol: rolEgitmen)), isFalse);
+    });
+  });
+
+  group('ilk adımlar kartı ve ilerleme özeti', () {
+    const kucuk = Size(360, 640);
+
+    Kullanici ogrenci({String? egitmenId}) =>
+        Kullanici.belgeden('u1', {'ad': 'Deniz', 'rol': rolOgrenci, 'egitmenId': ?egitmenId});
+    final hoca = Kullanici.belgeden('e1', {'ad': 'Ayşe Hoca', 'rol': rolEgitmen});
+
+    /// Tekil servise (girişsiz) birkaç etkinlik kaydeder; SharedPreferences sahte saatle ilerlemez.
+    Future<void> etkinlikKaydet(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        IlerlemeServisi.varsayilan
+          ..testBitti(puan: 8, toplam: 10, seviye: 'A2')
+          ..okumaDegerlendirildi(80)
+          ..eslestirmeTamamlandi();
+        await IlerlemeServisi.varsayilan.bosalt();
+      });
+    }
+
+    Future<List<FlutterErrorDetails>> ac(
+      WidgetTester tester, {
+      required Stream<Kullanici?> profil,
+      Size boyut = kucuk,
+      int tema = 0,
+      Future<List<Kullanici>> Function()? egitmenleriOku,
+    }) async {
+      tester.view.physicalSize = boyut;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final hatalar = <FlutterErrorDetails>[];
+      final eski = FlutterError.onError;
+      FlutterError.onError = hatalar.add;
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[tema],
+        home: AnaMenuEkrani(
+          okunmamis: Stream<int>.value(0),
+          profil: profil,
+          egitmenleriOku: egitmenleriOku ?? () async => fail('eğitmen listesi okunmamalı'),
+        ),
+      ));
+      await tester.pump();
+      // Telefondaki ilerleme kaydı ve kapatılan kartlar gerçek zaman uyumsuz ortamda okunur.
+      await tester.runAsync(() => IlerlemeServisi.varsayilan.bosalt());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      FlutterError.onError = eski;
+      return hatalar;
+    }
+
+    /// [bulucu]'nun gösterdiği parçanın içinden bildirilen taşmalar. Menünün büyük modül
+    /// kartları test yazı tipiyle ayrıca taşabilir; burada yalnızca yeni parçalara bakılır.
+    List<FlutterErrorDetails> icindenTasmalar(WidgetTester tester, List<FlutterErrorDetails> hatalar, Finder bulucu) {
+      final govde = tester.renderObject(bulucu);
+      bool icinden(FlutterErrorDetails hata) {
+        if (!hata.exceptionAsString().contains('overflowed')) return false;
+        for (final bilgi in hata.informationCollector?.call() ?? const <DiagnosticsNode>[]) {
+          for (Object? nesne = bilgi.value; nesne is RenderObject; nesne = nesne.parent) {
+            if (identical(nesne, govde)) return true;
+          }
+        }
+        return false;
+      }
+
+      return hatalar.where(icinden).toList();
+    }
+
+    testWidgets('hesap özellikleri yokken (Firebase yok) giriş kartı çıkmaz', (tester) async {
+      await menuyuAc(tester, kucuk);
+
+      expect(find.text('Giriş yap ya da kayıt ol'), findsNothing);
+    });
+
+    testWidgets('oturum durumu gelmeden ne kart ne özet çizilir', (tester) async {
+      await etkinlikKaydet(tester);
+      final profil = StreamController<Kullanici?>();
+      addTearDown(profil.close);
+      await ac(tester, profil: profil.stream);
+
+      expect(find.text('Giriş yap ya da kayıt ol'), findsNothing);
+      expect(find.byType(IlerlemeOzeti), findsNothing);
+    });
+
+    testWidgets('girişsiz, hiç etkinlik yok: giriş kartı modüllerin üstünde; boş özet yer kaplamaz', (tester) async {
+      final hatalar = await ac(tester, profil: Stream<Kullanici?>.value(null));
+
+      expect(hatalar.where(yatayTasma), isEmpty);
+      expect(icindenTasmalar(tester, hatalar, find.byType(IlkAdimlarKarti)), isEmpty);
+      final kartYeri = tester.getRect(find.byType(IlkAdimlarKarti));
+      expect(find.text('Giriş yap ya da kayıt ol'), findsOneWidget);
+      expect(kartYeri.top, greaterThan(tester.getRect(find.text('Welcome, Guest')).bottom));
+      expect(kartYeri.bottom, lessThanOrEqualTo(tester.getRect(find.text('Your Learning Modules')).top));
+      // Boş özet çizilmez ve yer tutmaz: kartın hemen altında modül başlığı gelir.
+      expect(find.text('İlerlemen'), findsNothing);
+      expect(find.text('Your Learning Modules').hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.text('Your Learning Modules')).top - kartYeri.bottom, lessThan(1));
+      // My Tutor kartı küçük ekranda kartla birlikte yine ilk ekrana sığar.
+      expect(kart(tester, 'My\nTutor').bottom, lessThanOrEqualTo(kucuk.height));
+    });
+
+    testWidgets('giriş kartı kapatılınca kalkar ve menü yeniden açılınca gelmez', (tester) async {
+      await ac(tester, profil: Stream<Kullanici?>.value(null));
+      await tester.tap(find.byTooltip('Kartı kapat'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Giriş yap ya da kayıt ol'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await ac(tester, profil: Stream<Kullanici?>.value(null));
+      expect(find.text('Giriş yap ya da kayıt ol'), findsNothing);
+    });
+
+    testWidgets('giriş kartının düğmesi My Tutor ekranını (giriş kapısını) açar', (tester) async {
+      await ac(tester, profil: Stream<Kullanici?>.value(null));
+      await tester.tap(find.text('Giriş yap ya da kayıt ol'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.text('Eğitmenim'), findsOneWidget);
+    });
+
+    for (var tema = 0; tema < temaAdlari.length; tema++) {
+      testWidgets('${temaAdlari[tema]}: girişsiz ve etkinlik varken kart ile özet 360x640 ekranda taşmaz', (tester) async {
+        await etkinlikKaydet(tester);
+        final hatalar = await ac(tester, profil: Stream<Kullanici?>.value(null), tema: tema);
+
+        expect(hatalar.where(yatayTasma), isEmpty);
+        expect(icindenTasmalar(tester, hatalar, find.byType(IlkAdimlarKarti)), isEmpty);
+        expect(icindenTasmalar(tester, hatalar, find.byType(OzetBolumu)), isEmpty);
+        expect(find.text('Giriş yap ya da kayıt ol'), findsOneWidget);
+        expect(find.text('Test 8/10 · 1 okuma · 1 eşleştirme'), findsOneWidget);
+        final ozet = tester.getRect(find.byType(IlerlemeOzeti));
+        expect(ozet.top, greaterThanOrEqualTo(tester.getRect(find.byType(IlkAdimlarKarti)).bottom));
+        expect(ozet.bottom, lessThan(tester.getRect(find.text('Your Learning Modules')).top));
+        expect(ozet.left, greaterThanOrEqualTo(0));
+        expect(ozet.right, lessThanOrEqualTo(kucuk.width));
+      });
+    }
+
+    testWidgets('eğitmeni olan öğrenci: kart yok, özet var', (tester) async {
+      await etkinlikKaydet(tester);
+      final hatalar = await ac(tester, profil: Stream<Kullanici?>.value(ogrenci(egitmenId: 'e1')));
+
+      expect(hatalar.where(yatayTasma), isEmpty);
+      expect(icindenTasmalar(tester, hatalar, find.byType(OzetBolumu)), isEmpty);
+      expect(tester.getSize(find.byType(IlkAdimlarKarti)).height, 0);
+      expect(find.text('Test 8/10 · 1 okuma · 1 eşleştirme'), findsOneWidget);
+    });
+
+    testWidgets('eğitmensiz öğrenci, tek eğitmen: kart onu önerir ve profilini açar', (tester) async {
+      var okuma = 0;
+      await ac(
+        tester,
+        profil: Stream<Kullanici?>.value(ogrenci()),
+        egitmenleriOku: () async {
+          okuma++;
+          return [hoca];
+        },
+      );
+
+      expect(okuma, 1);
+      await tester.tap(find.text('Ayşe Hoca adlı eğitmeni seç'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Eğitmen Profili'), findsOneWidget);
+      expect(find.text('Bu eğitmeni seç'), findsOneWidget);
+    });
+
+    testWidgets('eğitmensiz öğrenci, birden çok eğitmen: kart My Tutor ekranını açar', (tester) async {
+      final ikinci = Kullanici.belgeden('e2', {'ad': 'Mehmet Hoca', 'rol': rolEgitmen});
+      await ac(tester, profil: Stream<Kullanici?>.value(ogrenci()), egitmenleriOku: () async => [hoca, ikinci]);
+
+      await tester.tap(find.text('Eğitmenleri gör'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Eğitmenim'), findsOneWidget);
+    });
+
+    testWidgets('eğitmen hesabı: bilgi kartı çıkar, öğrenci özeti gösterilmez, 360x640 ekranda taşmaz', (tester) async {
+      await etkinlikKaydet(tester);
+      final hatalar = await ac(tester, profil: Stream<Kullanici?>.value(hoca));
+
+      expect(hatalar.where(yatayTasma), isEmpty);
+      expect(icindenTasmalar(tester, hatalar, find.byType(IlkAdimlarKarti)), isEmpty);
+      expect(find.text('Eğitmen hesabın hazır'), findsOneWidget);
+      expect(find.byType(IlerlemeOzeti), findsNothing);
+      expect(find.text('Test 8/10 · 1 okuma · 1 eşleştirme'), findsNothing);
+
+      await tester.tap(find.text('Tanıtımını yaz'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Profilim'), findsOneWidget);
     });
   });
 }
