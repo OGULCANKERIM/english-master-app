@@ -30,12 +30,13 @@ flowchart LR
 | `lib/core/` | Ekranlardan bağımsız mantık ve ortak servisler | Ekran içermez (tema tanımı, sayfa geçişi ve güncelleme penceresi buradadır); birim testi burada yoğunlaşır |
 | `lib/screens/` | Açılış, ana menü, ayarlar ve öğrenme modülleri | Her modül kendi dosyasında; büyük modülün ve ana menünün parçaları kendi alt klasöründe (`speaking/`, `kelime/`, `ana_menu/`) |
 | `lib/services/` | Nova yapay zekâ koçu | |
-| `lib/hesap/` | Giriş, profil, eğitmenler, Eğitmen Paneli, mesajlaşma, ilerleme özeti, randevular ([dosyalar](#libhesap-dosyaları)) | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar; ilerleme, herkese mesaj ve "Eğitmenime gönder" bu ikisi üzerinden gider |
+| `lib/hesap/` | Giriş, profil, eğitmenler, Eğitmen Paneli, mesajlaşma, ilerleme özeti, zor kelimeler destesinin saklanması, randevular ([dosyalar](#libhesap-dosyaları)) | Firestore'a yalnızca buradaki `hesap_servisi.dart` ve `mesaj_servisi.dart` yazar; ilerleme, herkese mesaj ve "Eğitmenime gönder" bu ikisi üzerinden gider |
 | `test/` | `core`, `screens`, `services` ve `hesap` için birim testleri; Ayarlar, ana menü (ilk adımlar kartı ve özet dahil), giriş, profil ve randevu formu, mesaj rozeti, sohbet, herkese mesaj, "Eğitmenime gönder", Eğitmen Paneli'nin öğrenci listesi, öğrenci detayı, ilerleme kartı, kelime testi, Word Vault, Word Match, Reading ve Voice Studio için widget testleri | Testler Firebase'e ve ağa bağlanmaz (sahte servis, sahte sohbet kaynağı ve akışlarla çalışır); "My Tutor" akışının eğitmen listesi ve seçili eğitmen ekranları ile Cinematic Mode'un video oynatımı için widget testi yok |
 
 Firebase'i `lib/hesap` dışında dört dosya daha kullanır: `lib/main.dart` (başlatma),
 `lib/core/uzak_ayar.dart` (Remote Config), `lib/core/destek_bilgisi.dart` (Firebase'in başlayıp
-başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcının adı).
+başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcının adı). `lib/core/seviye.dart`
+profili `HesapServisi` üzerinden okur.
 
 ### `lib/core` dosyaları
 
@@ -43,19 +44,21 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 |---|---|
 | `ayarlar.dart` | Derlemede verilen değerler (anahtarlar, model adı) ve `uygulamaSurumu` |
 | `claude_servisi.dart` | Claude'a giden tek kapı: `gonder`, `sor`, `jsonIste`; yanıt sınırları, yeniden deneme, uzaktan kapatma, model seçimi ve kullanıcıya dönen son hatanın bellekteki kaydı |
-| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil), Claude'a giden geçmişin sınırı, yarıda kesilen yanıtı son tam cümlesinde kesme ve ipucu için sohbet dökümü |
+| `konusma_istemi.dart` | Voice Studio'nun Claude'a verdiği sistem metni (her karaktere eklenen sabit güvenlik kuralı ve ortak düzeltme kuralı dahil), Claude'a giden geçmişin sınırı, yarıda kesilen yanıtı son tam cümlesinde kesme, ipucu için sohbet dökümü, serbest konuyu temizleme, seans özetinin istemi ve yanıtını çözme |
+| `okuma.dart` | Reading'in saf mantığı: seviyeye göre metin uzunluğu ve yanıt sınırı, metin ve ipucu istemleri, metin ile anlama sorularını çözme (`okumaIceriginiCoz`), okuma doğruluğu (`okumaKarsilastir`), açıklamanın Türkçe yazılacağı seviyeler |
+| `tekrar.dart` | Zor kelimeler destesinin saf modeli (`TekrarDestesi`): Leitner kutuları, tekrar günleri, tekrarı gelenlerin sırası ([zor kelimeler](#zor-kelimeler-ve-aralıklı-tekrar)) |
 | `konusma_tanima.dart` | Konuşma tanıma dinleyicilerini ekrana bağlama ve bırakma, dinleme dilini seçme (zaman aşımı, yedek `en_US`), sessizlik ve hata bekleme süreleri; Reading ve Voice Studio ortak kullanır |
 | `dikte.dart` | Parça parça gelen konuşma metnini birleştirme, konuşma tanıma hata mesajları |
 | `ekran_acik.dart` | Android penceresinin ekranı açık tutma bayrağını açıp kapatan ince kanal sarmalayıcısı (`yeni_english/ekran`); Voice Studio sohbeti kullanır |
 | `konusma_kaydi.dart` | Kayıtlı Voice Studio sohbetleri |
-| `ilerleme.dart` | İlerleme özetinin saf modeli (`Ilerleme`): olayları işleme, aktif gün ve 14 günlük şerit hesabı, göreli zaman ("3 gün önce"), telefondaki ve belgedeki kaydı birleştirme kuralı |
+| `ilerleme.dart` | İlerleme özetinin saf modeli (`Ilerleme`): olayları işleme, aktif gün ve 14 günlük şerit hesabı, günlük sayaçlar, seri ve günlük hedef, göreli zaman ("3 gün önce"), telefondaki ve belgedeki kaydı birleştirme kuralı |
 | `randevu.dart` | Eğitmenin öğrencileri ve haftalık speaking randevuları |
 | `video_onbellek.dart` | Reels videolarını indirip telefonda saklama (300 MB sınırı) |
 | `icerik_onbellek.dart` | Kelime ve video listesini indirme, son başarılı yanıtı telefonda saklama, taban adres ve liste yokken çıkan "Tekrar dene" görünümü |
 | `uzak_ayar.dart` | Remote Config'in tek okuma noktası: değerleri indirme, doğrulama ve dinleyenlere duyurma |
 | `destek_bilgisi.dart` | Yakalanmamış hataları kısa özetle telefona yazma, yayın derlemesinde çöken ekranın yerine çıkan kutu, Ayarlar'daki "Destek bilgisi" metni (son yapay zekâ hatası ve uzak ayar özeti dahil) |
 | `nova_dili.dart` | Nova'nın yanıt dili (Türkçe ya da İngilizce) ve saklanması |
-| `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2 |
+| `seviye.dart` | Kullanıcının seviyesi: önce profil, sonra telefondaki kayıt, ikisi de yoksa A2; girişli profili bir kez okuyan `girisliProfil` |
 | `temalar.dart` | 5 tema ve seçili temanın saklanması |
 | `globals.dart` | Favoriler, sesli okuma ayarları, liste verisini çözen yardımcılar, sayfa geçişleri |
 | `guncelleme.dart` | `uzak_ayar.dart` üzerinden gelen `current_version` ile karşılaştırıp, ana menü en üstteyken güncelleme penceresi gösterme; düğme App Distribution sayfasını açar |
@@ -72,7 +75,8 @@ başlamadığı) ve `lib/services/ai_coach_system.dart` (girişli kullanıcını
 | `egitmen/ogrenci_listesi.dart` | Eğitmen Paneli'nin "Öğrencilerim" bölümü: sıralama, Türk alfabesine göre ad karşılaştırma, öğrenci kartı, "Herkese mesaj" girişi ([Eğitmen Paneli](#eğitmen-paneli)) |
 | `ogrenci_detay_ekrani.dart` | Eğitmenin bir öğrencisinin ilerleme özetine baktığı ekran |
 | `ilerleme_servisi.dart` | Öğrenme ekranlarının olaylarını toplar, özeti telefonda saklar, öğrencinin belgesine seyrek yazar ([öğrenci ilerleme özeti](#öğrenci-ilerleme-özeti)) |
-| `ilerleme_ozeti.dart` | Kullanıcının kendi özet kartı (`IlerlemeOzeti`), 14 günlük şerit (`EtkinlikSeridi`), tek satırlık döküm |
+| `ilerleme_ozeti.dart` | Kullanıcının kendi özet kartı (`IlerlemeOzeti`), 14 günlük şerit (`EtkinlikSeridi`), tek satırlık döküm, günlük hedef ve seri satırı (`gunlukHedefSatiri`) |
+| `tekrar_servisi.dart` | Zor kelimeler destesini telefonda saklar (`TekrarServisi`); kelime ekranlarının "bildi / bilemedi" bildirimlerini desteye işler. Firestore'a yazmaz |
 | `sohbet_ekrani.dart` | Birebir sohbet ekranı ve okunmamış noktası ([mesajlaşma](#mesajlaşma)) |
 | `sohbet/sohbet_kaynagi.dart` | Sohbet ekranının veri kapısı (`SohbetKaynagi`); varsayılanı `MesajServisi`'ne gider, testte sahtesi verilir |
 | `sohbet/sohbet_mantigi.dart` | Sohbetin saf mantığı: gün etiketi, canlı pencere ile eski sayfaları birleştirme, "Görüldü" ve okundu koşulları, gönderilemeyen metni geri koyma |
@@ -104,19 +108,20 @@ alt klasördeki dosyalardadır. `part` ile bağlanan dosyalar aynı kütüphaned
 
 | Dosya | İçerik |
 |---|---|
-| `lib/screens/speaking_modulu.dart` | `KonusmaPratigiEkrani`: durum, sohbet başlatma/yükleme/saklama, Claude'a gönderme, çeviri, ipucu, `build` |
-| `lib/screens/speaking/konusma_verisi.dart` (part) | Karakterler, ses profilleri, konu kataloğu |
+| `lib/screens/speaking_modulu.dart` | `KonusmaPratigiEkrani`: durum, sohbet başlatma/yükleme/saklama, Claude'a gönderme, çeviri, ipucu, seans özeti, serbest konuyla başlatma, `build` |
+| `lib/screens/speaking/konusma_verisi.dart` (part) | Karakterler, ses profilleri, konu kataloğu (ilk kategori başlangıç seviyesi içindir) |
 | `lib/screens/speaking/konusma_sesi.dart` (part) | Cihaz seslerini bulma, ses profilini uygulama, sesli okuma |
 | `lib/screens/speaking/konusma_dinleme.dart` (part) | Mikrofonla dinleme: parça parça dikte, bitirme, iptal |
-| `lib/screens/speaking/konusma_panelleri.dart` (part) | İpucu penceresi, karakter ve ses ayar paneli, kayıtlı sohbetler menüsü |
-| `lib/screens/speaking/konusma_vitrini.dart` (part) | Konu seçim ekranı |
+| `lib/screens/speaking/konusma_panelleri.dart` (part) | İpucu penceresi, seans özeti sayfası, karakter ve ses ayar paneli, kayıtlı sohbetler menüsü |
+| `lib/screens/speaking/konusma_vitrini.dart` (part) | Konu seçim ekranı ve "Kendi konunu yaz" kutusu |
 | `lib/screens/speaking/sohbet_gorunumu.dart` (part) | Mesaj balonları, yazı ve ses çubuğu, ses dalgası |
-| `lib/screens/kelime_modulu.dart` | `SeviyeliKelimeEkrani`: durum, kelimeleri getirme, deste, sesli okuma, `build`; alttaki üç bağımsız dosyayı dışa aktarır |
-| `lib/screens/kelime/kelime_verisi.dart` | Satırları düzenleme, filtreleme, türe göre dizme, Pixabay resmi (ekrandan bağımsız) |
-| `lib/screens/kelime/test_ekrani.dart` | `TestEkrani` (quiz) |
+| `lib/screens/kelime_modulu.dart` | `SeviyeliKelimeEkrani`: durum, kelimeleri getirme, deste (tekrarı gelen zor kelimeler önde, "Zorlandıklarım" süzgeci), sesli okuma, `build`; alttaki dört bağımsız dosyayı dışa aktarır |
+| `lib/screens/kelime/kelime_verisi.dart` | Satırları düzenleme, filtreleme, türe göre dizme, zor kelimeleri listede bulma ve öne alma, Pixabay resmi (ekrandan bağımsız) |
+| `lib/screens/kelime/test_ekrani.dart` | `TestEkrani` (quiz): sorular, yanlışların listesi, "Yanlışlarımı tekrar sor" turu |
+| `lib/screens/kelime/test_mantigi.dart` | Test kelimelerini ve yanlış şıkları seçen saf işlevler (`testKelimeleriniSec`, `celdiricileriSec`) |
 | `lib/screens/kelime/kelime_basligi.dart` | `KelimeBasligi`: kartta ve quizde uzun kelimeyi harf ortasından bölmeden sığdıran başlık |
 | `lib/screens/kelime/kelime_kartlari.dart` (part) | Kartın ön ve arka yüzü, çevirme, arka plan kartları |
-| `lib/screens/kelime/kelime_panelleri.dart` (part) | İlerleme, kaydırma hedefleri, alt düğmeler, yan menü, filtre penceresi, istatistikler |
+| `lib/screens/kelime/kelime_panelleri.dart` (part) | İlerleme, "Tekrar zamanı" notu, kaydırma hedefleri, alt düğmeler, yan menü ("Zorlandıklarım" dahil), filtre penceresi, istatistikler |
 | `lib/screens/ana_menu/ilk_adimlar.dart` | Ana menüdeki ilk adımlar kartı: gösterilecek adımı hesaplayan saf `ilkAdim`, kart metinleri, kapatılanların telefondaki kaydı ([ilk adımlar kartı](#ana-menü-ilk-adımlar-kartı)) |
 | `lib/screens/ana_menu/ozet_bolumu.dart` | Ana menüdeki ilerleme özeti: kartın ne zaman gösterileceği (`ozetGosterilsinMi`) ve etkinlik yokken gizlenmesi |
 
@@ -127,9 +132,14 @@ kendisi kurmaz; böylece model, zaman aşımı ve hata mesajları tek yerden de�
 
 | Kullanan | Ne ister | Yöntem |
 |---|---|---|
-| Voice Studio | Karakter olarak sohbet yanıtı, mesaj çevirisi, ipucu | `gonder`, `sor` |
-| Reading Lounge | Seviyeye uygun metin, okuma sonrası puan ve geri bildirim | `sor`, `jsonIste` |
-| Nova | Bulunulan ekrana göre, Ayarlar'da seçilen tek dilde kısa tavsiye (kullanıcının adı, seviyesi ve ekran bilgisi gider) | `sor` |
+| Voice Studio | Karakter olarak sohbet yanıtı, mesaj çevirisi, ipucu, öğrenci isteyince seans özeti | `gonder`, `sor`, `jsonIste` |
+| Reading Lounge | Seviyeye uygun metin ve üç anlama sorusu (tek istek); tanınmayan kelime varsa kısa ipucu | `sor`, `jsonIste` |
+| Nova | Öğrencinin çalışma özetine dayanan, Ayarlar'da seçilen tek dilde tek somut adım (kullanıcının adı, seviyesi, ekran bilgisi, ilerleme sayıları, en çok zorlandığı beş kelime ve hedefi gider) | `sor` |
+
+Hangi işin yapay zekâya gitmediği de maliyet kararının parçasıdır: Reading'in puanı ve anlama
+sorularının denetimi uygulamada yapılır, bütün kelimeleri tanınan okumada ipucu istenmez, seans
+özeti yalnızca öğrenci düğmeye basınca alınır ve sohbet ilerlemediyse yeniden istenmez, zor
+kelimeler destesi ve günlük hedef hiç istek üretmez.
 
 - Varsayılan model `claude-haiku-5-5`; derlemede `CLAUDE_MODEL` ile değiştirilir. CI bu değeri
   vermez, yani dağıtılan APK'ya her zaman varsayılan model derlenir. Remote Config'teki
@@ -151,8 +161,9 @@ Her yanıt ücretlidir; yanıtın en çok kaç token olacağı (`max_tokens`) ç
 | Voice Studio sohbet yanıtı (`gonder` ve `sor` varsayılanı) | 800 |
 | Voice Studio mesaj çevirisi | 800 |
 | Voice Studio ipucu | 400 |
-| Reading metni | 600 |
-| Reading değerlendirmesi (`jsonIste` varsayılanı) | 600 |
+| Voice Studio seans özeti | 1000 |
+| Reading metni ve anlama soruları | Seviyeye göre: A1 900, A2 1000, B1 1300, B2 1500, C1 1800, C2 2000 (`okuma.dart`, `okumaMetniTokenSiniri`) |
+| Reading ipucu (`jsonIste` varsayılanı) | 600 |
 | Nova tavsiyesi | 400 |
 
 Yanıt sınıra takılıp yarıda kesilirse (`stop_reason: max_tokens`) `ClaudeYaniti.kesildi` true olur.
@@ -303,6 +314,66 @@ neyin yazılıp neyin örtüldüğü [güvenlik](../SECURITY.md#destek-bilgisi) 
   Kullanıcı listeyi elle yukarı kaydırdıysa gelen yanıt listeyi çekmez; kendi mesajını gönderince
   ya da elle en alta dönünce izleme yeniden başlar.
 
+## Reading Lounge: metin, sorular ve okuma doğruluğu
+
+Saf mantık `lib/core/okuma.dart` içindedir; ekran (`lib/screens/reading_modulu.dart`) dinlemeyi ve
+çizimi yapar.
+
+- **Metin ve sorular tek istekte gelir.** İstem, seviyeye göre kelime aralığı verir (A1 40–60,
+  A2 60–90, B1 90–130, B2 130–170, C1 170–220, C2 200–260) ve JSON ister: metin ile üç çoktan
+  seçmeli soru (üçer şık, doğru şıkkın sırası). `okumaIceriginiCoz` bozuk soruları atar; yanıt JSON
+  değilse tamamını metin sayar (soru kartı çizilmez, okuma yapılabilir); metin boşsa hata gösterilir.
+- **Anlama soruları uygulamada denetlenir.** Şık seçimi değiştirilemez; son soru da yanıtlanınca
+  doğru sayısı ilerleme özetine yazılır. Yeni metin yanıtları sıfırlar.
+- **Okuma doğruluğu uygulamada hesaplanır** (`okumaKarsilastir`): asıl metin ile konuşma tanımanın
+  yazdığı metin küçük harfe çevrilip noktalamasız kelimelere ayrılır, sıra korunarak eşleşen
+  kelimeler (en uzun ortak alt dizi) sayılır. Puan, metindeki kelimelerden tanınanların oranıdır;
+  fazladan söylenen kelime puan düşürmez. Tanınmayan kelimeler kartta listelenir. Bu bir telaffuz
+  ölçümü değildir ve ekranda böyle yazar: telefon kelimeyi duyduysa okunmuş sayılır; sayıyı rakamla
+  yazan ya da özel adı tanımayan konuşma tanıma puanı düşürebilir (istem sayıları yazıyla ister).
+- **Yapay zekâdan yalnızca ipucu istenir.** Tanınmayan kelime varsa en çok on iki kelime ve iki
+  metinle kısa bir ipucu istenir; A1–A2 seviyesinde Türkçe yazdırılır ve seslendirilmez (İngilizce
+  ses Türkçe metni okuyamaz). Bütün kelimeler tanındıysa istek gitmez. İpucu alınamazsa puan yine
+  görünür, ilerlemeye yazılır ve eğitmene gönderilebilir; kartta ipucunun yerinde hata mesajı durur.
+
+## Voice Studio: konular ve seans özeti
+
+- **Konular.** Katalogun ilk kategorisi ("Everyday Situations") başlangıç seviyesi içindir.
+  Öğrenci konu ekranının başındaki kutuya kendi konusunu yazabilir; metin `serbestKonuyuTemizle` ile
+  tek satıra indirilir, tırnak ve denetim karakterleri atılır, 60 karakterde kesilir. Konu ne
+  olursa olsun sabit güvenlik kuralı sistem metninin sonundadır.
+- **Hata düzeltme.** Her karakterin sistem metninde ortak düzeltme kuralı vardır
+  (`konusmaDuzeltmeKurali`): dil hatası yanıtın ilk cümlesinde kısaca düzeltilir.
+- **Seans özeti.** En az bir tur konuşulduysa başlıktaki düğme `seansOzetiIstemi` ile tek bir JSON
+  isteği atar: en çok dört düzeltme (yanlış, doğru, açıklama), dört kelime (İngilizce, Türkçe), bir
+  güçlü yön ve bir öneri. İsteğe sohbetin son 20 mesajının dökümü gider. Açıklamalar A1–A2'de Türkçe
+  istenir. Özet sohbete mesaj olarak eklenmez, saklanmaz, seslendirilmez ve ilerlemeye yazılmaz;
+  sohbet ilerlemediyse son özet yeniden gösterilir, yeni istek atılmaz.
+
+## Zor kelimeler ve aralıklı tekrar
+
+Öğrencinin bilemediği kelimeler "Zorlandıklarım" destesine girer ve Leitner kutularıyla yeniden
+sorulur. Model `lib/core/tekrar.dart` (saf), saklama `lib/hesap/tekrar_servisi.dart` içindedir.
+Neden telefonda tutulduğu [karar 0008](kararlar/0008-zor-kelimeler-telefonda.md) kaydındadır.
+
+| Olay | Sonuç |
+|---|---|
+| Word Vault'ta kart aşağı kaydırıldı ya da testte yanlış yanıtlandı | Kelime 1. kutuya girer (ya da döner), yanlış sayısı artar, tekrarı yarına kurulur |
+| Destedeki ve tekrarı gelmiş kelime yukarı kaydırıldı ya da testte doğru yanıtlandı | Bir üst kutuya çıkar; tekrarı 2, 4, 7 ya da 15 gün sonraya kurulur. 5. kutudaki kelime desteden çıkar |
+| Tekrarı gelmemiş kelime bilindi (ör. aynı gün "Yanlışlarımı tekrar sor" turunda) | Değişmez |
+
+- **Nerede sorulur.** Word Vault açılırken, tür ve harf süzgeci yoksa bugün tekrarı gelen kelimeler
+  (hangi seviyeden olursa olsun) destenin başına alınır ve kartın üstünde "Tekrar zamanı" yazar.
+  Yan menüdeki "Zorlandıklarım" desteyi yalnızca bu kelimelerden kurar (tekrarı gelenler önde;
+  seviye, tür ve harf süzgeci uygulanmaz). Kelime testi seçili seviyedeki zor kelimelerden en çok
+  beşini soruya katar; Word Match her masaya en çok iki zor kelime koyar.
+- **Saklama.** Deste kelimenin küçük harfli İngilizce yazılışını, kutusunu, tekrar gününü ve yanlış
+  sayısını tutar ([anahtarlar](#telefonda-saklananlar-sharedpreferences)); en çok 300 kelime durur,
+  sınır aşılınca en ileri kutudaki kelime düşer. Her hesabın ve girişsiz kullanımın destesi ayrıdır.
+  Kelime listesinden silinen kelime destede kalır ama gösterilmez.
+- **Firestore'a yazılmaz.** Eğitmen desteyi görmez; Nova en çok yanlış yapılan beş kelimeyi
+  isteğine koyar.
+
 ## Öğrenci ilerleme özeti
 
 Uygulama, öğrencinin ne kadar çalıştığını küçük bir özette tutar: yalnızca sayı, puan, tarih ve
@@ -318,15 +389,26 @@ servis hiçbir durumda hata fırlatmaz ve ekranı bekletmez.
 
 | Olay | Nerede | Kaydedilen |
 |---|---|---|
-| Kelime testi bitti | `kelime/test_ekrani.dart`, sonuç penceresi açılırken | Test sayısı, son testin doğru ve soru sayısı, seviyesi, en iyi sonuç (yüzde) |
-| Word Vault'ta kart yukarı kaydırıldı | `kelime_modulu.dart` | Öğrenilen kelime sayısı; aynı kelime bir telefonda bir kez sayılır (yeniden kaydırılırsa yalnızca gün aktif sayılır) |
+| Kelime testi bitti | `kelime/test_ekrani.dart`, sonuç penceresi açılırken ("Yanlışlarımı tekrar sor" turu kaydedilmez) | Test sayısı, son testin doğru ve soru sayısı, seviyesi, en iyi sonuç (yüzde); günlük kelime sayacı doğru sayısı kadar artar |
+| Word Vault'ta kart yukarı kaydırıldı | `kelime_modulu.dart` | Öğrenilen kelime sayısı; aynı kelime bir telefonda bir kez sayılır (yeniden kaydırılırsa toplam artmaz). Günlük kelime sayacı her yukarı kaydırmada artar |
 | Word Match'te masa tamamlandı | `eslestirme_modulu.dart` | Tur sayısı |
-| Reading'de okuma değerlendirildi | `reading_modulu.dart`, yalnızca değerlendirme başarılıysa | Okuma sayısı, son puan, puanların toplamı (ortalama buradan hesaplanır) |
-| Voice Studio'da öğrencinin mesajına yanıt alındı | `speaking_modulu.dart` | Mesaj turu sayısı; sohbetin ilk turuysa sohbet sayısı da artar |
+| Reading'de okuma puanlandı | `reading_modulu.dart`, puan uygulamada hesaplanınca (ipucu alınamasa da) | Okuma sayısı, son puan, puanların toplamı (ortalama buradan hesaplanır); günlük okuma sayacı |
+| Reading'de anlama soruları bitti | `reading_modulu.dart`, son soru yanıtlanınca | Toplam soru ve doğru sayısı; günlük okuma sayacı |
+| Voice Studio'da öğrencinin mesajına yanıt alındı | `speaking_modulu.dart` | Mesaj turu sayısı; sohbetin ilk turuysa sohbet sayısı da artar; günlük konuşma sayacı |
 
 Her olay ayrıca son etkinliğin zamanını ve türünü yazar ve o günü aktif günlere ekler. Aktif gün,
 telefonun yerel takvim günüdür; liste son 14 günle sınırlıdır, saat ileri alınmışsa oluşan gelecek
 günler atılır.
+
+### Günlük hedef ve seri
+
+Günlük sayaçlar (`gunKelime`, `gunOkuma`, `gunKonusma`) son aktif günün sayılarıdır; yeni bir günün
+ilk olayında sıfırlanır. Hedef sabittir (`gunlukKelimeHedefi`): günde 10 kelime ve en az bir okuma
+ya da bir konuşma turu. Seri (`seri`) kesintisiz çalışılan gün sayısıdır: önceki aktif gün dünse bir
+artar, arada gün atlandıysa ya da saat geri alındıysa 1'den başlar. Ekranda gösterilen seri
+(`guncelSeri`), son çalışma bugün ya da dünse sürer, bir gün atlandıysa 0'dır. Seri alanı yazılmadan
+önce kaydedilmiş özetlerde seri aktif günlerden hesaplanır (en çok 14). Hedef ve seri için ayrı bir
+yazma yapılmaz; sayılar aynı `ilerleme` haritasında, aynı seyrek yazmayla gider.
 
 ### Telefon ve belge
 
@@ -372,15 +454,24 @@ yeni telefonda özet böyle geri gelir.
   modülde sayısı büyük olan taraftan, sayılar eşitse son etkinliği yeni olan taraftan gelir.
 - Son etkinliğin zamanı ve türü yeni olandan alınır.
 - Aktif günler iki tarafın birleşimidir; en yeni güne göre son 14 güne indirilir.
+- Günlük sayaçlar ve seri, son aktif günü yeni olan taraftan gelir; son günler aynıysa her birinde
+  büyük olan alınır.
+- Anlama sorularının toplamı ve doğru sayısı, toplam soru sayısı büyük olan taraftan gelir.
 
 ### Nerede gösterilir
 
 - **Ana menü:** `lib/screens/ana_menu/ozet_bolumu.dart`, `IlerlemeOzeti` kartını hiç etkinlik yokken
   çizmeden ağaçta tutar (kart özeti yüklemeyi ve oturumu izlemeyi kendisi yapar; giriş, çıkış ya da
   hesap değişiminde o kimliğin özetini yeniden yükler). Kart oturum durumu bilinmeden ve eğitmen
-  hesabında gösterilmez; girişsizken telefondaki kayıtla çalışır.
+  hesabında gösterilmez; girişsizken telefondaki kayıtla çalışır. Kartın son satırı günlük hedef
+  ve seridir ("Bugün: 6/10 kelime · 1 okuma · 3 günlük seri"); hedef tamamlanınca satır vurgu
+  rengine ve kutlama simgesine döner.
 - **Eğitmen Paneli:** öğrenci kartındaki "Son çalışma" satırı ve `OgrenciDetayEkrani`
-  ([Eğitmen Paneli](#eğitmen-paneli)).
+  ([Eğitmen Paneli](#eğitmen-paneli)); özet ekranında günlük hedef satırı ve okuma kartında anlama
+  sorularının sonucu da görünür.
+- **Nova:** `AiCoachSystem.novaCalismaOzeti` telefondaki özeti (belgeyi okumadan) ve zor kelimeler
+  destesini satırlara çevirip sistem metnine koyar; Nova bu veriye dayanan tek bir adım söyler.
+  Profil, seviye için zaten yapılan tek okumayla gelir (`girisliProfil`); hedef alanı oradan alınır.
 
 ## Mesajlaşma
 
@@ -538,10 +629,16 @@ ayrı bir koşul yoktur; belgenin okuma ve güncelleme kuralı geçerlidir.
 | `testSeviye` | metin | Son testin seviyesi |
 | `kelimeSayisi` | sayı | Word Vault'ta öğrenildi diye işaretlenen kelime; kelimelerin kendisi yazılmaz |
 | `eslestirmeSayisi` | sayı | Word Match'te tamamlanan tur |
-| `okumaSayisi`, `okumaSonPuan`, `okumaPuanToplami` | sayı | Değerlendirilen okuma, son puan (0–100), puanların toplamı |
+| `okumaSayisi`, `okumaSonPuan`, `okumaPuanToplami` | sayı | Puanlanan okuma, son puan (0–100), puanların toplamı |
+| `anlamaDogru`, `anlamaToplam` | sayı | Reading'de yanıtlanan anlama sorularının doğru sayısı ve toplamı |
 | `konusmaSohbet`, `konusmaMesaj` | sayı | Voice Studio'da başlatılan sohbet ve yanıt alınan tur |
 | `sonZaman`, `sonTur` | sayı (Unix milisaniye), metin | Son etkinliğin zamanı ve türü (`test`, `kelime`, `eslestirme`, `okuma`, `konusma`) |
 | `gunler` | metin listesi | Son 14 günün aktif günleri, `YYYY-AA-GG`, öğrencinin yerel gününe göre |
+| `gunKelime`, `gunOkuma`, `gunKonusma` | sayı | Son aktif günün (`gunler`'in son ögesi) kelime, okuma ve konuşma turu sayıları |
+| `seri` | sayı | Son aktif günde biten kesintisiz gün serisi |
+
+`anlamaDogru`, `anlamaToplam`, `gunKelime`, `gunOkuma`, `gunKonusma` ve `seri` alanları teslim
+planının 4. aşamasında eklendi; eski sürümün yazdığı haritada yoktur ve okunurken 0 sayılır.
 
 **`sohbetler/{ogrenciId}_{egitmenId}`** – her öğrenci–eğitmen çifti için bir belge.
 
@@ -564,6 +661,7 @@ değiştirirse sohbete yazılamaz ([eğitmeni bırakma ve değiştirme](#eğitme
 | `egitmen_ogrencileri_<uid>` | Eğitmenin öğrencileri ve randevuları |
 | `ilerleme_ozet_<uid>`, `ilerleme_ozet_misafir` | Hesabın ve girişsiz kullanımın ilerleme özeti (belgedekiyle aynı harita, JSON) |
 | `ilerleme_kelimeler_<uid>`, `ilerleme_kelimeler_misafir` | Word Vault'ta sayılmış kelimeler (küçük harfle); aynı kelime ikinci kez sayılmasın diye. Belgeye gitmez |
+| `zor_kelimeler_<uid>`, `zor_kelimeler_misafir` | "Zorlandıklarım" destesi: kelime başına kutu, tekrar günü ve yanlış sayısı (JSON). Belgeye gitmez |
 | `ilerleme_hesap_kullanildi` | Bu telefonda bir hesap kullanıldı mı; girişsiz kaydın ilk hesaba devri için |
 | `kapatilan_ilk_adimlar` | Kapatılan ilk adım kartları: `girisYap`, `egitmenSec:<uid>`, `egitmenBilgisi:<uid>` |
 | `userLevel` | Seviye |
@@ -574,8 +672,8 @@ değiştirirse sohbete yazılamaz ([eğitmeni bırakma ve değiştirme](#eğitme
 | `kapatilan_duyuru` | Kapatılan son duyurunun metni |
 | `son_hata_ozeti`, `son_hata_zamani` | Yakalanan son hatanın özeti ve zamanı (Destek bilgisi'nde görünür) |
 
-`egitmen_ogrencileri_<uid>`, `ilerleme_ozet_<uid>`, `ilerleme_kelimeler_<uid>` ve
-`kapatilan_ilk_adimlar` içindeki hesaplı kayıtlar dışındaki anahtarlar hesaba bağlı değildir;
+`egitmen_ogrencileri_<uid>`, `ilerleme_ozet_<uid>`, `ilerleme_kelimeler_<uid>`, `zor_kelimeler_<uid>`
+ve `kapatilan_ilk_adimlar` içindeki hesaplı kayıtlar dışındaki anahtarlar hesaba bağlı değildir;
 hiçbiri çıkış yapınca silinmez. Veriler uygulama silinince ya da telefon değişince kaybolur;
 yalnızca giriş yapmış öğrencinin ilerleme özeti belgeden geri gelir.
 
@@ -670,6 +768,13 @@ yok ya da çıktısı tanınmıyor) `main` derlemesi uyarı verip sürer, sürü
   telefon ancak sonraki açılışında birleştirir. Aktif günler öğrencinin telefonunun yerel gününe
   göredir; eğitmenin gördüğü şerit saat farkında ya da yanlış telefon saatinde bir gün kayabilir.
   Özet eğitmene anında ulaşmaz ([yazma zamanlaması](#yazma-zamanlaması)).
+- **Zor kelimeler destesi yalnızca telefondadır.** Telefon değişince ya da uygulama kaldırılınca
+  sıfırlanır; girişsizken biriken deste hesaba devredilmez. Eğitmen desteyi görmez.
+- **Reading puanı telaffuzu ölçmez.** Telefonun konuşma tanıması kelimeyi yanlış duyarsa doğru
+  okunan kelime "tanınmadı" görünür; yanlış okunan kelimeyi doğru tahmin ederse puan düşmez.
+- **Günlük hedef sabittir** (10 kelime ve bir okuma ya da konuşma); öğrenci ya da eğitmen
+  değiştiremez. Seri telefonun yerel gününe göredir; saat değiştirilerek korunabilir ya da
+  bozulabilir.
 - **"Görüldü" bir sayaca dayanır,** mesaj başına okuma kaydına değil; karşı taraf okundu
   düzeltmesinden önceki bir sürümü kullanıyorsa erken görünebilir.
 - **Çift gönderim korumaları bellektedir.** Herkese mesajdaki 2 dakikalık koruma ve "Eğitmenime

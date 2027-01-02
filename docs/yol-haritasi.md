@@ -18,6 +18,12 @@ kapanması gerekenler:
   ve gerçek Firebase'de denenmedi; ilerleme özetinin belgeye yazılması, "Görüldü", herkese mesaj
   ve eğitmen değişince sohbetin kapanması yalnızca sahte servislerle ve `firestore.rules` metni
   okunarak doğrulandı.
+- Öğretim değeri işlerinin ([aşağıdaki tablo](#teslim-öncesi-öğretim-değeri-işleri), 4.1–4.4)
+  telefonda denenmesi; hiçbiri telefonda ve gerçek yapay zekâyla denenmedi. Önce şunlar: Reading'de
+  her seviyede metin ve soruların gelmesi, yanıtın yarıda kesilmemesi ve soruların kalitesi
+  (1.16, 1.20, 1.21), okuma doğruluğunun gerçek konuşma tanımayla makul çıkması (1.22–1.25), Voice
+  Studio seans özeti ve serbest konu (3.41–3.46), zor kelimelerin ertesi gün öne gelmesi (6.18,
+  6.19), günlük hedef ve seri (12.19, 12.20), Nova'nın sayılara dayanması (2.6–2.8).
 - Dayanıklılık değişikliklerinin telefonda denenmesi; hiçbiri telefonda denenmedi. Önce şunlar:
   Voice Studio'da arka plana geçiş, ses düğmesi, bildirim perdesi ve ilk mikrofon izni
   (3.24–3.27), sohbet açıkken ekranın açık kalması (3.34–3.36), her yanıttan sonra saklama (3.22,
@@ -95,6 +101,31 @@ yayınlamasını bekliyor (kurallar bu ortamdan yayınlanamıyor).
 aşamasının (haftalık ödevler ve görevler) ilk adımıdır. Neden şimdilik yalnızca `users` belgesinin
 kullanıldığı [karar 0007](kararlar/0007-ilerleme-ozeti-users-belgesinde.md) kaydındadır.
 
+### Teslim öncesi öğretim değeri işleri
+
+Teslim hazırlığının dördüncü adımı, uygulamanın öğretme değerini artıran işlerdir. Dördü yapıldı ve
+"Yayımlanmamış" başlığındadır ([değişiklik günlüğü](../CHANGELOG.md)); hiçbiri Firestore kuralı
+değişikliği istemez.
+
+| No | İş | Durum |
+|---|---|---|
+| 4.1 | Yanlışların tekrarı: "Zorlandıklarım" destesi, aralıklı tekrar, testte yanlış listesi ve tekrar turu ([mimari](mimari.md#zor-kelimeler-ve-aralıklı-tekrar)) | Yapıldı; telefonda denenmedi |
+| 4.2 | Voice Studio: seans özeti, başlangıç konuları, serbest konu ([mimari](mimari.md#voice-studio-konular-ve-seans-özeti)) | Yapıldı; telefonda denenmedi |
+| 4.3 | Reading: anlama soruları, seviyeye göre uzunluk, "Reading accuracy", A1–A2'ye Türkçe ipucu ([mimari](mimari.md#reading-lounge-metin-sorular-ve-okuma-doğruluğu)) | Yapıldı; telefonda denenmedi |
+| 4.4 | Günlük hedef ve seri; Nova'nın ilerleme kaydına dayanması ([mimari](mimari.md#günlük-hedef-ve-seri)) | Yapıldı; telefonda denenmedi |
+| 4.5 | Kelime tablosunun içeriği ve video başlıkları | Kapsam dışı: tablo sahibin Google hesabındadır, içerik onun kararıdır |
+
+Bu aşamada bilerek yapılmayanlar (sıradaki adaylar):
+
+- Kelime testinde yeni soru tipleri (Türkçeden İngilizceye, örnek cümlede boşluk doldurma); tek soru
+  tipi duruyor.
+- Word Vault'ta günlük yeni kelime seti (10–15 kelime); deste seviyenin bütün kelimeleriyle açılır.
+- Reading'de metnin altında Türkçeli "Key words" listesi ve öğrencinin konu seçebilmesi.
+- Zor kelimeler destesinin hesaba yedeklenmesi ve eğitmene görünmesi (kelime listesi içerik olduğu
+  için `ilerleme` haritasına yazılmaz; [karar 0008](kararlar/0008-zor-kelimeler-telefonda.md)).
+- Günlük hedefin öğrenci ya da eğitmen tarafından ayarlanması; hedef sabittir.
+- Ödevler (3.8); kural yayını bekliyor.
+
 ## Herkese açık yayından önce kapanması gerekenler
 
 Bunlar bugün testerlarla çalışmayı engellemez, ama uygulama mağazaya ya da tanımadığımız
@@ -119,6 +150,31 @@ kullanıcılara açılmadan önce çözülmelidir.
   oynatımı testsiz. Hesap ekranlarının testleri sahte servis ve akışlarla çalışır; gerçek
   Firestore'a giden yol (`HesapServisi`, `MesajServisi`) ve ana menünün gerçek oturum ve profil
   yolu testsiz.
+- Reading'in anlama sorularının ve seans özetinin kalitesi yalnızca istem metniyle sağlanıyor;
+  gerçek modelle denenmedi. Model soruyu metne bağlamazsa ya da iki doğru şık yazarsa uygulama bunu
+  ayırt edemez (yalnızca biçimi denetler).
+- Reading'de okuma doğruluğu kelime eşleşmesine dayanır: konuşma tanıma sayıyı rakamla yazarsa ya
+  da özel adı tanımazsa doğru okunan kelime "tanınmadı" görünür (test planı 1.25). Yakın yazılışları
+  (ör. "colour"/"color") eşleştiren bir hoşgörü yok.
+- Reading'in uzun seviyelerinde (C1–C2) cümle kartlarının sayısı 15'i bulabilir; tam metin ve soru
+  kartı bitince öğrenci uzun bir liste kaydırır. Metin isteği seviyeye göre 900–2000 token sınırıyla
+  gider; sınırın her seviyede yettiği telefonda denenmedi (test planı 1.16).
+- Zor kelimeler destesi 300 kelimeyle sınırlı ve yalnızca telefonda; girişsizken biriken deste
+  hesaba devredilmiyor. Word Vault'ta tekrarı gelen kelimeler yalnızca tür ve harf süzgeci yokken
+  öne alınıyor. Destedeki kelime tablodan silinirse kayıt destede kalıyor ve "Zorlandıklarım"
+  sayısında görünmeye devam ediyor.
+- Kelime testinde "Yanlışlarımı tekrar sor" turu en çok 10 kelime sorar (bir testte en çok 10
+  yanlış olabildiği için yeter); yanlış şıklar için aynı seviye ve türde yeterli kelime yoksa şıklar
+  başka seviyelerden tamamlanır.
+- Voice Studio serbest konusu yalnızca biçim olarak temizleniyor (uzunluk, tırnak, satır sonu);
+  içerik denetimi sistem metnindeki güvenlik kuralına bırakıldı (test planı 3.42). Serbest konuyla
+  açılan sohbetlerin konuları kayıtlı sohbetler listesinde ve "Eğitmenime gönder" mesajında görünür.
+- Seans özeti saklanmıyor: sayfa kapatılıp sohbet ilerlerse eski özet yeniden görülemez. Özet
+  isteği, sohbetin yalnızca son 20 mesajını kapsar.
+- Günlük hedef tamamlanınca yalnızca karttaki satır değişiyor; ayrı bir bildirim ya da kutlama
+  penceresi yok. Hedefin tamamlandığı günlerin sayısı tutulmuyor.
+- Nova her dokunuşta yeni bir istek atıyor; aynı gün içinde aynı veriye dayanan tavsiye
+  önbelleğe alınmıyor.
 - Reading ve Voice Studio'nun dinleme mantığı iki ekranda benzer kodla duruyor; ekrandan bağımsız
   ortak bir yardımcıya çıkarılmalı.
 - Seviye listesi dört öğrenme ekranında hâlâ kopya; `lib/core/seviye.dart` içindeki ortak listeye
@@ -210,7 +266,8 @@ kullanıcılara açılmadan önce çözülmelidir.
 - Ana menüdeki "Eğitmen hesabın hazır" kartı öğrenci sayısına bakmıyor; öğrencisi olan eğitmene
   de kapatana kadar görünür. "Eğitmenini seç" kartı eğitmen listesini çevrimdışıyken boş okursa o
   oturumda yeniden okumaz ve genel metniyle kalır.
-- "Eğitmenime gönder" düğmesi, profil 8 saniyede okunamazsa (bağlantı yok) o sonuçta çıkmaz.
+- "Eğitmenime gönder" düğmesi, profil 8 saniyede okunamazsa (bağlantı yok) o sonuçta çıkmaz;
+  Reading'de sonraki puanda yeniden aranır.
   Reading'de okunan metnin başlığı yok; mesaja bölüm adı ("Tam metin", "N. cümle") yazılır. Açılış
   cümlesi, ilk mesajı ve ilk yanıtı harfi harfine aynı olan iki Voice Studio sohbeti aynı sonuç
   sayılır.

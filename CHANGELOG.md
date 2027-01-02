@@ -78,8 +78,41 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
   (sistemde tek eğitmen varsa onu adıyla önerir), eğitmen hesabında öğrencilerin onu nasıl
   seçeceğini anlatır. Kapatılan kart geri gelmez.
 
+- Word Vault'ta "Zorlandıklarım": aşağı kaydırılan ve kelime testinde yanlış yanıtlanan kelimeler
+  telefonda tutulan bir desteye girer ve aralıklı olarak yeniden sorulur (1, 2, 4, 7 ve 15 gün
+  sonra; beş kez üst üste bilinen kelime desteden çıkar, bilinemeyen başa döner). Tekrarı gelen
+  kelimeler Word Vault'ta destenin başında "Tekrar zamanı" notuyla gelir; yan menüdeki
+  "Zorlandıklarım" yalnızca bu kelimeleri gösterir. Deste hesaba yazılmaz; telefon değişince
+  sıfırlanır.
+- Kelime testinin sonucunda yanlış yanıtlanan kelimeler doğrusuyla listelenir ve "Yanlışlarımı
+  tekrar sor" yalnızca o kelimeleri yeniden sorar (bu tur test sayısına ve son puana yazılmaz).
+  Zorlanılan kelimeler teste ve Word Match masasına öncelikle girer.
+- Reading'de her metnin altında üç çoktan seçmeli anlama sorusu çıkar; şıkka dokununca doğru ve
+  yanlış işaretlenir, hepsi yanıtlanınca sonuç yazılır.
+- Voice Studio'da "Seans özeti": en az bir tur konuştuktan sonra sohbet başlığındaki düğme,
+  öğrencinin hatalarını doğrularıyla, işe yarayacak kelimeleri, iyi yaptığı şeyi ve sıradaki adımı
+  gösterir (A1–A2 seviyesinde açıklamalar Türkçedir). Özet yalnızca öğrenci isteyince alınır.
+- Voice Studio konu ekranının başında başlangıç seviyesi için "Everyday Situations" kategorisi
+  (tanışma, günlük rutin, aile, restoran, alışveriş, yol tarifi, doktor, hafta sonu planı) ve
+  "Kendi konunu yaz" kutusu: öğrenci listede olmayan bir konuda sohbet başlatabilir.
+- Günlük hedef ve seri: ana menüdeki ilerleme kartında "Bugün: 6/10 kelime · 1 okuma · 3 günlük
+  seri" satırı görünür. Hedef günde 10 kelime (Word Vault'ta yukarı kaydırılan kelime ve testte
+  doğru yanıt) ile bir okuma ya da bir konuşma turudur; tamamlanınca satır "Bugünkü hedef tamam!"
+  olur. Eğitmen aynı satırı ve anlama sorularının sonucunu öğrenci özetinde görür.
+
 ### Değişti
 
+- Reading'in puanı artık yapay zekânın tahmini değil, uygulamanın hesapladığı orandır: metindeki
+  kelimelerden kaçını telefonun konuşma tanıması duydu. Adı "Pronunciation Score" yerine "Reading
+  accuracy" oldu, altında telaffuz ölçümü olmadığı yazar ve tanınmayan kelimeler listelenir. Puan
+  yapay zekâya ulaşılamasa da görünür. Yapay zekâdan yalnızca kısa bir ipucu istenir; A1–A2
+  seviyesinde ipucu Türkçe yazılır ve seslendirilmez. Bütün kelimeler tanındıysa ipucu istenmez.
+- Reading metninin uzunluğu seviyeye göre değişir (A1 40–60, A2 60–90, B1 90–130, B2 130–170,
+  C1 170–220, C2 200–260 kelime; önceden her seviyede 40–50 kelimeydi).
+- Kelime testinde yanlış şıklar önce sorulan kelimeyle aynı seviye ve türden seçilir.
+- Nova genel motivasyon cümlesi yerine gerçek çalışmaya bakar (seri, bugünün sayıları, son test ve
+  okuma puanı, en çok zorlanılan kelimeler, öğrencinin hedefi) ve bugün yapılacak tek somut adımı
+  söyler.
 - Reading'de okuma parça parça dinlenir: nefes almak için durmak okumayı yarıda kesmez;
   değerlendirme aynı mikrofona ikinci kez dokununca ya da bir süre susunca yapılır. Mikrofon izni
   ekran açılırken değil ilk mikrofon dokunuşunda istenir; izin yoksa ne yapılacağını söyleyen
@@ -113,7 +146,8 @@ numarasına ve tarihe çevrilir ([sürüm süreci](docs/surum-sureci.md)).
 - Yapay zekâ servisi yoğunken ya da bağlantı anlık koptuğunda istek kısa bir bekleyip kendiliğinden
   en çok iki kez yeniden denenir; hata yalnızca sorun sürerse görünür.
 - Yapay zekâ yanıtlarının uzunluğu çağrının ihtiyacına göre sınırlandı (sohbet 800, okuma
-  değerlendirmesi 600 token; önceki varsayılan 4096 idi).
+  ipucu 600, seans özeti 1000, okuma metni seviyeye göre 900–2000 token; önceki varsayılan 4096
+  idi).
 - Voice Studio'da uzun sohbetlerde yapay zekâya yalnızca son 20 mesaj gönderilir; ekranda ve
   kayıtta sohbetin tamamı durur. İpucu isteği de aynı sınırı kullanır.
 - Kelime ve video listesi 12 saniyede inmezse son indirilen liste gösterilir (önceden 30 saniye

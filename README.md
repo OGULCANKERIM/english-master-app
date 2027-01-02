@@ -8,13 +8,13 @@ Sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında, bütün dokümanlar�
 
 ## Özellikler
 
-- **Word Vault** – seviye / harf / kelime türüne göre filtrelenen, kaydırmalı ve resimli kelime kartları, sesli okuma ve quiz
+- **Word Vault** – seviye / harf / kelime türüne göre filtrelenen, kaydırmalı ve resimli kelime kartları, sesli okuma, quiz ve aralıklı tekrar edilen "Zorlandıklarım" destesi
 - **Cinematic Mode** – dikey kaydırmalı kısa video kesitleri
 - **Favorite Reels** – beğenilen videolar (cihazda kalıcı saklanır)
-- **Voice Studio** – Claude destekli sesli konuşma pratiği: 3 karakter, konu kütüphanesi, mesaj çevirisi, ipuçları ve kayıtlı sohbetler
-- **Reading Lounge** – seviyeye göre üretilen metni cümle cümle sesli okuma ve telaffuz puanı
+- **Voice Studio** – Claude destekli sesli konuşma pratiği: 3 karakter, konu kütüphanesi ve serbest konu, mesaj çevirisi, ipuçları, seans özeti ve kayıtlı sohbetler
+- **Reading Lounge** – seviyeye göre üretilen metni sesli okuma, okuma doğruluğu puanı ve anlama soruları
 - **Word Match** – İngilizce–Türkçe kelime eşleştirme oyunu
-- **Nova** – ana menüde ve öğrenme modüllerinde (kelime, quiz, eşleştirme, okuma, konuşmada konu seçimi) duruma göre kısa tavsiye veren yapay zekâ koçu
+- **Nova** – ana menüde ve öğrenme modüllerinde (kelime, quiz, eşleştirme, okuma, konuşmada konu seçimi) öğrencinin çalışma kaydına bakıp bugün yapılacak adımı söyleyen yapay zekâ koçu
 - **Temalar ve ayarlar** – 5 tema, sesli okuma perdesi ve hızı, Nova'nın dili, kopyalanabilir destek bilgisi (giriş gerektirmez)
 - **My Tutor / My Profile** – e-posta ve şifreyle hesap, öğrenci ve eğitmen profilleri, eğitmen seçme
 
