@@ -15,7 +15,9 @@ import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/konusma_tanima.dart';
 import '../core/seviye.dart';
+import '../hesap/hocama_gonder.dart';
 import '../hesap/ilerleme_servisi.dart';
+import '../hesap/mesaj_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 part 'speaking/konusma_verisi.dart';
@@ -35,12 +37,17 @@ const String ipucuGuvenlikKurali =
 // YAPAY ZEKA DESTEKLİ KONUŞMA PRATİĞİ (GERÇEKÇİ 5 FARKLI SES & 3 KARAKTER)
 // ==========================================
 class KonusmaPratigiEkrani extends StatefulWidget {
-  const KonusmaPratigiEkrani({super.key, this.konusmaTanima, this.claude});
+  const KonusmaPratigiEkrani({super.key, this.konusmaTanima, this.claude, this.hocaHedefiBul, this.hocaGonderici});
 
   /// Testlerde sahte bir konuşma tanıma nesnesi ve Claude servisi vermek içindir; verilmezse
   /// uygulamanın tekil nesneleri kullanılır.
   final stt.SpeechToText? konusmaTanima;
   final ClaudeServisi? claude;
+
+  /// Testlerde "Eğitmenime gönder" düğmesine sahte hedef ve sahte gönderici vermek içindir;
+  /// verilmezse giriş yapan öğrencinin seçili eğitmeni ve mesaj servisi kullanılır.
+  final HocaHedefiBulucu? hocaHedefiBul;
+  final MesajGonderici? hocaGonderici;
 
   @override
   State<KonusmaPratigiEkrani> createState() => _KonusmaPratigiEkraniState();
@@ -103,6 +110,37 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
   KayitliSohbet? _acikKayit;
   // Açık sohbetin en son saklanan geçmiş uzunluğu; yeni yanıt gelmediyse yeniden yazılmaz.
   int _saklananUzunluk = 0;
+
+  // "Eğitmenime gönder" düğmesinin hedefi (öğrencinin seçili eğitmeni). Ekran açılırken değil,
+  // ilk tur konuşulunca ve ekran başına bir kez aranır. Giriş yoksa, eğitmen seçilmemişse ya da
+  // hesap eğitmense null kalır ve düğme çizilmez.
+  HocaHedefi? _hocaHedefi;
+  bool _hocaHedefiArandi = false;
+  // Açık sohbeti eğitmene gönderirken tanıtan kimlik; tur sayısıyla birlikte "aynı sonuç"u belirler.
+  String _sohbetKimligi = '';
+  // Kayıtlı sohbetin kimliği: sohbet yan menüden yeniden açılınca aynı kimlikle sürer.
+  static final Expando<String> _kayitKimlikleri = Expando<String>();
+
+  static String _yeniSohbetKimligi() => 'voice-${DateTime.now().microsecondsSinceEpoch}';
+
+  /// Açık sohbette yanıt alınmış tur sayısı. Geçmiş açılış çiftiyle başlar; yanıtı beklenen son
+  /// mesaj sayılmaz.
+  int get _turSayisi => _sohbetGecmisi.length < 4 ? 0 : (_sohbetGecmisi.length - 2) ~/ 2;
+
+  Future<void> _hocaHedefiniAra() async {
+    if (_hocaHedefiArandi) return;
+    _hocaHedefiArandi = true;
+    HocaHedefi? hedef;
+    try {
+      hedef = await (widget.hocaHedefiBul ?? hocaHedefiniBul)();
+    } catch (e) {
+      // Profil okunamadı (bağlantı yok vb.): sonraki turda yeniden denenir.
+      debugPrint("Eğitmen bilgisi okunamadı: $e");
+      _hocaHedefiArandi = false;
+    }
+    if (!mounted || hedef == null) return;
+    setState(() => _hocaHedefi = hedef);
+  }
 
   final List<String> _seviyeler = ["A1", "A2", "B1", "B2", "C1", "C2"];
   String _seciliSeviye = "A2";
@@ -217,6 +255,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       _kayitliSohbetler.add(kayit);
     }
     _acikKayit = kayit;
+    _kayitKimlikleri[kayit] = _sohbetKimligi;
     _saklananUzunluk = kayit.gecmis.length;
     _sohbetleriKaydet();
   }
@@ -239,6 +278,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     // Yeni sohbetin henüz kaydı yoktur.
     _acikKayit = null;
     _saklananUzunluk = 0;
+    _sohbetKimligi = _yeniSohbetKimligi();
 
     _altaYapisik = true;
     setState(() {
@@ -262,6 +302,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
     _kayitliSohbetler.add(kayit);
     _acikKayit = kayit;
+    _sohbetKimligi = _kayitKimlikleri[kayit] ??= _yeniSohbetKimligi();
     _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
@@ -291,6 +332,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
         ..addAll(kayit.gecmis.map((m) => Map<String, dynamic>.from(m)));
     });
     _sohbetleriKaydet();
+    // Daha önce konuşulmuş sohbet eğitmene gönderilebilir.
+    if (_turSayisi >= 1) unawaited(_hocaHedefiniAra());
     // Sohbet son mesajından açılır.
     _altaKaydir(zorla: true, aninda: true);
     Navigator.pop(context);
@@ -471,6 +514,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       IlerlemeServisi.varsayilan.konusmaTuru(yeniSohbet: _sohbetGecmisi.length == 4);
       // Uygulama kapanırsa konuşma kaybolmasın diye her yanıttan sonra saklanır.
       _acikSohbetiSakla();
+      unawaited(_hocaHedefiniAra());
       // Kullanıcı bu arada konu ekranına döndüyse ya da uygulama arka plandaysa yanıt
       // seslendirilmez; sohbette yazılı durur.
       if (_onPlanda && !_konuSecimEkraninda) _sesliOku(metin);

@@ -12,6 +12,8 @@ import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/dikte.dart';
 import 'package:yeni_english/core/konusma_istemi.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/hesap_servisi.dart';
+import 'package:yeni_english/hesap/hocama_gonder.dart';
 import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/speaking_modulu.dart';
 
@@ -771,6 +773,260 @@ void main() {
       await yazVeGonder(tester, 'I like football.');
       expect(find.text(ClaudeServisi.anahtarYokMesaji), findsNWidgets(2));
       expect(ilerleme.ozet.value.bosMu, isTrue);
+    });
+  });
+
+  group('eğitmenime gönder', () {
+    late List<String> giden;
+    late int hedefAramasi;
+    Future<void> kaydet({required String ogrenciId, required String egitmenId, required String metin}) async {
+      giden.add('$ogrenciId|$egitmenId|$metin');
+    }
+
+    HocaHedefiBulucu profille(Map<String, dynamic> veri, {String uid = 'o1'}) => () async {
+          hedefAramasi++;
+          return hocaHedefi(Kullanici.belgeden(uid, veri));
+        };
+    final ogrenci = <String, dynamic>{'rol': 'ogrenci', 'egitmenId': 'e1'};
+
+    setUp(() {
+      giden = [];
+      hedefAramasi = 0;
+      hocamaGonderBelleginiSifirla();
+      IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false);
+    });
+
+    ClaudeServisi yanitlayanClaude() => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((_) async => http.Response.bytes(
+                utf8.encode(jsonEncode({
+                  'content': [
+                    {'type': 'text', 'text': 'Sounds good.'}
+                  ]
+                })),
+                200,
+                headers: {'content-type': 'application/json'},
+              )),
+        );
+
+    Future<void> ac(
+      WidgetTester tester, {
+      HocaHedefiBulucu? hedefBul,
+      bool anahtarVar = true,
+      Size boyut = const Size(1080, 2400),
+    }) async {
+      tester.view.physicalSize = boyut;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppThemes.themes[1],
+        home: KonusmaPratigiEkrani(
+          claude: anahtarVar ? yanitlayanClaude() : null,
+          hocaHedefiBul: hedefBul,
+          hocaGonderici: kaydet,
+        ),
+      ));
+      await bekle(tester);
+    }
+
+    // Şerit çizilince ekranda iki gönder simgesi olur; yazı çubuğundaki en alttadır.
+    Future<void> yazVeGonder(WidgetTester tester, String mesaj) async {
+      await tester.enterText(find.byType(TextField), mesaj);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded).last);
+      await bekle(tester);
+    }
+
+    final dugme = find.widgetWithText(OutlinedButton, 'Eğitmenime gönder');
+    final gonderildi = find.widgetWithText(OutlinedButton, 'Eğitmenine gönderildi');
+
+    testWidgets('giriş yokken (Firebase yok) tur konuşulsa da düğme çizilmez', (tester) async {
+      await ac(tester);
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      expect(find.text('Sounds good.'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+    });
+
+    testWidgets('eğitmen seçilmemişse ya da hesap eğitmense düğme çizilmez', (tester) async {
+      final bulucular = [
+        profille({'rol': 'ogrenci'}),
+        profille({'rol': 'egitmen', 'egitmenId': 'e2'}, uid: 'e1'),
+      ];
+      for (final bulucu in bulucular) {
+        await ac(tester, hedefBul: bulucu);
+        await konuSec(tester, 'Small Talk');
+        await yazVeGonder(tester, 'I like football.');
+        expect(find.text('Sounds good.'), findsOneWidget);
+        expect(find.byType(OutlinedButton), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await bekle(tester);
+      }
+      expect(hedefAramasi, 2);
+      expect(giden, isEmpty);
+    });
+
+    testWidgets('tur konuşulmadan düğme çizilmez ve eğitmen aranmaz; yanıtsız mesaj tur sayılmaz', (tester) async {
+      // Anahtar yok: istek gitmez, hata balonu gelir.
+      await ac(tester, hedefBul: profille(ogrenci), anahtarVar: false);
+      await konuSec(tester, 'Small Talk');
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(hedefAramasi, 0, reason: 'sohbet açılırken profil okunmaz');
+
+      await yazVeGonder(tester, 'I like football.');
+      expect(find.text(ClaudeServisi.anahtarYokMesaji), findsNWidgets(2));
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(hedefAramasi, 0);
+    });
+
+    testWidgets('onaydan sonra yalnızca konu, tur sayısı ve seviye gider; sohbet içeriği gitmez', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      expect(dugme, findsOneWidget);
+
+      await tester.tap(dugme);
+      await bekle(tester);
+      const mesaj = "Voice Studio'da konuşma pratiği yaptım. Konu: Small Talk. 1 tur konuştum. Seviye: A2.";
+      expect(find.text('Eğitmenine gönderilsin mi?'), findsOneWidget);
+      expect(find.text(mesaj), findsOneWidget);
+      expect(giden, isEmpty, reason: 'onaydan önce gönderilmez');
+
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, ['o1|e1|$mesaj']);
+      final String gidenKucuk = giden.single.toLowerCase();
+      expect(gidenKucuk, isNot(contains('football')));
+      expect(gidenKucuk, isNot(contains('sounds good')));
+      expect(gidenKucuk, isNot(contains("let's talk")));
+
+      // Aynı özet ikinci kez gönderilemez.
+      expect(gonderildi, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(gonderildi).onPressed, isNull);
+      await tester.tap(gonderildi, warnIfMissed: false);
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      await tester.pump(const Duration(seconds: 5));
+
+      // Sohbet sürünce yeni tur sayısı yeni bir özettir.
+      await yazVeGonder(tester, 'And tennis.');
+      expect(gonderildi, findsNothing);
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden.last, "o1|e1|Voice Studio'da konuşma pratiği yaptım. Konu: Small Talk. 2 tur konuştum. Seviye: A2.");
+      expect(hedefAramasi, 1, reason: 'eğitmen ekran başına bir kez aranır');
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('konu ekranında şerit yoktur; yeni sohbet sıfır turla başlar', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      expect(dugme, findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      expect(find.text('Discovery'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+
+      await konuSec(tester, 'Friendship Dynamics');
+      expect(find.byType(OutlinedButton), findsNothing, reason: 'yeni sohbette henüz tur yok');
+    });
+
+    testWidgets('gönderilen sohbet yan menüden yeniden açılınca aynı özet yeniden gönderilemez', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      await tester.pump(const Duration(seconds: 5));
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await bekle(tester);
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Small Talk')));
+      await bekle(tester);
+
+      expect(find.text('Topic:'), findsOneWidget);
+      expect(gonderildi, findsOneWidget);
+      expect(dugme, findsNothing);
+      expect(giden, hasLength(1));
+    });
+
+    testWidgets('önceki oturumdan kalan sohbet açılınca tur sayısı geçmişten hesaplanır', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'konusmaKayitlari': jsonEncode([
+          {
+            'konu': 'Party Stories',
+            'mod': 'classic',
+            'seviye': 'B1',
+            'sistem': 'x',
+            'mesajlar': <Map<String, String>>[],
+            'gecmis': [
+              {'role': 'user', 'content': "Hi! Let's start our conversation about 'Party Stories'."},
+              {'role': 'assistant', 'content': 'Tell me about a party.'},
+              {'role': 'user', 'content': 'I went to a birthday party.'},
+              {'role': 'assistant', 'content': 'Nice! Who was there?'},
+              {'role': 'user', 'content': 'My cousins.'},
+              {'role': 'assistant', 'content': 'Great!'},
+            ],
+          }
+        ]),
+      });
+      await ac(tester, hedefBul: profille(ogrenci));
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.text('Party Stories'));
+      await bekle(tester);
+
+      await tester.tap(dugme);
+      await bekle(tester);
+      const mesaj = "Voice Studio'da konuşma pratiği yaptım. Konu: Party Stories. 2 tur konuştum. Seviye: B1.";
+      expect(find.text(mesaj), findsOneWidget);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, ['o1|e1|$mesaj']);
+      expect(giden.single, isNot(contains('birthday')));
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('küçük ekranda (360x640) şerit taşmaz; başlık ve yazı çubuğu yerinde kalır', (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci), boyut: const Size(720, 1280));
+      // Test yazı tipinde her harf kare olduğu için konu ekranının başlık satırı bu genişlikte
+      // 0,8 piksel taşar (şeritten bağımsız); o bildirim burada alınır, sonrası sohbet ekranıdır.
+      expect(tester.takeException(), isFlutterError);
+      await konuSec(tester, 'Small Talk');
+      expect(tester.takeException(), isNull);
+      final double oncekiCubuk = tester.getRect(find.byType(TextField)).top;
+      await yazVeGonder(tester, 'I like football.');
+      expect(tester.takeException(), isNull);
+
+      final kutu = tester.getRect(dugme);
+      expect(kutu.left, greaterThanOrEqualTo(0));
+      expect(kutu.right, lessThanOrEqualTo(360));
+      // Şerit başlığın altında, mesaj listesinin üstündedir.
+      expect(kutu.top, greaterThanOrEqualTo(tester.getRect(find.text('Small Talk')).bottom));
+      expect(kutu.bottom, lessThanOrEqualTo(tester.getRect(find.byType(ListView)).top));
+      // Yazı çubuğu yerinden oynamaz, mesaj listesine yer kalır.
+      expect(tester.getRect(find.byType(TextField)).top, oncekiCubuk);
+      expect(tester.getRect(find.byType(ListView)).height, greaterThan(250));
+
+      await tester.tap(dugme);
+      await bekle(tester);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      expect(tester.getRect(gonderildi).right, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
     });
   });
 }
