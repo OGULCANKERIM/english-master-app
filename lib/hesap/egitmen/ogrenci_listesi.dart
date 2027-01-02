@@ -125,7 +125,7 @@ String sonCalismaSatiri(Ilerleme ozet, DateTime simdi) =>
 /// Hiç öğrenci yokken eğitmene ne yapacağını söyleyen açıklama.
 const String ogrenciYokAciklamasi =
     'Henüz seni seçen öğrenci yok.\n'
-    'Öğrencilerin uygulamada hesap açıp giriş yapsın, sonra Profilim ya da ana menüdeki '
+    'Öğrencilerin uygulamada hesap açıp giriş yapsın, sonra ana menüdeki '
     '"My Tutor" kartından seni eğitmen olarak seçsin. Seçen öğrenci burada görünür; ona mesaj '
     'yazabilir, çalışmasını izleyebilirsin.';
 

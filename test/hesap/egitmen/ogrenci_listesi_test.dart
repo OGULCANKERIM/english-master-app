@@ -337,7 +337,7 @@ void main() {
       await yayinla(tester, const []);
       expect(find.text('Öğrencilerim (0)'), findsOneWidget);
       expect(find.text(ogrenciYokAciklamasi), findsOneWidget);
-      expect(ogrenciYokAciklamasi, contains('Profilim'));
+      expect(ogrenciYokAciklamasi, contains('My Tutor'));
       expect(ogrenciYokAciklamasi, contains('seni eğitmen olarak seçsin'));
       expect(herkeseDugmesi(tester).onPressed, isNull);
       expect(find.byType(OgrenciKarti), findsNothing);

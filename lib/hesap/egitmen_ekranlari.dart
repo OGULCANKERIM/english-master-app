@@ -104,7 +104,7 @@ class EgitmenListesiEkrani extends StatelessWidget {
   Future<void> _profiliAc(BuildContext context, Kullanici egitmen) async {
     final gezgin = Navigator.of(context);
     final secildi = await gezgin.push<bool>(
-      _sayfa(EgitmenProfilEkrani(egitmen: egitmen, seciliMi: egitmen.uid == seciliId)),
+      _sayfa(EgitmenProfilEkrani(egitmen: egitmen, seciliMi: egitmen.uid == seciliId, baskaEgitmenVar: seciliId != null && egitmen.uid != seciliId)),
     );
     if (secildi == true && secinceKapat && gezgin.canPop()) gezgin.pop();
   }
@@ -293,10 +293,13 @@ class _Etiketler extends StatelessWidget {
 // ==========================================
 
 class EgitmenProfilEkrani extends StatefulWidget {
-  const EgitmenProfilEkrani({super.key, required this.egitmen, this.seciliMi = false});
+  const EgitmenProfilEkrani({super.key, required this.egitmen, this.seciliMi = false, this.baskaEgitmenVar = false});
 
   final Kullanici egitmen;
   final bool seciliMi;
+
+  /// Öğrencinin şu an başka bir eğitmeni varsa true; seçmeden önce onay istenir.
+  final bool baskaEgitmenVar;
 
   @override
   State<EgitmenProfilEkrani> createState() => _EgitmenProfilEkraniState();
@@ -308,6 +311,11 @@ class _EgitmenProfilEkraniState extends State<EgitmenProfilEkrani> {
   Future<void> _sec() async {
     if (_mesgul) return;
     final gezgin = Navigator.of(context);
+    // Eğitmen değişince eski sohbete yazılamaz; öğrenci bunu bilerek onaylasın.
+    if (widget.baskaEgitmenVar) {
+      final onay = await egitmenDegisimOnayiIste(context, yeniAd: widget.egitmen.ad);
+      if (!onay || !mounted) return;
+    }
     setState(() => _mesgul = true);
     try {
       await HesapServisi.egitmenSec(widget.egitmen.uid);
@@ -379,17 +387,7 @@ class _SeciliEgitmenEkraniState extends State<_SeciliEgitmenEkrani> {
 
   Future<void> _birak() async {
     if (_birakiliyor) return;
-    final onay = await showDialog<bool>(
-      context: context,
-      builder: (diyalog) => AlertDialog(
-        title: const Text('Eğitmeni bırak'),
-        content: const Text('Eğitmenini bırakmak istediğine emin misin? İstediğin zaman yeniden seçebilirsin.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(diyalog).pop(false), child: const Text('Vazgeç')),
-          TextButton(onPressed: () => Navigator.of(diyalog).pop(true), child: const Text('Bırak')),
-        ],
-      ),
-    );
+    final onay = await egitmenDegisimOnayiIste(context);
     if (onay != true || !mounted) return;
     setState(() => _birakiliyor = true);
     try {

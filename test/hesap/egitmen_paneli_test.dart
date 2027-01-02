@@ -105,4 +105,39 @@ void main() {
     expect(find.textContaining('Henüz öğrenci eklemedin'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('Eğitmen değiştirme onayı', () {
+    Future<void> ac(WidgetTester tester, {required bool baskaEgitmenVar}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EgitmenProfilEkrani(egitmen: kisi('e2', 'Ayşe Hoca', rol: rolEgitmen), baskaEgitmenVar: baskaEgitmenVar),
+        ),
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Bu eğitmeni seç'));
+      await tester.tap(find.text('Bu eğitmeni seç'));
+      await tester.pump();
+    }
+
+    testWidgets('başka eğitmeni olan öğrenci seçmeden önce uyarılır', (tester) async {
+      await ac(tester, baskaEgitmenVar: true);
+
+      expect(find.text('Eğitmeni değiştir'), findsOneWidget);
+      expect(find.textContaining('sohbetin kapanır'), findsOneWidget);
+      expect(find.textContaining('Ayşe Hoca ilerleme özetini görür'), findsOneWidget);
+
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+      // Vazgeçince seçim başlamaz; düğme yerinde ve ekran açık kalır.
+      expect(find.text('Eğitmeni değiştir'), findsNothing);
+      expect(find.text('Bu eğitmeni seç'), findsOneWidget);
+    });
+
+    testWidgets('eğitmeni olmayan öğrenciye onay sorulmaz', (tester) async {
+      await ac(tester, baskaEgitmenVar: false);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Eğitmeni değiştir'), findsNothing);
+    });
+  });
 }
