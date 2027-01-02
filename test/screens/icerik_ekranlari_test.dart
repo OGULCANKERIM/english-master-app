@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/icerik_onbellek.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/hesap/ilerleme_servisi.dart';
+import 'package:yeni_english/hesap/tekrar_servisi.dart';
 import 'package:yeni_english/screens/eslestirme_modulu.dart';
 import 'package:yeni_english/screens/kelime_modulu.dart';
 import 'package:yeni_english/screens/reels_modulu.dart';
@@ -345,6 +346,130 @@ void main() {
       expect(ilerleme.ozet.value.sonTur, 'eslestirme');
       // Yeni masa kurulsun; bekleyen zamanlayıcı kalmasın.
       await bekle(tester, 2000);
+    });
+  });
+
+  group('zor kelimeler', () {
+    late TekrarServisi tekrar;
+    DateTime simdi = DateTime(2027, 1, 20, 15);
+
+    setUp(() {
+      simdi = DateTime(2027, 1, 20, 15);
+      IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false);
+      tekrar = TekrarServisi.varsayilan = TekrarServisi(uidOku: () => null, saat: () => simdi);
+    });
+
+    /// Üstteki kartta yazan kelime.
+    String ustKart(WidgetTester tester) => tester
+        .widgetList<Text>(find.descendant(of: find.byType(Dismissible), matching: find.byType(Text)))
+        .map((t) => t.data ?? '')
+        .firstWhere((m) => m.startsWith('word'));
+
+    testWidgets('Word Vault: aşağı kaydırılan kelime desteye girer, yukarı kaydırılan girmez', (tester) async {
+      agVar = true;
+      govde = kelimeler(6);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      final bilinmeyen = ustKart(tester);
+      await tester.fling(find.byType(Dismissible), const Offset(0, 900), 3000);
+      await bekle(tester);
+      final bilinen = ustKart(tester);
+      await tester.fling(find.byType(Dismissible), const Offset(0, -900), 3000);
+      await bekle(tester);
+      await tekrar.bosalt();
+
+      expect(tekrar.deste.value.icinde(bilinmeyen), isTrue);
+      expect(tekrar.deste.value.icinde(bilinen), isFalse);
+      expect(tekrar.deste.value.sayi, 1);
+    });
+
+    testWidgets('Word Vault: tekrarı gelen kelime destenin başında gelir ve bunu söyler; bilinince kutusu ilerler', (tester) async {
+      tekrar.bilemedi('word4');
+      await tekrar.bosalt();
+      simdi = simdi.add(const Duration(days: 1));
+      agVar = true;
+      govde = kelimeler(6);
+      await ac(tester, const SeviyeliKelimeEkrani());
+
+      expect(ustKart(tester), 'word4');
+      expect(find.textContaining('Tekrar zamanı'), findsOneWidget);
+      expect(find.text('0 / 6 Learned'), findsOneWidget, reason: 'kelime destede iki kez yer almaz');
+
+      await tester.fling(find.byType(Dismissible), const Offset(0, -900), 3000);
+      await bekle(tester);
+      await tekrar.bosalt();
+      expect(tekrar.deste.value.kayit('word4')!.kutu, 2);
+      expect(find.textContaining('Tekrar zamanı'), findsNothing);
+    });
+
+    testWidgets('Word Vault: tekrarı yarın gelecek kelime bugün öne alınmaz', (tester) async {
+      tekrar.bilemedi('word4');
+      await tekrar.bosalt();
+      agVar = true;
+      govde = kelimeler(6);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(find.textContaining('Tekrar zamanı'), findsNothing);
+    });
+
+    testWidgets('Word Vault: "Zorlandıklarım" süzgeci yalnızca zor kelimeleri getirir; yeniden dokununca hepsi döner', (tester) async {
+      tekrar.bilemedi('word2');
+      tekrar.bilemedi('word5');
+      await tekrar.bosalt();
+      agVar = true;
+      // Zor kelimelerden biri başka seviyede: süzgeç seviyeye bakmaz.
+      govde = kelimeler(6).replaceFirst('"word5","tr":"anlam5","type":"n","lvl":"A1"', '"word5","tr":"anlam5","type":"n","lvl":"B2"');
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(find.text('0 / 5 Learned'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      expect(find.text('2 kelime · bugün tekrar: 0'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('zorlandiklarim')));
+      await bekle(tester);
+
+      expect(find.text('Zorlandıklarım'), findsOneWidget);
+      expect(find.text('0 / 2 Learned'), findsOneWidget);
+      expect(['word2', 'word5'], contains(ustKart(tester)));
+
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.byKey(const ValueKey('zorlandiklarim')));
+      await bekle(tester);
+      expect(find.text('Mastery Progress'), findsOneWidget);
+      expect(find.text('0 / 5 Learned'), findsOneWidget);
+    });
+
+    testWidgets('Word Vault: zor kelime yokken süzgeç boş ekranı açıklar ve geri dönüş düğmesi verir', (tester) async {
+      agVar = true;
+      govde = kelimeler(6);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      expect(find.text('Henüz zorlandığın kelime yok'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('zorlandiklarim')));
+      await bekle(tester);
+
+      expect(find.text('Zorlandığın kelime yok'), findsOneWidget);
+      expect(find.text('Amazing!'), findsNothing);
+      await tester.tap(find.text('Bütün kelimelere dön'));
+      await bekle(tester);
+      expect(find.text('0 / 6 Learned'), findsOneWidget);
+    });
+
+    testWidgets('Word Match: zorlanılan kelimelerden ikisi her masada yer alır', (tester) async {
+      tekrar.bilemedi('word30');
+      tekrar.bilemedi('word31');
+      tekrar.bilemedi('word32');
+      await tekrar.bosalt();
+      agVar = true;
+      govde = kelimeler(40);
+      await ac(tester, const EslestirmeModulu());
+      final state = tester.state(find.byType(EslestirmeModulu)) as dynamic;
+      final List<String> masa = [
+        for (final kart in state.boardCards as List) (kart as MatchCardModel).text,
+      ];
+      final zorSayisi = masa.where((m) => ['word30', 'word31', 'word32'].contains(m)).length;
+      expect(zorSayisi, 2);
+      expect(masa, hasLength(9));
     });
   });
 }

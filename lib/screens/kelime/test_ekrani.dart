@@ -7,8 +7,10 @@ import '../../core/globals.dart';
 import '../../hesap/hocama_gonder.dart';
 import '../../hesap/ilerleme_servisi.dart';
 import '../../hesap/mesaj_servisi.dart';
+import '../../hesap/tekrar_servisi.dart';
 import '../../services/ai_coach_system.dart';
 import 'kelime_basligi.dart';
+import 'test_mantigi.dart';
 
 // ==========================================
 // TEST / QUIZ EKRANI
@@ -35,47 +37,98 @@ class _TestEkraniState extends State<TestEkrani> {
 
   int soruIndex = 0; int puan = 0; dynamic dogruKelime; List<String> secenekler = []; bool cevapSecildi = false; String secilenCevap = "";
 
+  // Bu turda yanlış yanıtlanan sorular; sonuç penceresinde doğrusuyla listelenir ve yeniden sorulabilir.
+  final List<TestYanlisi> _yanlislar = [];
+  // "Yanlışlarımı tekrar sor" turu mu: bu tur ilerlemeye test olarak yazılmaz ve eğitmene gönderilmez.
+  bool _tekrarTuru = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Zorlanılan kelimeler teste öncelikle girer; deste telefondan bir kez yüklenir.
+    TekrarServisi.varsayilan.yukle();
+  }
+
   void testiBaslat() {
-    testKelimeleri = widget.tumKelimeler.where((k) => alan(k, "lvl") == seciliSeviye && alan(k, "ing").isNotEmpty && alan(k, "tr").isNotEmpty).toList();
-    if (testKelimeleri.length < 4) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Yeterli kelime yok!"))); return; }
-    testKelimeleri.shuffle(); setState(() { testDevamEdiyor = true; soruIndex = 0; puan = 0; }); yeniSoruHazirla();
+    final deste = TekrarServisi.varsayilan.deste.value;
+    final List<dynamic> secilen = testKelimeleriniSec(widget.tumKelimeler, seviye: seciliSeviye, oncelikli: deste.hepsi(TekrarServisi.varsayilan.bugun));
+    if (secilen.length < 4) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Yeterli kelime yok!"))); return; }
+    _turuBaslat(secilen, tekrar: false);
+  }
+
+  void _turuBaslat(List<dynamic> kelimeler, {required bool tekrar}) {
+    testKelimeleri = kelimeler; _yanlislar.clear();
+    setState(() { _tekrarTuru = tekrar; testDevamEdiyor = true; soruIndex = 0; puan = 0; }); yeniSoruHazirla();
   }
 
   void yeniSoruHazirla() {
-    if (soruIndex >= 10 || soruIndex >= testKelimeleri.length) { _sonucuGoster(); return; }
+    if (soruIndex >= testSoruSayisi || soruIndex >= testKelimeleri.length) { _sonucuGoster(); return; }
     cevapSecildi = false; secilenCevap = ""; dogruKelime = testKelimeleri[soruIndex];
-    List<String> havuz = widget.tumKelimeler.where((k) => alan(k, "tr").isNotEmpty && alan(k, "tr") != alan(dogruKelime, "tr")).map((k) => alan(k, "tr")).toSet().toList();
-    havuz.shuffle(); secenekler = [alan(dogruKelime, "tr")]; secenekler.addAll(havuz.take(3)); secenekler.shuffle(); setState(() {});
+    secenekler = [alan(dogruKelime, "tr"), ...celdiricileriSec(dogruKelime, widget.tumKelimeler)]; secenekler.shuffle(); setState(() {});
   }
 
   Future<void> _sonucuGoster() async {
-    // İlerleme özeti: yalnızca puan, soru sayısı ve seviye kaydedilir.
     final int dogru = puan;
-    final int toplam = min(10, testKelimeleri.length);
+    final int toplam = min(testSoruSayisi, testKelimeleri.length);
     final String seviye = seciliSeviye;
-    IlerlemeServisi.varsayilan.testBitti(puan: dogru, toplam: toplam, seviye: seviye);
+    final bool tekrar = _tekrarTuru;
+    final List<TestYanlisi> yanlislar = List.of(_yanlislar);
+    // İlerleme özeti: yalnızca puan, soru sayısı ve seviye kaydedilir. Yanlışların tekrar turu ayrı
+    // bir test sayılmaz (son test puanını ezmesin).
+    if (!tekrar) IlerlemeServisi.varsayilan.testBitti(puan: dogru, toplam: toplam, seviye: seviye);
     // Bu teste özgü kimlik: aynı sonuç eğitmene ikinci kez gönderilemez.
     final String sonucKimligi = 'kelime-testi-${DateTime.now().microsecondsSinceEpoch}';
-    await showDialog<void>(context: context, barrierDismissible: false, builder: (ctx) {
+    final bool? tekrarSor = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) {
+          final Color? yazi = Theme.of(context).textTheme.bodyLarge?.color;
           // Gönderim bildirimi (başarı, "sırada", hata) pencerenin karartmasının altında kalmasın diye
           // pencere kendi bildirim alanıyla sarılır: SnackBar pencerenin üstünde, ekranın altında çıkar.
           return ScaffoldMessenger(child: Scaffold(key: const ValueKey('test-sonucu-bildirim-alani'), backgroundColor: Colors.transparent, body: AlertDialog(backgroundColor: Theme.of(context).cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: Text("Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color)),
-            content: Text("Your Score: $dogru / $toplam", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
+            title: Text(tekrar ? "Tekrar bitti" : "Test Finished! 🎉", textAlign: TextAlign.center, style: TextStyle(color: yazi)),
+            // Yanlışlar doğrusuyla listelenir; liste uzunsa pencerenin içinde kayar.
+            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text("Your Score: $dogru / $toplam", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary), textAlign: TextAlign.center),
+              if (yanlislar.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text("Yanlışların", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: yazi?.withValues(alpha: 0.7))),
+                const SizedBox(height: 6),
+                for (final TestYanlisi yanlis in yanlislar)
+                  Padding(key: ValueKey('test-yanlisi-${alan(yanlis.kelime, "ing")}'), padding: const EdgeInsets.symmetric(vertical: 4), child: Text.rich(TextSpan(style: TextStyle(fontSize: 15, color: yazi, height: 1.3), children: [
+                    TextSpan(text: alan(yanlis.kelime, "ing"), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const TextSpan(text: " = "),
+                    TextSpan(text: alan(yanlis.kelime, "tr"), style: TextStyle(color: Colors.green.shade600, fontWeight: FontWeight.w600)),
+                    TextSpan(text: "\nSenin yanıtın: ${yanlis.verilen}", style: TextStyle(fontSize: 13, color: Colors.red.shade400)),
+                  ]))),
+                const SizedBox(height: 6),
+                Text("Bu kelimeler \"Zorlandıklarım\" listene eklendi; Word Vault'ta yeniden karşına çıkacak.", style: TextStyle(fontSize: 12, color: yazi?.withValues(alpha: 0.6))),
+              ],
+            ])),
             // Düğme giriş yoksa, eğitmen seçilmemişse ya da hesap eğitmense hiç çizilmez. Yalnızca
             // doğru sayısı, soru sayısı ve seviye gider. Dar ekranda düğmeler alt alta dizilir.
             actions: [
-              HocamaGonderDugmesi(sonucKimligi: sonucKimligi, metinUret: () => kelimeTestiMesaji(dogru: dogru, toplam: toplam, seviye: seviye), hedefBul: widget.hocaHedefiBul ?? hocaHedefiniBul, gonderici: widget.hocaGonderici),
+              if (yanlislar.isNotEmpty) TextButton(child: Text("Yanlışlarımı tekrar sor", style: TextStyle(color: Theme.of(context).colorScheme.secondary, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop(true)),
+              if (!tekrar) HocamaGonderDugmesi(sonucKimligi: sonucKimligi, metinUret: () => kelimeTestiMesaji(dogru: dogru, toplam: toplam, seviye: seviye), hedefBul: widget.hocaHedefiBul ?? hocaHedefiniBul, gonderici: widget.hocaGonderici),
               TextButton(child: Text("Close", style: TextStyle(color: Theme.of(context).primaryColor, fontSize: 16)), onPressed: () => Navigator.of(ctx).pop()),
             ]
           )));
         });
+    if (!mounted) return;
+    if (tekrarSor == true && yanlislar.isNotEmpty) {
+      // Yalnızca yanlış yanıtlanan kelimeler, karışık sırayla yeniden sorulur.
+      _turuBaslat([for (final TestYanlisi yanlis in yanlislar) yanlis.kelime]..shuffle(), tekrar: true);
+      return;
+    }
     // Pencere telefonun geri tuşuyla kapansa da giriş ekranına dönülür.
-    if (mounted) setState(() => testDevamEdiyor = false);
+    setState(() => testDevamEdiyor = false);
   }
 
   void cevapKontrol(String cevap) {
-    if (cevapSecildi) return; setState(() { cevapSecildi = true; secilenCevap = cevap; if (cevap == alan(dogruKelime, "tr")) puan++; });
+    if (cevapSecildi) return;
+    final bool dogruMu = cevap == alan(dogruKelime, "tr");
+    setState(() { cevapSecildi = true; secilenCevap = cevap; if (dogruMu) puan++; });
+    // Yanlış yanıtlanan kelime "Zorlandıklarım" destesine girer (ya da 1. kutuya döner); doğru
+    // yanıtlanan kelime destedeyse ve tekrarı geldiyse bir üst kutuya çıkar.
+    final String ing = alan(dogruKelime, "ing");
+    if (dogruMu) { TekrarServisi.varsayilan.bildi(ing); } else { _yanlislar.add((kelime: dogruKelime, verilen: cevap)); TekrarServisi.varsayilan.bilemedi(ing); }
     Future.delayed(const Duration(milliseconds: 1500), () { if (mounted) { setState(() { soruIndex++; }); yeniSoruHazirla(); } });
   }
 
@@ -99,7 +152,7 @@ class _TestEkraniState extends State<TestEkrani> {
   }
 
   Widget _soruEkrani(ThemeData theme, bool isDark) {
-    final int toplam = min(10, testKelimeleri.length);
+    final int toplam = min(testSoruSayisi, testKelimeleri.length);
     return LayoutBuilder(builder: (context, kutu) {
       // Kısa ekranda boşluklar küçülür; dört şık kaydırmadan ekrana sığar.
       final bool kisa = kutu.maxHeight < 700;

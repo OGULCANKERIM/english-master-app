@@ -137,7 +137,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("Mastery Progress", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6), fontSize: 13, fontWeight: FontWeight.bold)),
+              Text(zorModu ? "Zorlandıklarım" : "Mastery Progress", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6), fontSize: 13, fontWeight: FontWeight.bold)),
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 500),
                 style: TextStyle(color: aktifAuraRengi, fontSize: 13, fontWeight: FontWeight.bold),
@@ -149,7 +149,16 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: aktifAuraRengi.withValues(alpha: 0.1), valueColor: AlwaysStoppedAnimation<Color>(aktifAuraRengi)),
-          )
+          ),
+          // Üstteki kart bugün tekrarı gelen bir zor kelimeyse bunu söyler.
+          if (kelimeDestesi.isNotEmpty && _tekrariGelenler.contains(TekrarDestesi.anahtar(alan(kelimeDestesi[0], "ing"))))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.replay_rounded, size: 16, color: theme.colorScheme.secondary), const SizedBox(width: 6),
+                Flexible(child: Text("Tekrar zamanı: bu kelimede daha önce zorlandın", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: theme.colorScheme.secondary, fontSize: 12, fontWeight: FontWeight.w600))),
+              ]),
+            ),
         ],
       ),
     );
@@ -186,7 +195,7 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
       children: [
         Icon(Icons.emoji_events_rounded, size: 120, color: Colors.amber.shade400), const SizedBox(height: 20),
         Text("Amazing!", style: GoogleFonts.poppins(fontSize: 40, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color)), const SizedBox(height: 10),
-        Text("You mastered $seciliSeviye level words for this session.", textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6))), const SizedBox(height: 40),
+        Text(zorModu ? "Zorlandığın kelimeleri bu oturumda bitirdin." : "You mastered $seciliSeviye level words for this session.", textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6))), const SizedBox(height: 40),
         ElevatedButton.icon(
           onPressed: () { _desteyiHazirla(); }, icon: const Icon(Icons.refresh_rounded), label: const Text("Study Again", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           style: ElevatedButton.styleFrom(backgroundColor: theme.primaryColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)))
@@ -197,6 +206,24 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
 
   /// Seçili seviye, tür ve harfe uyan kelime yokken gösterilir (tebrik ekranı değil).
   Widget _buildBosSuzgecEkrani(ThemeData theme) {
+    if (zorModu) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sentiment_satisfied_alt_rounded, size: 90, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.4)), const SizedBox(height: 20),
+            Text("Zorlandığın kelime yok", textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: theme.textTheme.bodyLarge?.color)), const SizedBox(height: 10),
+            Text("Bir kartı aşağı kaydırdığında ya da testte yanlış yaptığında kelime buraya eklenir ve aralıklı olarak yeniden sorulur.", textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6))),
+            const SizedBox(height: 30),
+            ElevatedButton.icon(
+              onPressed: () { _yenile(() { zorModu = false; }); _desteyiHazirla(); }, icon: const Icon(Icons.style_rounded), label: const Text("Bütün kelimelere dön", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(backgroundColor: theme.primaryColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)))
+            ),
+          ],
+        ),
+      );
+    }
     final bool suzgecVar = seciliTur != "All" || seciliHarf != "All";
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 30),
@@ -283,6 +310,21 @@ extension _KelimePanelleri on _SeviyeliKelimeEkraniState {
             leading: Icon(Icons.refresh, color: theme.primaryColor, size: 28),
             title: Text("Refresh Cards", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
             onTap: () { Navigator.pop(context); kelimeleriGetir(); }
+          ),
+          // Zorlandıklarım: aşağı kaydırılan ve testte yanlış yapılan kelimeler. Açıkken deste yalnızca
+          // bu kelimelerden kurulur (tekrarı gelenler önde); yeniden dokununca bütün kelimelere dönülür.
+          ValueListenableBuilder<TekrarDestesi>(
+            valueListenable: TekrarServisi.varsayilan.deste,
+            builder: (context, zorlar, _) {
+              final int gelen = zorlar.tekrariGelenler(TekrarServisi.varsayilan.bugun).length;
+              return ListTile(
+                key: const ValueKey('zorlandiklarim'),
+                leading: Icon(zorModu ? Icons.check_box_rounded : Icons.replay_circle_filled_rounded, color: Colors.redAccent, size: 28),
+                title: Text("Zorlandıklarım", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 16, fontWeight: FontWeight.w600)),
+                subtitle: Text(zorlar.bosMu ? "Henüz zorlandığın kelime yok" : "${zorlar.sayi} kelime · bugün tekrar: $gelen", style: TextStyle(color: theme.textTheme.bodyLarge?.color?.withValues(alpha: 0.6), fontSize: 12)),
+                onTap: () { Navigator.pop(context); _yenile(() { zorModu = !zorModu; }); _desteyiHazirla(); },
+              );
+            },
           ),
           Divider(thickness: 1, color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.1)),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Text("FILTERS", style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge!.color!.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 1.2))),
