@@ -117,6 +117,10 @@ class IlerlemeServisi {
   /// Reading'de bir okuma değerlendirildi; [puan] 0-100.
   void okumaDegerlendirildi(int puan) => _kaydet((ozet, simdi) => ozet.okumaDegerlendirildi(puan, simdi));
 
+  /// Reading'de bir metnin anlama soruları yanıtlandı: [dogru] doğru, [toplam] soru.
+  void anlamaSorulariYanitlandi({required int dogru, required int toplam}) =>
+      _kaydet((ozet, simdi) => ozet.anlamaSorulariYanitlandi(dogru: dogru, toplam: toplam, simdi: simdi));
+
   /// Voice Studio'da öğrencinin mesajına yanıt alındı. [yeniSohbet]: sohbetin ilk turu.
   void konusmaTuru({required bool yeniSohbet}) =>
       _kaydet((ozet, simdi) => ozet.konusmaTuru(yeniSohbet: yeniSohbet, simdi: simdi));
