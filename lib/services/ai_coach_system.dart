@@ -168,8 +168,9 @@ KURALLAR:
 
   /// Ekrana özel canlı tavsiye. Hiçbir durumda hata atmaz; sorun olursa yedek bir cümle döner.
   ///
-  /// Öğrencinin çalışma özeti telefondaki ilerleme kaydından ve zor kelimeler destesinden okunur
-  /// (Firestore'a ek okuma yapılmaz); profil, seviye için zaten yapılan tek okumayla gelir.
+  /// Öğrencinin çalışma özeti telefondaki ilerleme kaydından ve zor kelimeler destesinden okunur;
+  /// Nova için ayrı bir Firestore okuması yapılmaz (özet henüz yüklenmediyse yükleme, oturumun
+  /// bekleyen ilk eşitlemesini başlatabilir). Profil, seviye için zaten yapılan tek okumayla gelir.
   static Future<String> getLiveAdviceForScreen(
     String screenName, {
     dynamic data,
@@ -189,7 +190,10 @@ KURALLAR:
       Kullanici? profil;
       final String seviye = await mevcutSeviye(profilOku: () async => profil = await girisliProfil());
       final Map<String, dynamic>? veri = data is Map ? Map<String, dynamic>.from(data) : null;
-      final Ilerleme ozet = await (ilerleme ?? IlerlemeServisi.varsayilan).yukle();
+      // Özet bellekteyse (ana menü kartı yüklemiştir) olduğu gibi kullanılır; değilse telefondan
+      // yüklenir. Yükleme, oturumun ilk eşitlemesi henüz yapılamadıysa onu da başlatır.
+      final IlerlemeServisi ilerlemeServisi = ilerleme ?? IlerlemeServisi.varsayilan;
+      final Ilerleme ozet = ilerlemeServisi.ozet.value.bosMu ? await ilerlemeServisi.yukle() : ilerlemeServisi.ozet.value;
       final zorlar = await (tekrar ?? TekrarServisi.varsayilan).yukle();
       final String calisma = novaCalismaOzeti(
         ozet: ozet,

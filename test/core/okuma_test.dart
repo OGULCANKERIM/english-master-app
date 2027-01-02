@@ -167,6 +167,12 @@ void main() {
       expect(icerik.sorular, isEmpty);
     });
 
+    test('JSON gibi başlayan ama çözülemeyen ya da metin alanı olmayan yanıt metin sayılmaz', () {
+      expect(okumaIceriginiCoz('{"metin": "Tom said "hi" to me.", "sorular": []}').metin, isEmpty);
+      expect(okumaIceriginiCoz('{"passage": "Tom has a dog."}').metin, isEmpty);
+      expect(okumaIceriginiCoz('```json\n{"metin": "Tom has a dog.",}\n```').metin, isEmpty);
+    });
+
     test('metni boş JSON boş metin döner; çağıran hata sayar', () {
       expect(
         okumaIceriginiCoz('{"metin": "  ", "sorular": []}').metin,
@@ -228,6 +234,13 @@ void main() {
       final sonuc = okumaKarsilastir('the cat and the dog', 'cat and dog');
       expect(sonuc.okunamayanlar, ['the']);
       expect(sonuc.puan, 60);
+    });
+
+    test('tanınmayan kelime varken puan yuvarlanıp 100 olmaz', () {
+      final kelimeler = [for (var i = 0; i < 300; i++) 'word$i'];
+      final sonuc = okumaKarsilastir(kelimeler.join(' '), kelimeler.skip(1).join(' '));
+      expect(sonuc.okunamayanlar, ['word0']);
+      expect(sonuc.puan, 99);
     });
 
     test('hiçbir şey tanınmadıysa puan sıfırdır; boş hedef çökmez', () {

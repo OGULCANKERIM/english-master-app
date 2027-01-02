@@ -521,14 +521,16 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     // Bu arada başka sohbete geçildiyse sonuç gösterilmez.
     if (!mounted || buSohbet != _sohbetNo) return;
     setState(() => _ozetBekleniyor = false);
+    if (ozet != null) {
+      _sonOzet = ozet;
+      _sonOzetUzunlugu = uzunluk;
+    }
+    // Öğrenci bu arada konu ekranına döndüyse ne özet sayfası ne de hata uyarısı orada çıkar.
+    if (_konuSecimEkraninda) return;
     if (ozet == null) {
       _uyar(hata ?? ClaudeServisi.genelHataMesaji);
       return;
     }
-    _sonOzet = ozet;
-    _sonOzetUzunlugu = uzunluk;
-    // Öğrenci bu arada konu ekranına döndüyse özet sayfası konu ekranının üstünde açılmaz.
-    if (_konuSecimEkraninda) return;
     // Öğretmen konuşurken özet açılırsa ses özetin üstüne binmesin.
     _flutterTts.stop();
     _seansOzetiniGoster(ozet);

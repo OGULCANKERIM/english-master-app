@@ -222,6 +222,12 @@ void main() {
       expect(sistem, endsWith(konusmaGuvenlikKurali));
     });
 
+    test('kesme emojiyi ortasından bölmez', () {
+      final konu = serbestKonuyuTemizle('${'a' * 59}😀😀');
+      expect(konu.runes.length, serbestKonuSiniri);
+      expect(konu, endsWith('😀'));
+    });
+
     test('Türkçe karakterler korunur', () {
       expect(serbestKonuyuTemizle('Şehrimde çay içmek'), 'Şehrimde çay içmek');
     });

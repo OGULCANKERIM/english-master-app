@@ -277,6 +277,25 @@ void main() {
       }
     });
 
+    test('birleştirmede kesintisiz süren seri kısalmaz: yeni telefonda ilk gün çalışılınca seri bire düşmez', () {
+      // Belgede dün biten 5 günlük seri var; yeni telefonda bugün çalışıldı, sonra eşitlendi.
+      const belge = Ilerleme(gunler: ['2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18', '2027-01-19'], seri: 5);
+      const telefon = Ilerleme(gunler: ['2027-01-20'], gunKelime: 3, seri: 1);
+      for (final sonuc in [birlestir(telefon, belge), birlestir(belge, telefon)]) {
+        expect(sonuc.seri, 6);
+        expect(sonuc.gunKelime, 3);
+      }
+      // 14 günden uzun seri de taşınır: belgedeki 30 günlük seri dün bitti.
+      const uzun = Ilerleme(gunler: ['2027-01-18', '2027-01-19'], seri: 30);
+      expect(birlestir(telefon, uzun).seri, 31);
+      // Arada boş gün varsa eski seri taşınmaz.
+      const kopuk = Ilerleme(gunler: ['2027-01-17', '2027-01-18'], seri: 9);
+      expect(birlestir(telefon, kopuk).seri, 1);
+      // Seri alanı olmayan eski kayıtla birleşince seri günlerden okunur.
+      const eski = Ilerleme(gunler: ['2027-01-18', '2027-01-19']);
+      expect(birlestir(telefon, eski).seri, 3);
+    });
+
     test('birleştirmede son gün aynıysa sayaçlarda büyük olan alınır; anlama soruları çok olan taraftan', () {
       const a = Ilerleme(gunler: ['2027-01-19'], gunKelime: 4, gunKonusma: 2, seri: 3, anlamaDogru: 5, anlamaToplam: 6);
       const b = Ilerleme(gunler: ['2027-01-19'], gunKelime: 7, gunOkuma: 1, seri: 1, anlamaDogru: 9, anlamaToplam: 12);

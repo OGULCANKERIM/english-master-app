@@ -455,8 +455,10 @@ int _buyuk(int a, int b) => a > b ? a : b;
 ///   o modülde sayısı büyük olan taraftan; sayılar eşitse son etkinliği YENİ olan taraftan.
 /// - Son etkinlik zamanı ve türü: yeni olan.
 /// - Aktif günler: iki tarafın birleşimi, en yeni güne göre son 14 gün.
-/// - Günlük sayaçlar ve seri: son aktif günü YENİ olan taraftan; son günler aynıysa her birinde
-///   büyük olan.
+/// - Günlük sayaçlar: son aktif günü YENİ olan taraftan; son günler aynıysa her birinde büyük olan.
+/// - Seri: aynı kuralla seçilir, ama birleşen günler kesintisizse kısalmaz: öteki tarafın serisi
+///   yeni tarafın son gününe kadar aralıksız sürüyorsa üstüne eklenir (yeni telefonda ilk gün
+///   çalışıp sonra eşitlenen öğrencinin serisi 1'e düşmesin).
 /// - Anlama soruları: toplam soru sayısı büyük olan taraftan.
 /// Son etkinlik zamanları da eşitse [a] "yeni" sayılır.
 Ilerleme birlestir(Ilerleme a, Ilerleme b) {
@@ -474,6 +476,23 @@ Ilerleme birlestir(Ilerleme a, Ilerleme b) {
   final tumGunler = <String>{...a.gunler, ...b.gunler}.toList()..sort();
   final sonGun = tumGunler.isEmpty ? null : gunuCoz(tumGunler.last);
 
+  final birlesikGunler = sonGun == null ? const <String>[] : gunleriAyikla(tumGunler, sonGun);
+  final ardisik = ardisikGunSayisi(birlesikGunler);
+  var seri = gunTarafi?.seri ?? _buyuk(a.seri, b.seri);
+  // Seri alanı boşsa (eski kayıt) birleşen günlerden hesaplanan seri yazılmaz; okurken zaten
+  // günlerden çıkarılır. Dolu seri, birleşen kesintisiz günlerden kısa olamaz.
+  if (seri > 0 && ardisik > seri) seri = ardisik;
+  if (gunTarafi != null) {
+    final eskiTaraf = identical(gunTarafi, a) ? b : a;
+    final eskiSon = gunuCoz(eskiTaraf.sonGun);
+    final yeniSon = gunuCoz(gunTarafi.sonGun);
+    if (eskiSon != null && yeniSon != null && eskiTaraf.seri > 0) {
+      final fark = yeniSon.difference(eskiSon).inDays;
+      // Eski tarafın son günü, yeni tarafın son gününe kadar aralıksız sürüyor.
+      if (fark < ardisik && eskiTaraf.seri + fark > seri) seri = eskiTaraf.seri + fark;
+    }
+  }
+
   return Ilerleme(
     testSayisi: test.testSayisi,
     testSonPuan: test.testSonPuan,
@@ -489,11 +508,11 @@ Ilerleme birlestir(Ilerleme a, Ilerleme b) {
     konusmaMesaj: _buyuk(a.konusmaMesaj, b.konusmaMesaj),
     sonZaman: yeni.sonZaman,
     sonTur: yeni.sonTur.isEmpty ? eski.sonTur : yeni.sonTur,
-    gunler: sonGun == null ? const [] : gunleriAyikla(tumGunler, sonGun),
+    gunler: birlesikGunler,
     gunKelime: gunTarafi?.gunKelime ?? _buyuk(a.gunKelime, b.gunKelime),
     gunOkuma: gunTarafi?.gunOkuma ?? _buyuk(a.gunOkuma, b.gunOkuma),
     gunKonusma: gunTarafi?.gunKonusma ?? _buyuk(a.gunKonusma, b.gunKonusma),
-    seri: gunTarafi?.seri ?? _buyuk(a.seri, b.seri),
+    seri: seri,
     anlamaDogru: anlama.anlamaDogru,
     anlamaToplam: anlama.anlamaToplam,
   );

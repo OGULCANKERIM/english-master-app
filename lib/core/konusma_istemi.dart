@@ -109,8 +109,10 @@ String serbestKonuyuTemizle(String ham) {
       .replaceAll(RegExp('["\'`´‘’“”«»<>{}\\[\\]\\\\]'), '')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  if (duz.length <= serbestKonuSiniri) return duz;
-  return duz.substring(0, serbestKonuSiniri).trim();
+  // Kod noktasına göre kesilir: emoji gibi iki birimlik karakter ortasından bölünmez.
+  final List<int> noktalar = duz.runes.toList();
+  if (noktalar.length <= serbestKonuSiniri) return duz;
+  return String.fromCharCodes(noktalar.take(serbestKonuSiniri)).trim();
 }
 
 // ---------------------------------------------------------------- Seans özeti

@@ -118,6 +118,11 @@ class OkumaSorusu {
       // JSON değil: aşağıda düz metin olarak ele alınır.
     }
   }
+  // JSON gibi başlayan ama çözülemeyen (ya da `metin` alanı olmayan) yanıt metin sayılmaz: ham
+  // JSON öğrenciye okuma parçası diye gösterilmesin. Boş metin döner, çağıran hata gösterir.
+  if (duz.startsWith('{') || duz.startsWith('```')) {
+    return (metin: '', sorular: const <OkumaSorusu>[]);
+  }
   return (metin: duz, sorular: const <OkumaSorusu>[]);
 }
 
@@ -181,7 +186,10 @@ List<String> okumaKelimeleri(String metin) {
       i++;
     }
   }
-  return (puan: (tablo[0][0] * 100 / n).round(), okunamayanlar: okunamayanlar);
+  // Tanınmayan kelime varken yuvarlama puanı 100 göstermesin (ör. 200 kelimeden 199).
+  final yuvarlak = (tablo[0][0] * 100 / n).round();
+  final puan = okunamayanlar.isNotEmpty && yuvarlak > 99 ? 99 : yuvarlak;
+  return (puan: puan, okunamayanlar: okunamayanlar);
 }
 
 /// Bütün kelimeler tanındığında gösterilen not; yapay zekâya gidilmez.

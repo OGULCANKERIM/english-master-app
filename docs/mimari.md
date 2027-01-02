@@ -322,7 +322,8 @@ Saf mantık `lib/core/okuma.dart` içindedir; ekran (`lib/screens/reading_modulu
 - **Metin ve sorular tek istekte gelir.** İstem, seviyeye göre kelime aralığı verir (A1 40–60,
   A2 60–90, B1 90–130, B2 130–170, C1 170–220, C2 200–260) ve JSON ister: metin ile üç çoktan
   seçmeli soru (üçer şık, doğru şıkkın sırası). `okumaIceriginiCoz` bozuk soruları atar; yanıt JSON
-  değilse tamamını metin sayar (soru kartı çizilmez, okuma yapılabilir); metin boşsa hata gösterilir.
+  değilse tamamını metin sayar (soru kartı çizilmez, okuma yapılabilir); metin boşsa ya da yanıt
+  JSON gibi başlayıp çözülemiyorsa hata gösterilir (ham JSON okuma parçası olarak çizilmez).
 - **Anlama soruları uygulamada denetlenir.** Şık seçimi değiştirilemez; son soru da yanıtlanınca
   doğru sayısı ilerleme özetine yazılır. Yeni metin yanıtları sıfırlar.
 - **Okuma doğruluğu uygulamada hesaplanır** (`okumaKarsilastir`): asıl metin ile konuşma tanımanın
@@ -455,7 +456,9 @@ yeni telefonda özet böyle geri gelir.
 - Son etkinliğin zamanı ve türü yeni olandan alınır.
 - Aktif günler iki tarafın birleşimidir; en yeni güne göre son 14 güne indirilir.
 - Günlük sayaçlar ve seri, son aktif günü yeni olan taraftan gelir; son günler aynıysa her birinde
-  büyük olan alınır.
+  büyük olan alınır. Seri birleşmede kısalmaz: öteki tarafın serisi yeni tarafın son gününe kadar
+  aralıksız sürüyorsa üstüne eklenir (yeni telefonda ilk gün çalışıp sonra eşitlenen öğrencinin
+  serisi 1'e düşmez).
 - Anlama sorularının toplamı ve doğru sayısı, toplam soru sayısı büyük olan taraftan gelir.
 
 ### Nerede gösterilir
