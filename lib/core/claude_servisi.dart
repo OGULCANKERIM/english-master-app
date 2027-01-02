@@ -98,6 +98,9 @@ class ClaudeServisi {
   // Reading'in okuma metni ve anlama soruları seviyeye göre uzar; sınırı
   // `okumaMetniTokenSiniri(seviye)` verir (core/okuma.dart).
 
+  /// Voice Studio seans özeti: en çok dört düzeltme, dört kelime ve iki cümle (JSON).
+  static const int seansOzetiTokenSiniri = 1000;
+
   /// Nova'nın 2-3 cümlelik tavsiyesi.
   static const int tavsiyeTokenSiniri = 400;
 

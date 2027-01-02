@@ -1062,6 +1062,248 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
   });
+
+  group('konular ve seans özeti', () {
+    http.Response metinYaniti(String yazi) => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'content': [
+              {'type': 'text', 'text': yazi}
+            ]
+          })),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+
+    final String ozetYaniti = jsonEncode({
+      'hatalar': [
+        {'yanlis': 'I goed home', 'dogru': 'I went home.', 'aciklama': '"go" düzensiz fiildir.'},
+      ],
+      'kelimeler': [
+        {'ing': 'weekend', 'tr': 'hafta sonu'},
+      ],
+      'guclu_yon': 'Soru sordun.',
+      'oneri': 'Geçmiş zamanı çalış.',
+    });
+
+    // Sohbet isteğine kısa yanıt, seans özeti isteğine [ozet] döner; istekleri toplar.
+    ClaudeServisi ozetliClaude(List<Map<String, dynamic>> istekler, {String? ozet, http.Response? ozetHatasi}) => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            final govde = jsonDecode(istek.body) as Map<String, dynamic>;
+            istekler.add(govde);
+            if (govde['system'] == seansOzetiSistemi) return ozetHatasi ?? metinYaniti(ozet ?? ozetYaniti);
+            return metinYaniti('Sounds good.');
+          }),
+        );
+
+    Future<void> ac(WidgetTester tester, ClaudeServisi claude, {Size boyut = const Size(1080, 2400)}) async {
+      tester.view.physicalSize = boyut;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppThemes.themes[1], home: KonusmaPratigiEkrani(claude: claude)));
+      await bekle(tester);
+    }
+
+    Future<void> yazVeGonder(WidgetTester tester, String mesaj) async {
+      await tester.enterText(find.byType(TextField), mesaj);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await bekle(tester);
+    }
+
+    final ozetDugmesi = find.byKey(const ValueKey('seans-ozeti-dugmesi'));
+    List<Map<String, dynamic>> ozetIstekleri(List<Map<String, dynamic>> istekler) =>
+        istekler.where((i) => i['system'] == seansOzetiSistemi).toList();
+
+    testWidgets('konu ekranının başında günlük durumlar kategorisi ve serbest konu kutusu vardır', (tester) async {
+      await ekraniAc(tester);
+      expect(find.text('🌱 Everyday Situations'), findsOneWidget);
+      expect(find.text('Meeting Someone New'), findsOneWidget);
+      expect(find.text('My Daily Routine'), findsOneWidget);
+      expect(find.text('Kendi konunu yaz'), findsOneWidget);
+      // Başlangıç kategorisi öteki kategorilerin üstündedir.
+      expect(
+        tester.getTopLeft(find.text('🌱 Everyday Situations')).dy,
+        lessThan(tester.getTopLeft(find.text('🗣️ Social & Daily')).dy),
+      );
+    });
+
+    testWidgets('günlük durum konusu seçilince sohbet o konuyla açılır', (tester) async {
+      await ekraniAc(tester);
+      await konuSec(tester, 'Meeting Someone New');
+      expect(find.text('Topic:'), findsOneWidget);
+      expect(find.textContaining("Let's talk about 'Meeting Someone New'."), findsOneWidget);
+    });
+
+    testWidgets('serbest konu: yazılan konu temizlenir ve sohbetin konusu olur', (tester) async {
+      final istekler = <Map<String, dynamic>>[];
+      await ac(tester, ozetliClaude(istekler));
+      await tester.enterText(find.byKey(const ValueKey('serbest-konu')), '  My "favourite"   food  ');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('serbest-konu-basla')));
+      await bekle(tester);
+
+      expect(find.text('Discovery'), findsNothing);
+      expect(find.text('My favourite food'), findsOneWidget);
+      expect(find.textContaining("Let's talk about 'My favourite food'."), findsOneWidget);
+
+      await yazVeGonder(tester, 'I like soup.');
+      final String sistem = istekler.single['system'] as String;
+      expect(sistem, contains("Konu: 'My favourite food'."));
+      expect(sistem, endsWith(konusmaGuvenlikKurali), reason: 'serbest konuda da güvenlik kuralı geçerlidir');
+      expect(sistem, contains(konusmaDuzeltmeKurali));
+    });
+
+    testWidgets('serbest konu: klavyedeki git tuşu da sohbeti başlatır', (tester) async {
+      await ekraniAc(tester);
+      await tester.enterText(find.byKey(const ValueKey('serbest-konu')), 'My pets');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await bekle(tester);
+      expect(find.textContaining("Let's talk about 'My pets'."), findsOneWidget);
+    });
+
+    testWidgets('serbest konu: boş kutuyla sohbet başlamaz, ne yazılacağı söylenir', (tester) async {
+      await ekraniAc(tester);
+      await tester.enterText(find.byKey(const ValueKey('serbest-konu')), '  "" ');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('serbest-konu-basla')));
+      await bekle(tester);
+      expect(find.text('Discovery'), findsOneWidget);
+      expect(find.textContaining('Önce konuşmak istediğin konuyu yaz'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('seans özeti düğmesi tur konuşulmadan görünmez', (tester) async {
+      await ac(tester, ozetliClaude([]));
+      await konuSec(tester, 'Small Talk');
+      expect(ozetDugmesi, findsNothing);
+      await yazVeGonder(tester, 'I goed home.');
+      expect(ozetDugmesi, findsOneWidget);
+    });
+
+    testWidgets('seans özeti: düzeltme, kelime, güçlü yön ve öneri gösterilir; A2 için başlıklar Türkçedir', (tester) async {
+      final istekler = <Map<String, dynamic>>[];
+      await ac(tester, ozetliClaude(istekler));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed home.');
+      final int okunan = okunanlar().length;
+
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+
+      expect(find.text('Seans özeti'), findsOneWidget);
+      expect(find.text('Düzeltmeler'), findsOneWidget);
+      expect(find.text('✗ I goed home'), findsOneWidget);
+      expect(find.text('✓ I went home.'), findsOneWidget);
+      expect(find.text('"go" düzensiz fiildir.'), findsOneWidget);
+      expect(find.text('weekend = hafta sonu'), findsOneWidget);
+      expect(find.text('Soru sordun.'), findsOneWidget);
+      expect(find.text('Geçmiş zamanı çalış.'), findsOneWidget);
+      expect(okunanlar().length, okunan, reason: 'özet seslendirilmez');
+
+      final ozetIstegi = ozetIstekleri(istekler).single;
+      expect(ozetIstegi['max_tokens'], ClaudeServisi.seansOzetiTokenSiniri);
+      final String istem = (ozetIstegi['messages'] as List).single['content'].toString();
+      expect(istem, contains('Student: I goed home.'));
+      expect(istem, contains('Teacher: Sounds good.'));
+      expect(istem, contains('in Turkish'));
+      expect(istem, contains("about 'Small Talk'"));
+      // Özet ilerlemeye tur olarak yazılmaz ve sohbete mesaj eklemez.
+      expect(find.text('Sounds good.'), findsOneWidget);
+    });
+
+    testWidgets('sohbet ilerlemediyse özet yeniden istenmez; yeni turdan sonra yeniden istenir', (tester) async {
+      final istekler = <Map<String, dynamic>>[];
+      await ac(tester, ozetliClaude(istekler));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed home.');
+
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+      await tester.tap(find.text('Tamam'));
+      await bekle(tester);
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+      expect(find.text('Seans özeti'), findsOneWidget);
+      expect(ozetIstekleri(istekler), hasLength(1), reason: 'aynı sohbet için ikinci ücretli istek gitmez');
+      await tester.tap(find.text('Tamam'));
+      await bekle(tester);
+
+      await yazVeGonder(tester, 'Then I sleeped.');
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+      expect(ozetIstekleri(istekler), hasLength(2));
+    });
+
+    testWidgets('hata bulunmayan özet bunu söyler; B1 için başlıklar İngilizcedir', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
+      final istekler = <Map<String, dynamic>>[];
+      await ac(
+        tester,
+        ozetliClaude(istekler, ozet: jsonEncode({'hatalar': [], 'kelimeler': [], 'guclu_yon': 'Clear sentences.', 'oneri': ''})),
+      );
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I went home.');
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+
+      expect(find.text('Session feedback'), findsOneWidget);
+      expect(find.text('No important mistakes in this conversation.'), findsOneWidget);
+      expect(find.text('Clear sentences.'), findsOneWidget);
+      expect(find.text('Useful words'), findsNothing);
+      expect(find.text('Next step'), findsNothing);
+      final String istem = (ozetIstekleri(istekler).single['messages'] as List).single['content'].toString();
+      expect(istem, isNot(contains('in Turkish')));
+    });
+
+    testWidgets('özet alınamazsa sayfa açılmaz, Türkçe uyarı çıkar ve düğme yeniden kullanılabilir', (tester) async {
+      final istekler = <Map<String, dynamic>>[];
+      await ac(
+        tester,
+        ozetliClaude(
+          istekler,
+          ozetHatasi: http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529),
+        ),
+      );
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed home.');
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+
+      expect(find.text('Seans özeti'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.textContaining('Overloaded'), findsNothing);
+      expect(ozetDugmesi, findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('beklenen alanları taşımayan yanıt özet gibi gösterilmez', (tester) async {
+      await ac(tester, ozetliClaude([], ozet: '{"baska": 1}'));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed home.');
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+      expect(find.text('Seans özeti'), findsNothing);
+      expect(find.widgetWithText(SnackBar, ClaudeServisi.beklenmedikYanitMesaji), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('küçük ekranda (360x640) başlıktaki özet düğmesi ve özet sayfası taşmaz', (tester) async {
+      await ac(tester, ozetliClaude([]), boyut: const Size(720, 1280));
+      // Konu ekranının başlık satırı test yazı tipiyle bu genişlikte 0,8 piksel taşar (eskiden beri,
+      // bu değişiklikten bağımsız); o bildirim burada alınır, sonrası sohbet ekranıdır.
+      expect(tester.takeException(), isFlutterError);
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I goed home.');
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(ozetDugmesi).right, lessThanOrEqualTo(360));
+      await tester.tap(ozetDugmesi);
+      await bekle(tester);
+      expect(find.text('Seans özeti'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
 /// Claude servisinin kendi hatası ([ClaudeHatasi]) dışında bir şey fırlatan servis.

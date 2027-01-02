@@ -14,6 +14,7 @@ import '../core/ekran_acik.dart';
 import '../core/konusma_istemi.dart';
 import '../core/konusma_kaydi.dart';
 import '../core/konusma_tanima.dart';
+import '../core/okuma.dart' show turkceAciklamaSeviyesiMi;
 import '../core/seviye.dart';
 import '../hesap/hocama_gonder.dart';
 import '../hesap/ilerleme_servisi.dart';
@@ -94,6 +95,13 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
   bool _aiDusunuyor = false;
   bool _ipucuBekleniyor = false;
   bool _konuSecimEkraninda = true;
+  // Konu ekranındaki "kendi konunu yaz" kutusu.
+  final TextEditingController _serbestKonu = TextEditingController();
+  // Seans özeti isteği yolda mı; son alınan özet ve alındığı andaki geçmiş uzunluğu. Sohbet
+  // ilerlemediyse aynı özet yeniden istenmez (her istek ücretlidir).
+  bool _ozetBekleniyor = false;
+  SeansOzeti? _sonOzet;
+  int _sonOzetUzunlugu = 0;
 
   // Sohbetin Claude geçmişi (user / assistant sırayla, düz metin); isteğe son mesajları gider
   // (bkz. core/konusma_istemi.dart, gonderilecekGecmis).
@@ -286,6 +294,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     // Yeni sohbetin henüz kaydı yoktur.
     _acikKayit = null;
     _saklananUzunluk = 0;
+    _sonOzet = null;
+    _ozetBekleniyor = false;
 
     _altaYapisik = true;
     setState(() {
@@ -312,6 +322,8 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;
+    _sonOzet = null;
+    _ozetBekleniyor = false;
     ekraniAcikTut(true);
     setState(() {
       _konuSecimEkraninda = false;
@@ -459,6 +471,67 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     _ipucuPenceresiniGoster(ipuclari);
   }
 
+  /// Konu ekranındaki kutuya yazılan konuyla sohbet başlatır.
+  void _serbestKonuylaBasla() {
+    final String konu = serbestKonuyuTemizle(_serbestKonu.text);
+    if (konu.isEmpty) {
+      _uyar("Önce konuşmak istediğin konuyu yaz. Örnek: My favourite food");
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    _serbestKonu.clear();
+    _konuyuSecVeBasla(_serbestKonuKategorisi, konu);
+  }
+
+  /// Seans sonu geri bildirimi: öğrencinin hataları, işe yarar kelimeler, güçlü yön ve öneri.
+  /// Öğrenci istediğinde, tek istekle alınır; sohbet ilerlemediyse son özet yeniden gösterilir.
+  Future<void> _seansOzetiIste() async {
+    if (_ozetBekleniyor || _aiDusunuyor) return;
+    if (_turSayisi < 1 || !gecmisGecerli(_sohbetGecmisi)) {
+      _uyar("Geri bildirim için önce biraz konuş: en az bir mesaj gönder.");
+      return;
+    }
+    final SeansOzeti? onceki = _sonOzet;
+    if (onceki != null && _sonOzetUzunlugu == _sohbetGecmisi.length) {
+      _seansOzetiniGoster(onceki);
+      return;
+    }
+    final int buSohbet = _sohbetNo;
+    final int uzunluk = _sohbetGecmisi.length;
+    setState(() => _ozetBekleniyor = true);
+    SeansOzeti? ozet;
+    String? hata;
+    try {
+      final Map<String, dynamic> yanit = await _claude.jsonIste(
+        sistem: seansOzetiSistemi,
+        istem: seansOzetiIstemi(seviye: _seciliSeviye, konu: _seciliKonu, dokum: konusmaDokumu(_sohbetGecmisi)),
+        maxTokens: ClaudeServisi.seansOzetiTokenSiniri,
+      );
+      ozet = seansOzetiniCoz(yanit);
+      if (ozet.bosMu) {
+        ozet = null;
+        hata = ClaudeServisi.beklenmedikYanitMesaji;
+      }
+    } on ClaudeHatasi catch (e) {
+      hata = e.kullaniciMesaji;
+    } catch (e) {
+      debugPrint("Seans özeti hatası: $e");
+      hata = ClaudeServisi.genelHataMesaji;
+    }
+    // Bu arada başka sohbete geçildiyse sonuç gösterilmez.
+    if (!mounted || buSohbet != _sohbetNo) return;
+    setState(() => _ozetBekleniyor = false);
+    if (ozet == null) {
+      _uyar(hata ?? ClaudeServisi.genelHataMesaji);
+      return;
+    }
+    _sonOzet = ozet;
+    _sonOzetUzunlugu = uzunluk;
+    // Öğretmen konuşurken özet açılırsa ses özetin üstüne binmesin.
+    _flutterTts.stop();
+    _seansOzetiniGoster(ozet);
+  }
+
   void _uyar(String mesaj) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -583,6 +656,7 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     // Ekran başka ekranlarda telefonun kendi zaman aşımıyla kapanır.
     ekraniAcikTut(false);
     _kaydirma.dispose();
+    _serbestKonu.dispose();
     _yazi.dispose();
     _yaziOdak.dispose();
     _sesDuzeyi.dispose();

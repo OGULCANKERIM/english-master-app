@@ -40,7 +40,12 @@ final Map<String, Map<String, dynamic>> _sesProfilleri = {
   "m_au_tough": {"isim": "Tough (Aussie)", "kimlik": "m_au", "pitch": 0.60, "rate": 0.38, "ikon": Icons.face_6_rounded, "renk": Colors.tealAccent},
 };
 
+/// Öğrencinin kendi yazdığı konuyla açılan sohbetin kategorisi.
+const String _serbestKonuKategorisi = "✍️ My Topic";
+
+// İlk kategori başlangıç seviyesi içindir: A1-A2 öğrencisinin günlük hayatta karşılaştığı durumlar.
 final Map<String, List<String>> _kategoriHavuzu = {
+  "🌱 Everyday Situations": ["Meeting Someone New", "My Daily Routine", "My Family", "At a Restaurant", "Shopping for Clothes", "Asking for Directions", "At the Doctor", "Weekend Plans"],
   "🗣️ Social & Daily": ["Small Talk", "Friendship Dynamics", "Work-Life Balance", "Social Media Impact"],
   "🎭 Fun & Entertainment": ["Viral Internet Trends", "Stand-up Comedy", "Pranks & Jokes", "Video Games vs Board Games", "Party Stories"],
   "🔬 Science & Tech": ["Artificial Intelligence", "Space Colonization", "Quantum Physics", "Genetic Engineering", "Future of Internet"],

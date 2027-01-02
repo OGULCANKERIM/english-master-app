@@ -2,6 +2,8 @@
 // VOICE STUDIO: Claude'a giden metinler (ekrandan bağımsız, saf fonksiyonlar)
 // ==========================================
 
+import 'okuma.dart' show turkceAciklamaSeviyesiMi;
+
 /// Her sohbetin sistem metnine eklenen, karakterden bağımsız sabit güvenlik kuralı.
 /// Uygulamayı bir eğitmenin öğrencileri kullanır; öğrenci reşit olmayabilir.
 const String konusmaGuvenlikKurali =
@@ -89,4 +91,108 @@ String konusmaDokumu(List<Map<String, dynamic>> gecmis, {int enFazla = gonderile
   final gorunen = gecmis.skip(1).toList();
   final son = enFazla > 0 && gorunen.length > enFazla ? gorunen.sublist(gorunen.length - enFazla) : gorunen;
   return son.map((m) => "${m['role'] == 'assistant' ? 'Teacher' : 'Student'}: ${m['content']}").join("\n");
+}
+
+// ---------------------------------------------------------------- Serbest konu
+
+/// Öğrencinin kendi yazdığı konunun en çok karakter sayısı.
+const int serbestKonuSiniri = 60;
+
+/// Öğrencinin yazdığı konuyu sistem metnine konabilecek hâle getirir: satır sonları ve yinelenen
+/// boşluklar tek boşluğa iner, tırnaklar ve denetim karakterleri atılır (konu sistem metninde
+/// tırnak içinde durur), metin [serbestKonuSiniri] karakterde kesilir. Geriye bir şey kalmazsa
+/// boş metin döner. İçerik denetimi burada yapılmaz: konu ne olursa olsun [konusmaGuvenlikKurali]
+/// her sohbetin sistem metnindedir.
+String serbestKonuyuTemizle(String ham) {
+  final String duz = ham
+      .replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), ' ')
+      .replaceAll(RegExp('["\'`´‘’“”«»<>{}\\[\\]\\\\]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (duz.length <= serbestKonuSiniri) return duz;
+  return duz.substring(0, serbestKonuSiniri).trim();
+}
+
+// ---------------------------------------------------------------- Seans özeti
+
+/// Seans özetinde gösterilen en çok düzeltme ve kelime sayısı.
+const int seansDuzeltmeSiniri = 4;
+const int seansKelimeSiniri = 4;
+
+/// Seans özeti isteğinin sistem metni. Öğretmen yanıtlarındaki Türkçe güvenlik kuralının kısa
+/// İngilizce karşılığını taşır.
+const String seansOzetiSistemi =
+    "You are a kind English teacher reviewing a short practice conversation between a Teacher and a Student. "
+    "The student may be a minor: keep everything friendly, never include romantic, sexual or insulting content. "
+    "Reply with one JSON object only, no markdown.";
+
+/// Seans sonu geri bildirimi isteyen istem. [dokum] sohbetin "Teacher: / Student:" dökümüdür
+/// ([konusmaDokumu]). Açıklamalar A1-A2 öğrencisine Türkçe, üst seviyelere sade İngilizce yazılır.
+String seansOzetiIstemi({required String seviye, required String konu, required String dokum}) {
+  final String dil = turkceAciklamaSeviyesiMi(seviye)
+      ? "Write every explanation, the strong point and the next step in Turkish (the student is a beginner); keep English examples in English."
+      : "Write every explanation, the strong point and the next step in simple English suitable for the $seviye level.";
+  return """
+Here is a practice conversation about '$konu' with a student at $seviye level:
+
+$dokum
+
+Review ONLY the Student's lines.
+1. "hatalar": up to $seansDuzeltmeSiniri of the Student's most important language mistakes. For each: "yanlis" (what the student wrote), "dogru" (the corrected sentence), "aciklama" (one short sentence why). If there are no mistakes, use an empty list. Ignore missing capital letters and punctuation: the lines come from speech recognition.
+2. "kelimeler": up to $seansKelimeSiniri useful English words or phrases for this topic at this level that the student could use next time, each with "ing" and its Turkish meaning "tr".
+3. "guclu_yon": one sentence about what the student did well.
+4. "oneri": one concrete thing to practise next time.
+$dil
+Reply only with JSON: {"hatalar": [{"yanlis": "...", "dogru": "...", "aciklama": "..."}], "kelimeler": [{"ing": "...", "tr": "..."}], "guclu_yon": "...", "oneri": "..."}
+""";
+}
+
+/// Seans özetindeki bir düzeltme.
+typedef SeansDuzeltmesi = ({String yanlis, String dogru, String aciklama});
+
+/// Seans özetindeki bir kelime ya da kalıp ve Türkçesi.
+typedef SeansKelimesi = ({String ing, String tr});
+
+/// Voice Studio seans sonu geri bildirimi.
+class SeansOzeti {
+  const SeansOzeti({
+    this.duzeltmeler = const [],
+    this.kelimeler = const [],
+    this.gucluYon = '',
+    this.oneri = '',
+  });
+
+  final List<SeansDuzeltmesi> duzeltmeler;
+  final List<SeansKelimesi> kelimeler;
+  final String gucluYon;
+  final String oneri;
+
+  /// Gösterilecek hiçbir şey yok mu (yanıt beklenen alanları taşımıyor).
+  bool get bosMu => duzeltmeler.isEmpty && kelimeler.isEmpty && gucluYon.isEmpty && oneri.isEmpty;
+}
+
+String _duzMetin(Object? deger) => deger == null ? '' : deger.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Claude'un seans özeti yanıtını güvenli şekilde okur: eksik ya da beklenmeyen türde alanlar
+/// çökme yapmaz, yarım girişler atılır, listeler sınırlanır.
+SeansOzeti seansOzetiniCoz(Map<String, dynamic> veri) {
+  final Object? hamHatalar = veri['hatalar'];
+  final Object? hamKelimeler = veri['kelimeler'];
+  final List<SeansDuzeltmesi> duzeltmeler = [
+    if (hamHatalar is List)
+      for (final Object? giris in hamHatalar)
+        if (giris is Map && _duzMetin(giris['yanlis']).isNotEmpty && _duzMetin(giris['dogru']).isNotEmpty)
+          (yanlis: _duzMetin(giris['yanlis']), dogru: _duzMetin(giris['dogru']), aciklama: _duzMetin(giris['aciklama'])),
+  ];
+  final List<SeansKelimesi> kelimeler = [
+    if (hamKelimeler is List)
+      for (final Object? giris in hamKelimeler)
+        if (giris is Map && _duzMetin(giris['ing']).isNotEmpty) (ing: _duzMetin(giris['ing']), tr: _duzMetin(giris['tr'])),
+  ];
+  return SeansOzeti(
+    duzeltmeler: duzeltmeler.take(seansDuzeltmeSiniri).toList(),
+    kelimeler: kelimeler.take(seansKelimeSiniri).toList(),
+    gucluYon: _duzMetin(veri['guclu_yon']),
+    oneri: _duzMetin(veri['oneri']),
+  );
 }
