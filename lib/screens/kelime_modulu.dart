@@ -227,6 +227,8 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
   void _kartKaydirildi(DismissDirection direction) {
     if (kelimeDestesi.isEmpty) return;
     final kelime = kelimeDestesi.removeAt(0);
+    // Kart bu oturumda yanıtlandı: destenin sonuna dönse de "Tekrar zamanı" notu yeniden çıkmaz.
+    _tekrariGelenler.remove(TekrarDestesi.anahtar(alan(kelime, "ing")));
 
     if (direction == DismissDirection.up) {
       ogrenilenKelimeler.add(kelime);
