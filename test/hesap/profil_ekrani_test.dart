@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -6,9 +8,24 @@ import 'package:yeni_english/core/seviye.dart';
 import 'package:yeni_english/core/temalar.dart';
 import 'package:yeni_english/hesap/giris_ekrani.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/hesap/profil_ekrani.dart';
 
 import 'cizim_olcumu.dart';
+
+/// `simdiYaz` çağrılarını sayar ve verilen işi döndürür; telefona ve belgeye dokunmaz.
+class _SahteIlerlemeServisi extends IlerlemeServisi {
+  _SahteIlerlemeServisi(this._gonder) : super(uidOku: () => null, arkaPlaniIzle: false);
+
+  final Future<void> Function() _gonder;
+  int simdiYazSayisi = 0;
+
+  @override
+  Future<void> simdiYaz() {
+    simdiYazSayisi++;
+    return _gonder();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -166,6 +183,101 @@ void main() {
 
       expect(find.text('Hesaptan çıkılsın mı?'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('çıkıştan önce ilerleme', () {
+    final IlerlemeServisi asilServis = IlerlemeServisi.varsayilan;
+    tearDown(() => IlerlemeServisi.varsayilan = asilServis);
+
+    Finder penceredeki(String etiket) => find.widgetWithText(TextButton, etiket);
+
+    test('bekleyen özet gönderilir ve bitmesi beklenir', () async {
+      var bitti = false;
+      final servis = _SahteIlerlemeServisi(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        bitti = true;
+      });
+
+      await cikistanOnceIlerlemeyiGonder(servis: servis);
+
+      expect(servis.simdiYazSayisi, 1);
+      expect(bitti, isTrue);
+    });
+
+    test('internet yokken (gönderim bitmiyorken) en çok verilen süre kadar bekler', () async {
+      final bitmeyen = Completer<void>();
+      final servis = _SahteIlerlemeServisi(() => bitmeyen.future);
+      final kronometre = Stopwatch()..start();
+
+      await cikistanOnceIlerlemeyiGonder(servis: servis, sure: const Duration(milliseconds: 50));
+
+      expect(servis.simdiYazSayisi, 1);
+      expect(kronometre.elapsedMilliseconds, lessThan(1000));
+    });
+
+    test('gönderim hata verirse hata yutulur', () async {
+      final servis = _SahteIlerlemeServisi(() async => throw StateError('yazılamadı'));
+
+      await expectLater(cikistanOnceIlerlemeyiGonder(servis: servis), completes);
+      await expectLater(
+        cikistanOnceIlerlemeyiGonder(servis: _SahteIlerlemeServisi(() => throw StateError('hemen'))),
+        completes,
+      );
+    });
+
+    testWidgets('onaydan önce gönderilmez; onaydan sonra, çıkıştan önce gönderilir', (tester) async {
+      final gonderim = Completer<void>();
+      final servis = _SahteIlerlemeServisi(() => gonderim.future);
+      IlerlemeServisi.varsayilan = servis;
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+      expect(servis.simdiYazSayisi, 0);
+
+      await tester.tap(penceredeki('Çıkış yap'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(servis.simdiYazSayisi, 1);
+      // Gönderim sürerken çıkış henüz denenmedi (Firebase'siz testte denenirse hata mesajı çıkardı).
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsNothing);
+
+      gonderim.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsOneWidget);
+      expect(servis.simdiYazSayisi, 1);
+    });
+
+    testWidgets('gönderim bitmezse çıkış iki saniye sonra yine yapılır', (tester) async {
+      final servis = _SahteIlerlemeServisi(() => Completer<void>().future);
+      IlerlemeServisi.varsayilan = servis;
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+      await tester.tap(penceredeki('Çıkış yap'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text('Hesap özellikleri bu platformda kullanılamıyor.'), findsOneWidget);
+    });
+
+    testWidgets('"Vazgeç" denirse hiçbir şey gönderilmez', (tester) async {
+      final servis = _SahteIlerlemeServisi(() async {});
+      IlerlemeServisi.varsayilan = servis;
+      await formuAc(tester, ogrenci);
+
+      await tester.tap(find.text('Çıkış yap'));
+      await tester.pumpAndSettle();
+      await tester.tap(penceredeki('Vazgeç'));
+      await tester.pumpAndSettle();
+
+      expect(servis.simdiYazSayisi, 0);
     });
   });
 }

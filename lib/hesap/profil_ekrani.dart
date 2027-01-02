@@ -6,10 +6,26 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/seviye.dart';
 import 'giris_ekrani.dart';
 import 'hesap_servisi.dart';
+import 'ilerleme_servisi.dart';
 
 // ==========================================
 // PROFİL EKRANI (role göre öğrenci veya eğitmen)
 // ==========================================
+
+/// Çıkıştan önce bekleyen ilerleme özetini belgeye göndermeyi dener: son iki dakikada yapılan
+/// çalışma eğitmene ulaşsın. En çok [sure] bekler; internet yokken çıkış bekletilmez. Hata
+/// fırlatmaz. Gönderilemeyen özet telefonda durur ve aynı hesap yeniden giriş yapınca yazılır.
+@visibleForTesting
+Future<void> cikistanOnceIlerlemeyiGonder({
+  IlerlemeServisi? servis,
+  Duration sure = const Duration(seconds: 2),
+}) async {
+  try {
+    await (servis ?? IlerlemeServisi.varsayilan).simdiYaz().timeout(sure);
+  } catch (hata) {
+    debugPrint('Çıkıştan önce ilerleme gönderilemedi: $hata');
+  }
+}
 
 class ProfilEkrani extends StatelessWidget {
   const ProfilEkrani({super.key});
@@ -143,6 +159,8 @@ class _ProfilFormuState extends State<ProfilFormu> {
     if (!await cikisOnayiIste(context) || !mounted) return;
     setState(() => _cikiliyor = true);
     try {
+      // Oturum kapanmadan önce: çıkıştan sonra belgeye yazılamaz.
+      await cikistanOnceIlerlemeyiGonder();
       await HesapServisi.cikisYap();
       // Açık kalan hesap sayfaları giriş ekranına dönmesin diye ana menüye in.
       gezgin.popUntil((rota) => rota.isFirst);
