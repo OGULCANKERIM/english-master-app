@@ -92,11 +92,11 @@ class ClaudeServisi {
   /// Sohbet yanıtı (Voice Studio): istem en çok 2-3 kısa cümle ister. [gonder]'in varsayılanıdır.
   static const int sohbetTokenSiniri = 800;
 
-  /// Kısa JSON yanıtı (Reading değerlendirmesi: puan ve 1-2 cümle). [jsonIste]'nin varsayılanıdır.
+  /// Kısa JSON yanıtı (Reading ipucu: 1-2 cümle). [jsonIste]'nin varsayılanıdır.
   static const int jsonTokenSiniri = 600;
 
-  /// Reading'in 40-50 kelimelik okuma metni.
-  static const int okumaMetniTokenSiniri = 600;
+  // Reading'in okuma metni ve anlama soruları seviyeye göre uzar; sınırı
+  // `okumaMetniTokenSiniri(seviye)` verir (core/okuma.dart).
 
   /// Nova'nın 2-3 cümlelik tavsiyesi.
   static const int tavsiyeTokenSiniri = 400;

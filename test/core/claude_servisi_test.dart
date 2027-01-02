@@ -543,7 +543,6 @@ void main() {
       for (final sinir in [
         ClaudeServisi.sohbetTokenSiniri,
         ClaudeServisi.jsonTokenSiniri,
-        ClaudeServisi.okumaMetniTokenSiniri,
         ClaudeServisi.tavsiyeTokenSiniri,
       ]) {
         expect(sinir, inInclusiveRange(200, 1024));
