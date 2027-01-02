@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'egitmen/ogrenci_listesi.dart';
 import 'giris_ekrani.dart';
 import 'hesap_servisi.dart';
 import 'mesaj_servisi.dart';
@@ -510,35 +511,26 @@ class _MesajDugmesiState extends State<_MesajDugmesi> {
 }
 
 // ==========================================
-// EĞİTMEN PANELİ (kendisini seçen öğrenciler)
+// EĞİTMEN PANELİ (öğrenciler ve randevular)
 // ==========================================
 
 class EgitmenPaneliEkrani extends StatelessWidget {
-  const EgitmenPaneliEkrani({super.key, required this.egitmen});
+  const EgitmenPaneliEkrani({
+    super.key,
+    required this.egitmen,
+    this.ogrenciAkisi,
+    this.sohbetAkisi,
+    this.saat,
+    this.sohbetEkrani,
+  });
 
   final Kullanici egitmen;
 
-  Widget _ogrenciListesi(BuildContext context, List<Kullanici> ogrenciler, Map<String, int> yeniMesajlar) {
-    return Column(
-      children: [
-        for (final ogrenci in ogrenciler)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _OgrenciKarti(
-              ogrenci: ogrenci,
-              yeniMesaj: yeniMesajlar[ogrenci.uid] ?? 0,
-              onTap: () => unawaited(
-                Navigator.of(context).push<void>(
-                  _sayfa(
-                    SohbetEkrani(ogrenciId: ogrenci.uid, egitmenId: egitmen.uid, karsiAd: ogrenci.gorunenAd),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  /// Yalnızca test içindir; [OgrenciListesiBolumu]'na aynen geçer.
+  final Stream<List<Kullanici>> Function()? ogrenciAkisi;
+  final Stream<List<Sohbet>> Function()? sohbetAkisi;
+  final DateTime Function()? saat;
+  final SohbetEkraniKurucu? sohbetEkrani;
 
   @override
   Widget build(BuildContext context) {
@@ -578,102 +570,17 @@ class EgitmenPaneliEkrani extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          // Eğitmenin kendi eklediği öğrenciler ve haftalık speaking randevuları.
-          RandevuBolumu(egitmenId: egitmen.uid),
+          // Eğitmeni seçmiş öğrenciler: mesajlar ve ilerleme. Günlük iş burada olduğu için üstte.
+          OgrenciListesiBolumu(
+            egitmenId: egitmen.uid,
+            ogrenciAkisi: ogrenciAkisi,
+            sohbetAkisi: sohbetAkisi,
+            saat: saat,
+            sohbetEkrani: sohbetEkrani,
+          ),
           const SizedBox(height: 24),
-          _Akis<List<Kullanici>>(
-            olustur: HesapServisi.ogrencilerimiIzle,
-            veri: (context, ogrenciler) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Beni seçen öğrenciler (${ogrenciler.length})',
-                  style: hesapYazi(boyut: 17, kalinlik: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                if (ogrenciler.isEmpty)
-                  const HesapBilgi(
-                    ikon: Icons.groups_rounded,
-                    mesaj: 'Henüz seni seçen öğrenci yok.\nÖğrenciler seni seçtiğinde burada görünür.',
-                  )
-                else
-                  _Akis<List<Sohbet>>(
-                    olustur: MesajServisi.egitmenSohbetleriniIzle,
-                    // Sohbetler okunamazsa liste yine görünür, yalnızca sayaçlar eksik kalır.
-                    hata: (context, mesaj, tekrarDene) => _ogrenciListesi(context, ogrenciler, const {}),
-                    veri: (context, sohbetler) => _ogrenciListesi(
-                      context,
-                      ogrenciler,
-                      MesajServisi.egitmenOkunmamisi(ogrenciler, sohbetler),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OgrenciKarti extends StatelessWidget {
-  const _OgrenciKarti({required this.ogrenci, required this.yeniMesaj, required this.onTap});
-
-  final Kullanici ogrenci;
-  final int yeniMesaj;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Ink(
-          padding: const EdgeInsets.all(15),
-          decoration: hesapKartDekoru(),
-          child: _icerik(),
-        ),
-      ),
-    );
-  }
-
-  Widget _icerik() {
-    return Semantics(
-      button: true,
-      label: '${ogrenci.gorunenAd} ile mesajlaş',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          HesapAvatari(harf: ogrenci.basHarf, boyut: 48),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(ogrenci.gorunenAd, style: hesapYazi(boyut: 16, kalinlik: FontWeight.w600)),
-                Text('Seviye: ${ogrenci.seviye}', style: hesapYazi(boyut: 13, renk: Colors.lightBlueAccent)),
-                if (ogrenci.hedef.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text('Hedef: ${ogrenci.hedef}', style: hesapYazi(boyut: 13, renk: Colors.white70)),
-                  ),
-                if (yeniMesaj > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '$yeniMesaj yeni mesaj',
-                      style: hesapYazi(boyut: 13, renk: Colors.redAccent, kalinlik: FontWeight.w600),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Icon(
-            yeniMesaj > 0 ? Icons.mark_chat_unread_rounded : Icons.chat_rounded,
-            color: yeniMesaj > 0 ? Colors.redAccent : Colors.white54,
-          ),
+          // Eğitmenin elle eklediği haftalık speaking randevuları; yalnızca bu telefonda saklanır.
+          RandevuBolumu(egitmenId: egitmen.uid),
         ],
       ),
     );
