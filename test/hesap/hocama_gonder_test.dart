@@ -168,7 +168,7 @@ void main() {
   test('hocamaGonderHatasi Türkçe mesaj üretir', () {
     expect(
       hocamaGonderHatasi(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied')),
-      'Gönderilemedi: eğitmenin değişmiş olabilir. Profilinden eğitmenini kontrol et.',
+      'Gönderilemedi: eğitmenin değişmiş olabilir. Ana menüdeki "My Tutor" kartından kontrol et.',
     );
     expect(hocamaGonderHatasi(const HesapHatasi('Bu sonucu eğitmenine zaten gönderdin.')), 'Bu sonucu eğitmenine zaten gönderdin.');
     expect(
@@ -258,7 +258,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Gönderilemedi: eğitmenin değişmiş olabilir. Profilinden eğitmenini kontrol et.'),
+        find.text('Gönderilemedi: eğitmenin değişmiş olabilir. Ana menüdeki "My Tutor" kartından kontrol et.'),
         findsOneWidget,
       );
       expect(tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed, isNotNull);
@@ -279,5 +279,40 @@ void main() {
       expect(find.text('Gönderilecek bir sonuç yok.'), findsOneWidget);
       expect(giden, isEmpty);
     });
+  });
+
+  testWidgets('onay penceresi açıkken sonuç değişirse gönderilen eski sonuç işaretlenir, yenisi gönderilebilir', (
+    tester,
+  ) async {
+    final tur = ValueNotifier<int>(3);
+    addTearDown(tur.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<int>(
+            valueListenable: tur,
+            builder: (_, t, _) => HocamaGonderDugmesi(
+              sonucKimligi: 's-$t',
+              metinUret: () => voiceStudioMesaji(konu: 'K', turSayisi: tur.value),
+              hedefBul: () async => hedef,
+              gonderici: kaydet,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eğitmenime gönder'));
+    await tester.pumpAndSettle();
+    tur.value = 4;
+    await tester.pump();
+    await tester.tap(find.text('Gönder'));
+    await tester.pumpAndSettle();
+
+    expect(giden.single, contains('3 tur'));
+    expect(hocamaGonderildiMi(hedef, 's-3'), isTrue);
+    expect(hocamaGonderildiMi(hedef, 's-4'), isFalse);
+    expect(find.text('Eğitmenime gönder'), findsOneWidget);
+    expect(find.text('Eğitmenine gönderildi'), findsNothing);
   });
 }

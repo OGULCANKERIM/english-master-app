@@ -131,7 +131,7 @@ Future<GonderimDurumu> hocamaGonder({
 /// Gönderim hatasını kullanıcıya gösterilecek Türkçe cümleye çevirir.
 String hocamaGonderHatasi(Object hata) {
   if (hata is FirebaseException && hata.code == 'permission-denied') {
-    return 'Gönderilemedi: eğitmenin değişmiş olabilir. Profilinden eğitmenini kontrol et.';
+    return 'Gönderilemedi: eğitmenin değişmiş olabilir. Ana menüdeki "My Tutor" kartından kontrol et.';
   }
   if (hata is HesapHatasi) return hata.mesaj;
   return 'Gönderilemedi. ${HesapServisi.hataMesaji(hata)}';
@@ -229,6 +229,8 @@ class _HocamaGonderDugmesiState extends State<HocamaGonderDugmesi> {
   }
 
   void _bildir(ScaffoldMessengerState mesajci, String mesaj) {
+    // Gönderim sürerken pencere kapandıysa gösterecek yer kalmamıştır.
+    if (!mesajci.mounted) return;
     mesajci
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(mesaj)));
@@ -238,6 +240,8 @@ class _HocamaGonderDugmesiState extends State<HocamaGonderDugmesi> {
     final hedef = _hedef;
     if (hedef == null || _mesgul || _gonderildi) return;
     final mesajci = ScaffoldMessenger.of(context);
+    // Onay penceresi açıkken sonuç değişebilir; gönderilen metnin kimliği baştan sabitlenir.
+    final kimlik = widget.sonucKimligi;
     final String metin;
     try {
       metin = widget.metinUret();
@@ -253,11 +257,14 @@ class _HocamaGonderDugmesiState extends State<HocamaGonderDugmesi> {
       final durum = await hocamaGonder(
         hedef: hedef,
         metin: metin,
-        sonucKimligi: widget.sonucKimligi,
+        sonucKimligi: kimlik,
         gonderici: widget.gonderici,
         sure: widget.sure,
       );
-      if (mounted) setState(() => _gonderildi = true);
+      if (mounted) {
+        final simdiki = widget.sonucKimligi;
+        setState(() => _gonderildi = simdiki == kimlik || (simdiki != null && hocamaGonderildiMi(hedef, simdiki)));
+      }
       _bildir(
         mesajci,
         durum == GonderimDurumu.gonderildi

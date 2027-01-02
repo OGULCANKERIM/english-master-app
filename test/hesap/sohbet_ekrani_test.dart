@@ -330,6 +330,28 @@ void main() {
       expect(kaynak.okunduSayisi, 1, reason: 'okunmamış yokken yazılmaz');
     });
 
+    testWidgets('bağlantı yokken (önbellek görüntüsü) okundu yazılmaz; sunucu görüntüsü gelince yazılır', (tester) async {
+      await ac(tester);
+      final bayat = sohbetBelgesi(okunmamisOgrenci: 1);
+      await sohbetYayinla(
+        tester,
+        Sohbet(
+          ogrenciId: bayat.ogrenciId,
+          egitmenId: bayat.egitmenId,
+          sonMesaj: bayat.sonMesaj,
+          okunmamisOgrenci: bayat.okunmamisOgrenci,
+          okunmamisEgitmen: bayat.okunmamisEgitmen,
+          sonGonderen: bayat.sonGonderen,
+          sonZaman: bayat.sonZaman,
+          onbellekten: true,
+        ),
+      );
+      expect(kaynak.okunduSayisi, 0);
+
+      await sohbetYayinla(tester, bayat);
+      expect(kaynak.okunduSayisi, 1);
+    });
+
     testWidgets('karşı tarafın sayacı için yazma yapılmaz', (tester) async {
       await ac(tester);
       await sohbetYayinla(tester, sohbetBelgesi(okunmamisEgitmen: 3));

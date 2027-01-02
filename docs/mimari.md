@@ -396,7 +396,9 @@ yeni telefonda özet böyle geri gelir.
   mesajlar ekranda kalır (`mesajlariBirlestir`).
 - **Okundu.** Gelen mesajlar yalnızca uygulama öndeyken (`resumed`) ve sohbet sayfası en üstteyken
   okundu işaretlenir; arka planda ya da üstte başka sayfa varken gelen mesaj, ekran yeniden öne
-  gelince işaretlenir. Sunucu okundu yazmasını reddederse (sohbet kapanmış) yeniden denenmez;
+  gelince işaretlenir. Bağlantı yokken (sohbet belgesi önbellekten geliyorsa) okundu yazılmaz;
+  sunucudan gelen ilk görüntü beklenir, yoksa bayat sayaçla yazılan sıfır henüz görülmemiş
+  mesajları da okundu yapardı. Sunucu okundu yazmasını reddederse (sohbet kapanmış) yeniden denenmez;
   geçici hatada aynı sayaç değeri için yeniden denenmez.
 - **"Görüldü".** Yeni alan yoktur. Karşı tarafın okunmamış sayacı 0 ise ve kullanıcının son mesajı
   sunucuya ulaşmışsa o mesajın altında "Görüldü" yazar. Yani bilgi "karşı taraf bütün mesajlarımı

@@ -127,6 +127,9 @@ class _SohbetEkraniState extends State<SohbetEkrani> with WidgetsBindingObserver
     if (!mounted || _okunduKapali) return;
     final sayac = _sohbet?.okunmamis(_ben) ?? 0;
     if (sayac <= 0 || sayac == _basarisizSayac) return;
+    // Bağlantı yokken sayaç bayattır: o an yazılan sıfır, bağlantı gelince henüz görülmemiş
+    // mesajları da okundu yapar. Sunucudan gelen görüntü beklenir.
+    if (_sohbet?.onbellekten ?? false) return;
     if (!okunduSayilirMi(yasamDongusu: _yasamDongusu, rotaUstte: _rotaUstte)) return;
     if (_okunduSuruyor) {
       _okunduYeniden = true;

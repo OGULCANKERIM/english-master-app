@@ -64,9 +64,10 @@ class Sohbet {
     required this.okunmamisEgitmen,
     this.sonGonderen = '',
     this.sonZaman,
+    this.onbellekten = false,
   });
 
-  factory Sohbet.belgeden(Map<String, dynamic> veri) {
+  factory Sohbet.belgeden(Map<String, dynamic> veri, {bool onbellekten = false}) {
     return Sohbet(
       ogrenciId: veri['ogrenciId'] is String ? veri['ogrenciId'] as String : '',
       egitmenId: veri['egitmenId'] is String ? veri['egitmenId'] as String : '',
@@ -75,6 +76,7 @@ class Sohbet {
       okunmamisEgitmen: _sayi(veri['okunmamisEgitmen']),
       sonGonderen: veri['sonGonderen'] is String ? veri['sonGonderen'] as String : '',
       sonZaman: veri['sonZaman'] is Timestamp ? (veri['sonZaman'] as Timestamp).toDate() : null,
+      onbellekten: onbellekten,
     );
   }
 
@@ -89,6 +91,10 @@ class Sohbet {
 
   /// Son mesajın sunucu zamanı; henüz sunucuya ulaşmadıysa null.
   final DateTime? sonZaman;
+
+  /// Görüntü sunucudan değil telefonun önbelleğinden geldiyse true (bağlantı yokken).
+  /// Bu durumda sayaçlar bayat olabilir; okundu işareti yazılmaz.
+  final bool onbellekten;
 
   /// [uid] için okunmamış mesaj sayısı.
   int okunmamis(String? uid) {
@@ -144,9 +150,10 @@ class MesajServisi {
   /// Tek sohbet; henüz mesaj yazılmadıysa null yayınlar.
   static Stream<Sohbet?> sohbetiIzle(String ogrenciId, String egitmenId) {
     _gerekliUid();
-    return _sohbet(ogrenciId, egitmenId).snapshots().map((belge) {
+    // Metadata değişimleri de dinlenir: bağlantı gelince önbellek görüntüsünün yerini sunucununki alır.
+    return _sohbet(ogrenciId, egitmenId).snapshots(includeMetadataChanges: true).map((belge) {
       final veri = belge.data();
-      return veri == null ? null : Sohbet.belgeden(veri);
+      return veri == null ? null : Sohbet.belgeden(veri, onbellekten: belge.metadata.isFromCache);
     });
   }
 
