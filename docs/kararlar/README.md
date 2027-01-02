@@ -12,6 +12,7 @@ değişirse yeni bir kayıt yazılır ve eskisinin durumu "yerini … aldı" yap
 | [0004](0004-apk-ci-da-derlenir.md) | APK'yı GitHub Actions derler ve dağıtır | Geçerli |
 | [0005](0005-kalici-imza-ve-iki-gruplu-dagitim.md) | Kalıcı imza anahtarı; sınıfa sürüm etiketiyle dağıtım | Geçerli |
 | [0006](0006-uzaktan-yonetim-remote-config.md) | Uzaktan yönetim Remote Config ile; gizli bilgi orada durmaz | Geçerli |
+| [0007](0007-ilerleme-ozeti-users-belgesinde.md) | İlerleme özeti `users` belgesinde tek harita; eğitmen belgesine yazılmaz | Geçerli |
 
 ## Yeni kayıt
 

@@ -123,6 +123,31 @@ void main() {
     });
   });
 
+  group('Kullanici.ilerleme', () {
+    test('belgedeki ilerleme haritası özete çevrilir', () {
+      final k = Kullanici.belgeden('u1', {
+        'rol': 'ogrenci',
+        'ilerleme': {'kelimeSayisi': 42, 'testSayisi': 3, 'testSonPuan': 8, 'testSonToplam': 10, 'sonTur': 'test'},
+      });
+      expect(k.ilerleme.kelimeSayisi, 42);
+      expect(k.ilerleme.testSayisi, 3);
+      expect(k.ilerleme.testSonPuan, 8);
+      expect(k.ilerleme.sonTur, 'test');
+    });
+
+    test('alan yoksa ya da bozuksa boş özet gelir, öteki alanlar etkilenmez', () {
+      expect(Kullanici.belgeden('u1', {'ad': 'Deniz'}).ilerleme.bosMu, isTrue);
+      final bozuk = Kullanici.belgeden('u1', {'ad': 'Deniz', 'ilerleme': 'metin'});
+      expect(bozuk.ilerleme.bosMu, isTrue);
+      expect(bozuk.ad, 'Deniz');
+    });
+
+    test('yeni profil verisinde ilerleme alanı yoktur (ilk yazmayı IlerlemeServisi yapar)', () {
+      expect(yeniProfilVerisi(ad: 'Deniz', seviye: 'B1').containsKey(ilerlemeAlani), isFalse);
+      expect(ilerlemeAlani, 'ilerleme');
+    });
+  });
+
   group('Kullanici görünen ad ve baş harf', () {
     Kullanici adli(String ad) => Kullanici.belgeden('u', {'ad': ad});
 
@@ -410,6 +435,9 @@ void main() {
       expect(HesapServisi.ogrencilerimiIzle, beklenen);
       expect(() => HesapServisi.kullaniciyiIzle('u'), beklenen);
       await expectLater(HesapServisi.egitmenSec('e'), beklenen);
+      await expectLater(HesapServisi.ilerlemeBelgesiniOku(), beklenen);
+      await expectLater(HesapServisi.ilerlemeyiYaz(const {'kelimeSayisi': 1}), beklenen);
+      await expectLater(HesapServisi.ilerlemeyiYaz(null), beklenen);
     });
   });
 }

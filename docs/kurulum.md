@@ -174,6 +174,20 @@ Herkes öğrenci olarak kayıt olur. Eğitmen rolünü uygulama sahibi verir:
 Hangi belgenin kime ait olduğu `ad` alanından anlaşılır. Belge kimliği, Authentication → Users
 listesindeki "User UID" ile aynıdır.
 
+Rol değişince bilinmesi gerekenler:
+
+- Eğitmen belgesini giriş yapan herkes okuyabilir. Kişi daha önce öğrenci olarak çalıştıysa
+  belgesinde `ilerleme` alanı vardır; bu alanı kişinin kendi telefonu siler: uygulama açık ve
+  internete bağlıysa rol değişikliği telefona ulaşınca, değilse o hesapla bir sonraki açılışta.
+  Kişi uygulamayı bir süre açmayacaksa ya da eski bir sürümü kullanıyorsa `ilerleme` alanını aynı
+  ekranda elle sil. Eğitmen hesabının çalışması belgeye yazılmaz
+  ([mimari](mimari.md#telefon-ve-belge)).
+- Yeni eğitmenin ana menüsünde "My Tutor" kartı "My Students" olur ve "Eğitmen hesabın hazır"
+  kartı çıkar. Uygulama açıksa bu kendiliğinden olur; olmadıysa uygulamayı kapatıp açmasını iste.
+- Bir eğitmeni yeniden `ogrenci` yaparsan ilerleme özeti, o kişi uygulamayı kapatıp açtıktan sonra
+  belgeye yazılmaya başlar. Onu seçmiş öğrenciler "My Tutor"da "Seçtiğin eğitmen şu anda
+  görüntülenemiyor." yazısını görür ve oradan başka bir eğitmen seçer.
+
 ## Tester eklemek
 
 `testerlar` grubu, `main` dalına gelen her kod push'unun APK'sını alır; sürümü sınıftan önce deneyen

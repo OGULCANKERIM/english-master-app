@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 import 'package:yeni_english/hesap/mesaj_servisi.dart';
@@ -34,6 +36,91 @@ void main() {
       final s = Sohbet.belgeden({'okunmamisOgrenci': -4, 'okunmamisEgitmen': 2.9});
       expect(s.okunmamisOgrenci, 0);
       expect(s.okunmamisEgitmen, 2);
+    });
+  });
+
+  group('Sohbet son mesaj bilgisi', () {
+    test('sonGonderen okunur; eksikse boş, sonZaman yoksa null olur', () {
+      expect(Sohbet.belgeden({'sonGonderen': 'o1'}).sonGonderen, 'o1');
+      final bos = Sohbet.belgeden({'sonGonderen': 5, 'sonZaman': 'dün'});
+      expect(bos.sonGonderen, '');
+      expect(bos.sonZaman, isNull);
+    });
+  });
+
+  group('Sohbet.karsiOkunmamis', () {
+    final sohbet = Sohbet.belgeden({
+      'ogrenciId': 'o1',
+      'egitmenId': 'e1',
+      'okunmamisOgrenci': 2,
+      'okunmamisEgitmen': 5,
+    });
+
+    test('her taraf karşısındakinin sayacını görür', () {
+      expect(sohbet.karsiOkunmamis('o1'), 5);
+      expect(sohbet.karsiOkunmamis('e1'), 2);
+    });
+
+    test('taraf olmayan için null döner (0 "okundu" anlamına gelirdi)', () {
+      expect(sohbet.karsiOkunmamis('baskasi'), isNull);
+      expect(sohbet.karsiOkunmamis(null), isNull);
+    });
+  });
+
+  group('MesajServisi.sureliGonder', () {
+    test('gönderici tamamlanınca "gonderildi" döner ve metni olduğu gibi iletir', () async {
+      final cagrilar = <String>[];
+      final sonuc = await MesajServisi.sureliGonder(
+        ogrenciId: 'o1',
+        egitmenId: 'e1',
+        metin: ' Merhaba ',
+        gonderici: ({required ogrenciId, required egitmenId, required metin}) async {
+          cagrilar.add('$ogrenciId|$egitmenId|$metin');
+        },
+      );
+      expect(sonuc, GonderimDurumu.gonderildi);
+      expect(cagrilar, ['o1|e1| Merhaba ']);
+    });
+
+    test('süre dolarsa "sirada" döner; sonradan gelen hata yakalanmamış hata olmaz', () async {
+      final bekleyen = Completer<void>();
+      final sonuc = await MesajServisi.sureliGonder(
+        ogrenciId: 'o1',
+        egitmenId: 'e1',
+        metin: 'Merhaba',
+        sure: const Duration(milliseconds: 10),
+        gonderici: ({required ogrenciId, required egitmenId, required metin}) => bekleyen.future,
+      );
+      expect(sonuc, GonderimDurumu.sirada);
+      bekleyen.completeError(StateError('sonradan reddedildi'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+
+    test('göndericinin hatası çağırana ulaşır', () {
+      expect(
+        MesajServisi.sureliGonder(
+          ogrenciId: 'o1',
+          egitmenId: 'e1',
+          metin: 'Merhaba',
+          gonderici: ({required ogrenciId, required egitmenId, required metin}) async =>
+              throw const HesapHatasi('Bu işlem için iznin yok.'),
+        ),
+        throwsA(isA<HesapHatasi>().having((h) => h.mesaj, 'mesaj', 'Bu işlem için iznin yok.')),
+      );
+    });
+
+    test('boş ve çok uzun metin göndericiye hiç gitmeden reddedilir', () async {
+      var cagri = 0;
+      Future<void> say({required String ogrenciId, required String egitmenId, required String metin}) async => cagri++;
+      await expectLater(
+        MesajServisi.sureliGonder(ogrenciId: 'o1', egitmenId: 'e1', metin: '  \n ', gonderici: say),
+        throwsA(isA<HesapHatasi>().having((h) => h.mesaj, 'mesaj', 'Mesaj boş olamaz.')),
+      );
+      await expectLater(
+        MesajServisi.sureliGonder(ogrenciId: 'o1', egitmenId: 'e1', metin: 'a' * 1001, gonderici: say),
+        throwsA(isA<HesapHatasi>().having((h) => h.mesaj, 'mesaj', 'Mesaj en fazla 1000 karakter olabilir.')),
+      );
+      expect(cagri, 0);
     });
   });
 
@@ -149,6 +236,7 @@ void main() {
       expect(() => MesajServisi.mesajlariIzle('o', 'e'), beklenen);
       expect(MesajServisi.egitmenSohbetleriniIzle, beklenen);
       expect(() => MesajServisi.okunduIsaretle('o', 'e'), beklenen);
+      expect(MesajServisi.eskiMesajlariGetir('o', 'e', onceki: DateTime(2027)), beklenen);
     });
   });
 }

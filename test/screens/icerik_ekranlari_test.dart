@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeni_english/core/icerik_onbellek.dart';
 import 'package:yeni_english/core/temalar.dart';
+import 'package:yeni_english/hesap/ilerleme_servisi.dart';
 import 'package:yeni_english/screens/eslestirme_modulu.dart';
 import 'package:yeni_english/screens/kelime_modulu.dart';
 import 'package:yeni_english/screens/reels_modulu.dart';
@@ -270,6 +271,80 @@ void main() {
       await ac(tester, const FilmKesitleriEkrani());
       expect(find.textContaining('Henüz video eklenmemiş'), findsOneWidget);
       expect(find.text('Tekrar dene'), findsOneWidget);
+    });
+  });
+
+  group('ilerleme kaydı', () {
+    late IlerlemeServisi ilerleme;
+    setUp(() => ilerleme = IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false));
+
+    testWidgets('Word Vault: yukarı kaydırılan kelime sayılır, aşağı kaydırılan sayılmaz', (tester) async {
+      agVar = true;
+      govde = kelimeler(6);
+      await ac(tester, const SeviyeliKelimeEkrani());
+      expect(find.text('0 / 6 Learned'), findsOneWidget);
+
+      // Aşağı: "bilmiyorum"; kelime destenin sonuna gider.
+      await tester.fling(find.byType(Dismissible), const Offset(0, 900), 3000);
+      await bekle(tester);
+      expect(find.text('0 / 6 Learned'), findsOneWidget);
+      expect(ilerleme.ozet.value.kelimeSayisi, 0);
+
+      // Yukarı: "öğrendim".
+      await tester.fling(find.byType(Dismissible), const Offset(0, -900), 3000);
+      await bekle(tester);
+      expect(find.text('1 / 6 Learned'), findsOneWidget);
+      expect(ilerleme.ozet.value.kelimeSayisi, 1);
+      expect(ilerleme.ozet.value.sonTur, 'kelime');
+
+      await tester.fling(find.byType(Dismissible), const Offset(0, -900), 3000);
+      await bekle(tester);
+      expect(ilerleme.ozet.value.kelimeSayisi, 2);
+    });
+
+    testWidgets('Word Match: masa tamamlanınca bir tur sayılır', (tester) async {
+      agVar = true;
+      govde = kelimeler(8);
+      await ac(tester, const EslestirmeModulu());
+      Finder kart(int sira) =>
+          find.descendant(of: find.byType(GridView), matching: find.byType(GestureDetector)).at(sira);
+      expect(find.descendant(of: find.byType(GridView), matching: find.byType(GestureDetector)), findsNWidgets(9));
+
+      // Önce her kart bir kez açılıp yazısı öğrenilir (iki kart açılınca eşleşme ya da kapanma beklenir).
+      final yerler = <String, int>{};
+      var acik = 0;
+      for (var i = 0; i < 9; i++) {
+        await tester.tap(kart(i));
+        await bekle(tester, 500);
+        final yazi = tester
+            .widgetList<Text>(find.descendant(of: kart(i), matching: find.byType(Text)))
+            .map((t) => t.data ?? '')
+            .firstWhere((m) => m.startsWith('word') || m.startsWith('anlam') || m.contains('JOKER'));
+        yerler[yazi] = i;
+        if (yazi.contains('JOKER')) continue;
+        if (++acik == 2) {
+          acik = 0;
+          await bekle(tester, 1500);
+        }
+      }
+      expect(yerler, hasLength(9));
+      expect(ilerleme.ozet.value.eslestirmeSayisi, lessThanOrEqualTo(1));
+
+      // Sonra çiftler eşleştirilir (ilk turda rastlantıyla eşleşenlere dokunmak bir şey değiştirmez).
+      final ciftler = yerler.keys.where((m) => m.startsWith('word')).map((m) => m.substring(4)).toList();
+      expect(ciftler, hasLength(4));
+      for (final no in ciftler) {
+        if (ilerleme.ozet.value.eslestirmeSayisi > 0) break;
+        await tester.tap(kart(yerler['word$no']!));
+        await bekle(tester, 500);
+        await tester.tap(kart(yerler['anlam$no']!));
+        await bekle(tester, 1500);
+      }
+
+      expect(ilerleme.ozet.value.eslestirmeSayisi, 1);
+      expect(ilerleme.ozet.value.sonTur, 'eslestirme');
+      // Yeni masa kurulsun; bekleyen zamanlayıcı kalmasın.
+      await bekle(tester, 2000);
     });
   });
 }

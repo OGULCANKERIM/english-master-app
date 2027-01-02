@@ -12,6 +12,12 @@ kapanması gerekenler:
   değişikliklerin hiçbiri telefonda denenmedi: Reading'in yeni dinleme akışı, kayıtta seviye,
   okunmamış mesaj rozeti, Voice Studio karakterleri. Hesap, eğitmen ve mesaj akışı iki telefonla
   uçtan uca hiç denenmedi (7. ve 8. bölüm).
+- Eğitmen–öğrenci işlerinin ([aşağıdaki tablo](#teslim-öncesi-eğitmenöğrenci-işleri), 3.1–3.6) bir
+  eğitmen ve bir öğrenci hesabıyla, iki telefonda denenmesi: test planında **[İKİ HESAP]** ile
+  işaretli maddeler ([0.3](test-plani.md#0-hazırlık)) ile 12. ve 13. bölüm. Hiçbiri telefonda
+  ve gerçek Firebase'de denenmedi; ilerleme özetinin belgeye yazılması, "Görüldü", herkese mesaj
+  ve eğitmen değişince sohbetin kapanması yalnızca sahte servislerle ve `firestore.rules` metni
+  okunarak doğrulandı.
 - Dayanıklılık değişikliklerinin telefonda denenmesi; hiçbiri telefonda denenmedi. Önce şunlar:
   Voice Studio'da arka plana geçiş, ses düğmesi, bildirim perdesi ve ilk mikrofon izni
   (3.24–3.27), sohbet açıkken ekranın açık kalması (3.34–3.36), her yanıttan sonra saklama (3.22,
@@ -37,7 +43,11 @@ kapanması gerekenler:
   silinmesi ([bir kerelik geçiş işi](kararlar/0005-kalici-imza-ve-iki-gruplu-dagitim.md#bir-kerelik-geçiş-işi)).
   Yeni anahtarla ilk derleme bu sürüm `main`'e alındıktan sonra alınmalı.
 - Eski projeden kalan anahtarların iptali (GitHub token, Gemini).
-- Konsoldaki Firestore kurallarının depodaki `firestore.rules` ile karşılaştırılması.
+- Konsoldaki Firestore kurallarının depodaki `firestore.rules` ile karşılaştırılması. İlerleme
+  özetini yalnızca seçili eğitmenin görmesi, eğitmen değişince sohbetin kapanması ve "Eğitmenime
+  gönder"in eski eğitmene gitmemesi yayındaki kuralların depodakiyle aynı olmasına dayanır.
+- Teslimden önce eğitmen yapılmış hesap daha önce öğrenci olarak çalıştıysa belgesindeki `ilerleme`
+  alanının silindiğine konsoldan bakılması ([kurulum](kurulum.md#birini-eğitmen-yapmak)).
 - Teslimden önce açılmış hesapların seviyesi A1 kaldı; her öğrenci Profilim'den seviyesini bir kez
   seçmeli.
 - `CHANGELOG.md` içindeki "Yayımlanmamış" başlığının, sürüm etiketi atılmadan önce
@@ -61,6 +71,30 @@ Eğitmen–öğrenci sistemi beş aşama olarak tasarlandı; ilk ikisi bitti.
 Aşama 5'teki rezervasyonun küçük bir ön hali 1.1.1'de geldi: eğitmenin telefonunda tutulan
 speaking randevuları ([karar 0003](kararlar/0003-randevular-telefonda.md)).
 
+### Teslim öncesi eğitmen–öğrenci işleri
+
+Teslim hazırlığının üçüncü adımı, eğitmenin günlük işini kolaylaştıran dokuz iştir. Firestore
+kuralı değişikliği istemeyen altısı yapıldı ve "Yayımlanmamış" başlığındadır
+([değişiklik günlüğü](../CHANGELOG.md)); kalan üçü, sahibin Firebase konsolundan yeni kural
+yayınlamasını bekliyor (kurallar bu ortamdan yayınlanamıyor).
+
+| No | İş | Durum |
+|---|---|---|
+| 3.1 | İlerleme kaydı: öğrencinin özeti, eğitmenin öğrenci özetini görmesi ([mimari](mimari.md#öğrenci-ilerleme-özeti)) | Yapıldı; telefonda denenmedi |
+| 3.2 | Eğitmen Paneli'nde tek öğrenci listesi ([mimari](mimari.md#eğitmen-paneli)) | Yapıldı; telefonda denenmedi |
+| 3.3 | Sohbet: bağlantılar, kopyalama, gün başlıkları, eski mesajlar, "Görüldü", okundu düzeltmesi ([mimari](mimari.md#sohbet-ekranı)) | Yapıldı; telefonda denenmedi |
+| 3.4 | Herkese mesaj ([mimari](mimari.md#herkese-mesaj)) | Yapıldı; telefonda denenmedi |
+| 3.5 | "Eğitmenime gönder" ([mimari](mimari.md#eğitmenime-gönder)) | Yapıldı; telefonda denenmedi |
+| 3.6 | Ana menüde ilerleme özeti ve ilk adımlar kartı, eğitmeni bırakma ve değiştirme onayı ([mimari](mimari.md#ana-menü-ilk-adımlar-kartı)) | Yapıldı; telefonda denenmedi |
+| 3.7 | Speaking randevularının Firestore'a taşınması; öğrencinin randevusunu görmesi | Bekliyor: kural yayını gerekir |
+| 3.8 | Ödevler | Bekliyor: kural yayını gerekir |
+| 3.9 | Eğitmenin öğrenciyi listesinden çıkarabilmesi | Bekliyor: kural yayını gerekir |
+
+3.7–3.9 için sıra: kural değişikliği `firestore.rules` içinde yazılır, sahibi konsoldan yayınlar
+([kurulum](kurulum.md#firebase)), sonra uygulama tarafı yapılır. 3.8, yukarıdaki tablonun 3.
+aşamasının (haftalık ödevler ve görevler) ilk adımıdır. Neden şimdilik yalnızca `users` belgesinin
+kullanıldığı [karar 0007](kararlar/0007-ilerleme-ozeti-users-belgesinde.md) kaydındadır.
+
 ## Herkese açık yayından önce kapanması gerekenler
 
 Bunlar bugün testerlarla çalışmayı engellemez, ama uygulama mağazaya ya da tanımadığımız
@@ -80,10 +114,11 @@ kullanıcılara açılmadan önce çözülmelidir.
 
 ## Teknik borç
 
-- Ekran (widget) testleri Ayarlar, ana menü, giriş, profil ve randevu formu, mesaj rozeti, Word
-  Vault'un quiz ekranı, Reading ve Voice Studio için var; Word Vault'un kart ekranı, Word Match,
-  Cinematic Mode ve Firebase'e bağlı ekranların (eğitmen paneli, sohbet) widget testi yok. Ana
-  menünün gerçek oturum ve profil yolu da testsiz.
+- Ekran (widget) testlerinin kapsamı [mimarideki](mimari.md#kod-düzeni) `test/` satırındadır.
+  "My Tutor" akışının eğitmen listesi ve seçili eğitmen ekranları ile Cinematic Mode'un video
+  oynatımı testsiz. Hesap ekranlarının testleri sahte servis ve akışlarla çalışır; gerçek
+  Firestore'a giden yol (`HesapServisi`, `MesajServisi`) ve ana menünün gerçek oturum ve profil
+  yolu testsiz.
 - Reading ve Voice Studio'nun dinleme mantığı iki ekranda benzer kodla duruyor; ekrandan bağımsız
   ortak bir yardımcıya çıkarılmalı.
 - Seviye listesi dört öğrenme ekranında hâlâ kopya; `lib/core/seviye.dart` içindeki ortak listeye
@@ -94,7 +129,6 @@ kullanıcılara açılmadan önce çözülmelidir.
   2 saniye göstergesiz bekler.
 - Yapay zekâ hata mesajları role bakmıyor; eğitmene de "eğitmenine haber ver" deniyor.
 - Ana menüde "My Profile" kartı küçük ekranlarda içeriğini alttan birkaç piksel taşırıyor.
-- Randevular Firestore'a taşınmalı; öğrenci randevusunu görebilmeli.
 - Reel adları içerikten üretilmiyor; kaynakta başlık yoksa "Reel 17" görünüyor.
 - Sürüm etiketi artık sınıfa dağıtım tetikleyicisi ([sürüm süreci](surum-sureci.md)); eski sürümler
   (`v1.0.0`, `v1.1.0`) için geriye dönük etiket atılmaz.
@@ -142,3 +176,45 @@ kullanıcılara açılmadan önce çözülmelidir.
 - Destek bilgisi telefon modelini ve derlemedeki yapay zekâ modelinin adını göstermiyor (uzaktan
   yazılan model adı "Uzak ayar" satırında görünür); Platform satırından Android sürümünün
   anlaşılıp anlaşılmadığı denenmedi (test planı 9.7).
+- İlerleme özetinin bilinen sınırları [mimaridedir](mimari.md#bilinen-sınırlar). Ayrıca: internet
+  yokken gönderilen özet yazmasının Firestore'un kendi kuyruğunda kalıp bağlantı gelince gittiği
+  varsayıldı ve aynı özet o oturumda yeniden gönderilmiyor; uygulama arka plana geçerken başlatılan
+  yazmanın Android süreci askıya alınmadan tamamlandığı denenmedi (tamamlanmazsa özet telefonda
+  durur, sonraki açılışta yazılır). Günlük yazma sayısı ölçülmedi; Firebase konsolundaki Usage
+  sekmesinden izlenmeli.
+- Eğitmen yapılan hesabın belgesindeki `ilerleme` alanını silme isteği reddedilir ya da zaman
+  aşımına uğrarsa aynı oturumda yeniden denenmiyor; alan uygulama yeniden açılınca silinir.
+- Word Vault'ta öğrenilen kelimelerin listesi belgeye yedeklenmiyor ve kelimeler desteden
+  düşmüyor; ekrandaki "Learned" sayacı oturumluktur, kalıcı sayı yalnızca ilerleme özetindedir.
+- Profil yüklenemediğinde çıkan ikinci "Çıkış yap" düğmesi, çıkıştan önce bekleyen ilerleme
+  özetini göndermiyor; özet telefonda durur ve aynı hesap yeniden giriş yapınca yazılır.
+- "Görüldü" mesaj başına değil, karşı tarafın okunmamış sayacına göre yazılıyor; mesaj başına
+  okuma zamanı için sohbet belgesine yeni alan ve kural değişikliği gerekir.
+- Herkese mesajdaki ve "Eğitmenime gönder"deki çift gönderim korumaları yalnızca bellekte;
+  uygulama kapatılıp açılınca sıfırlanır. Kayıtlı bir Voice Studio sohbetinin özeti bu yüzden
+  uygulama yeniden açıldıktan sonra ikinci kez gönderilebilir.
+- "Daha eski mesajlar" sayfasının gerçek Firestore'da doğru sayfayı getirdiği ve çevrimdışıyken
+  hata verdiği denenmedi (test planı 7.16); zayıf bağlantıda okumanın kendi zaman aşımı yok, düğme
+  yükleniyor göstergesinde kalabilir. Herkese mesajın kalabalık bir sınıfta (30 öğrenci) ne kadar
+  sürdüğü ölçülmedi.
+- Sohbette `www.` ile başlayan ya da şemasız adresler tıklanmıyor; büyük harfle başlayan ya da beş
+  harften uzun kesmeli ek adresten ayrılmıyor.
+- Eğitmen Paneli: eğitmen mesaj gönderdiği anda, sunucu onayı gelene kadar kartta "Son mesaj"
+  satırı görünmez ve sıralamada mesajın zamanı sayılmaz. Öğrenci özetindeki "Mesaj yaz" düğmesi
+  okunmamış sayısını göstermez. Eğitmeni bırakmış öğrencinin eski sohbeti panelde görünmez. Liste
+  tembel çizilmiyor; çok öğrencili (50 ve üstü) eğitmende denenmedi.
+- Eğitmen Paneli'ndeki iki öğrenci kümesi (uygulamadan seçenler ve randevu için elle eklenenler)
+  birbirine bağlı değil; randevular Firestore'a taşınınca (3.7) birleştirilmeli.
+- Öğrencinin gördüğü eğitmen listesi adları Türk alfabesine göre sıralamıyor (`HesapServisi`
+  içindeki sıralama); Eğitmen Paneli kendi sıralamasını kullanır.
+- Ana menüdeki "Eğitmen hesabın hazır" kartı öğrenci sayısına bakmıyor; öğrencisi olan eğitmene
+  de kapatana kadar görünür. "Eğitmenini seç" kartı eğitmen listesini çevrimdışıyken boş okursa o
+  oturumda yeniden okumaz ve genel metniyle kalır.
+- "Eğitmenime gönder" düğmesi, profil 8 saniyede okunamazsa (bağlantı yok) o sonuçta çıkmaz.
+  Reading'de okunan metnin başlığı yok; mesaja bölüm adı ("Tam metin", "N. cümle") yazılır. Açılış
+  cümlesi, ilk mesajı ve ilk yanıtı harfi harfine aynı olan iki Voice Studio sohbeti aynı sonuç
+  sayılır.
+- Yeni ekranların görünümü (beş tema, küçük ekran, büyük yazı boyutu, ekran okuyucu) yalnızca
+  widget testinde ve renk karşıtlığı hesabıyla denetlendi; telefonda bakılmadı (test planı 8.13,
+  9.16, 12.5). Kelime testi sonuç penceresindeki gönderim bildiriminin pencerenin üstünde okunur
+  göründüğü de telefonda görülmedi (6.13).

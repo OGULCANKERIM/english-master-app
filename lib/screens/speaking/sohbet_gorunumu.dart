@@ -68,6 +68,23 @@ extension _SohbetGorunumu on _KonusmaPratigiEkraniState {
             ],
           ),
         ),
+        // En az bir tur konuşulduysa sohbet eğitmene haber verilebilir: yalnızca konu, tur sayısı ve
+        // seviye gider, konuşmanın içeriği gitmez. Giriş yoksa, eğitmen seçilmemişse ya da hesap
+        // eğitmense şerit hiç çizilmez. Kimlik tur sayısını da taşır: aynı özet iki kez gönderilemez,
+        // sohbet sürünce yeni özet gönderilebilir.
+        if (_hocaHedefi != null && _turSayisi >= 1)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, right: 12, top: 4),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: HocamaGonderDugmesi(
+                sonucKimligi: '$_sohbetKimligi-$_turSayisi',
+                metinUret: () => voiceStudioMesaji(konu: _seciliKonu, turSayisi: _turSayisi, seviye: _seciliSeviye),
+                hedefBul: () async => _hocaHedefi,
+                gonderici: widget.hocaGonderici,
+              ),
+            ),
+          ),
         Expanded(
           child: LayoutBuilder(builder: (context, kisit) {
             // Klavye açılınca ya da yazma göstergesi çıkınca liste daralır; son mesaj görünür kalır.

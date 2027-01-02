@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
 import '../core/icerik_onbellek.dart';
+import '../hesap/ilerleme_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 class MatchCardModel {
@@ -168,6 +169,8 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
   void _checkWin() {
       bool isWon = boardCards.every((card) => card.isMatched);
     if (isWon) {
+      // İlerleme özeti: tamamlanan tur sayılır.
+      IlerlemeServisi.varsayilan.eslestirmeTamamlandi();
       Future.delayed(const Duration(milliseconds: 800), () {
         if (!mounted) return;
         setState(() {

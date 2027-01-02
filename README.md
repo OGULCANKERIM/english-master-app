@@ -76,7 +76,7 @@ lib/
                  uzaktan yönetim, destek bilgisi, güncelleme kontrolü
   services/      Nova koçu
   screens/       açılış, ana menü, ayarlar ve öğrenme modülleri
-  hesap/         giriş, profil, eğitmenler, mesajlaşma, randevular
+  hesap/         giriş, profil, eğitmenler, mesajlaşma, ilerleme özeti, randevular
 test/            birim testleri
 docs/            mimari, kurulum, sürüm süreci, test planı, karar kayıtları, yol haritası
 ```
