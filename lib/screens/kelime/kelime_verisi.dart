@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/ayarlar.dart';
 import '../../core/globals.dart';
+import '../../core/tekrar.dart';
 
 // ==========================================
 // WORD VAULT: veri yardımcıları (ekrandan bağımsız)
@@ -69,6 +70,27 @@ List<dynamic> tureGoreDiz(List<dynamic> filtrelenmis, {Random? rastgele}) {
      }
   }
   return siraliDeste;
+}
+
+/// [anahtarlar] (küçük harfli İngilizce yazılışlar) sırasıyla, listede bulunan kelimeler.
+/// Listede artık olmayan kelime atlanır; aynı yazılış birden çok satırdaysa ilki alınır.
+List<dynamic> kelimeleriBul(List<dynamic> tumKelimeler, Iterable<String> anahtarlar) {
+  final Map<String, dynamic> dizin = {};
+  for (final k in tumKelimeler) {
+    dizin.putIfAbsent(TekrarDestesi.anahtar(alan(k, "ing")), () => k);
+  }
+  return [
+    for (final String anahtar in anahtarlar)
+      if (dizin.containsKey(anahtar)) dizin[anahtar],
+  ];
+}
+
+/// [gelenler]'i (bugün tekrarı gelen kelimeler) destenin başına alır; destede zaten varsa
+/// ikinci kez eklenmez, kalan kelimelerin sırası korunur.
+List<dynamic> tekrarlariOneAl(List<dynamic> deste, List<dynamic> gelenler) {
+  if (gelenler.isEmpty) return deste;
+  final Set<String> ondekiler = {for (final k in gelenler) TekrarDestesi.anahtar(alan(k, "ing"))};
+  return [...gelenler, ...deste.where((k) => !ondekiler.contains(TekrarDestesi.anahtar(alan(k, "ing"))))];
 }
 
 /// Kelime için Pixabay'den bir çizim adresi getirir. Anahtar yoksa, sonuç yoksa ya da

@@ -4,7 +4,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
 import '../core/icerik_onbellek.dart';
+import '../core/tekrar.dart';
 import '../hesap/ilerleme_servisi.dart';
+import '../hesap/tekrar_servisi.dart';
 import '../services/ai_coach_system.dart';
 import 'kelime/kelime_basligi.dart';
 import 'kelime/kelime_verisi.dart';
@@ -14,6 +16,7 @@ import 'kelime/test_ekrani.dart';
 export 'kelime/kelime_basligi.dart';
 export 'kelime/kelime_verisi.dart';
 export 'kelime/test_ekrani.dart';
+export 'kelime/test_mantigi.dart';
 
 part 'kelime/kelime_kartlari.dart';
 part 'kelime/kelime_panelleri.dart';
@@ -58,6 +61,12 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
   String seciliHarf = "All";
 
   bool anlamigoster = false;
+
+  // "Zorlandıklarım" süzgeci: deste seviye, tür ve harfe bakmadan zor kelimelerden kurulur.
+  bool zorModu = false;
+  // Deste kurulurken tekrarı gelmiş kelimeler (küçük harfli yazılış); kartın üstündeki
+  // "Tekrar zamanı" notu buna bakar.
+  Set<String> _tekrariGelenler = {};
 
   String? sonOkunanMetin;
   bool okumaYapiliyor = false;
@@ -174,6 +183,9 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
       return;
     }
     tumKelimeler = kelimeleriDuzenle(sonuc.satirlar);
+    // Zor kelimeler destesi telefondan yüklenir: tekrarı gelenler destenin başına alınır.
+    await TekrarServisi.varsayilan.yukle();
+    if (!mounted) return;
     _desteyiHazirla();
     setState(() { isLoading = false; hataMesaji = ""; });
     final String? onbellekNotu = sonuc.onbellekNotu;
@@ -183,10 +195,22 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
   }
 
   void _desteyiHazirla() {
-    List<dynamic> filtrelenmis = kelimeleriFiltrele(tumKelimeler, seciliSeviye: seciliSeviye, seciliTur: seciliTur, seciliHarf: seciliHarf);
-    List<dynamic> siraliDeste = tureGoreDiz(filtrelenmis);
+    final DateTime bugun = TekrarServisi.varsayilan.bugun;
+    final TekrarDestesi zorlar = TekrarServisi.varsayilan.deste.value;
+    final List<String> gelenler = zorlar.tekrariGelenler(bugun);
+    List<dynamic> siraliDeste;
+    if (zorModu) {
+      // Zorlandıklarım: seviye, tür ve harf süzgeci uygulanmaz; tekrarı gelenler önde.
+      siraliDeste = kelimeleriBul(tumKelimeler, zorlar.hepsi(bugun));
+    } else {
+      List<dynamic> filtrelenmis = kelimeleriFiltrele(tumKelimeler, seciliSeviye: seciliSeviye, seciliTur: seciliTur, seciliHarf: seciliHarf);
+      siraliDeste = tureGoreDiz(filtrelenmis);
+      // Tür ya da harf süzgeci yokken bugün tekrarı gelen kelimeler (hangi seviyeden olursa olsun) önce gelir.
+      if (seciliTur == "All" && seciliHarf == "All") siraliDeste = tekrarlariOneAl(siraliDeste, kelimeleriBul(tumKelimeler, gelenler));
+    }
 
     setState(() {
+      _tekrariGelenler = gelenler.toSet();
       kelimeDestesi = siraliDeste;
       ogrenilenKelimeler.clear();
       anlamigoster = false;
@@ -203,13 +227,19 @@ class _SeviyeliKelimeEkraniState extends State<SeviyeliKelimeEkrani> {
   void _kartKaydirildi(DismissDirection direction) {
     if (kelimeDestesi.isEmpty) return;
     final kelime = kelimeDestesi.removeAt(0);
+    // Kart bu oturumda yanıtlandı: destenin sonuna dönse de "Tekrar zamanı" notu yeniden çıkmaz.
+    _tekrariGelenler.remove(TekrarDestesi.anahtar(alan(kelime, "ing")));
 
     if (direction == DismissDirection.up) {
       ogrenilenKelimeler.add(kelime);
       // İlerleme özeti: aynı kelime bir kez sayılır.
       IlerlemeServisi.varsayilan.kelimeOgrenildi(alan(kelime, "ing"));
+      // Zor kelime destesindeyse ve tekrarı geldiyse bir üst kutuya çıkar.
+      TekrarServisi.varsayilan.bildi(alan(kelime, "ing"));
     } else if (direction == DismissDirection.down) {
       kelimeDestesi.add(kelime);
+      // Bilinemeyen kelime "Zorlandıklarım" destesine girer ve yarından başlayarak aralıklı sorulur.
+      TekrarServisi.varsayilan.bilemedi(alan(kelime, "ing"));
     }
 
     setState(() {

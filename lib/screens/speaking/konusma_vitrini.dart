@@ -35,8 +35,11 @@ extension _KonusmaVitrini on _KonusmaPratigiEkraniState {
 
           Expanded(
             child: ListView.builder(
-              physics: const BouncingScrollPhysics(), itemCount: _kategoriHavuzu.length,
-              itemBuilder: (context, index) {
+              physics: const BouncingScrollPhysics(), itemCount: _kategoriHavuzu.length + 1,
+              itemBuilder: (context, sira) {
+                // İlk satır: öğrencinin kendi konusunu yazdığı kutu.
+                if (sira == 0) return _buildSerbestKonuKutusu(theme, isDark);
+                final int index = sira - 1;
                 String kategori = _kategoriHavuzu.keys.elementAt(index);
                 List<String> konular = _kategoriHavuzu[kategori]!;
 
@@ -86,6 +89,43 @@ extension _KonusmaVitrini on _KonusmaPratigiEkraniState {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+extension _SerbestKonu on _KonusmaPratigiEkraniState {
+  /// "Kendi konunu yaz" kutusu: listede olmayan bir konuda sohbet başlatır.
+  Widget _buildSerbestKonuKutusu(ThemeData theme, bool isDark) {
+    final Color yazi = theme.textTheme.bodyLarge?.color ?? Colors.white;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(20), border: Border.all(color: theme.primaryColor.withValues(alpha: isDark ? 0.4 : 0.25))),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('serbest-konu'),
+                controller: _serbestKonu,
+                maxLength: serbestKonuSiniri,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _serbestKonuylaBasla(),
+                style: GoogleFonts.poppins(color: yazi, fontSize: 15),
+                decoration: InputDecoration(
+                  border: InputBorder.none, counterText: "", isDense: true,
+                  labelText: "Kendi konunu yaz",
+                  labelStyle: GoogleFonts.poppins(color: yazi.withValues(alpha: 0.6), fontSize: 14),
+                  hintText: "My favourite food",
+                  hintStyle: GoogleFonts.poppins(color: yazi.withValues(alpha: 0.35), fontSize: 14),
+                ),
+              ),
+            ),
+            IconButton(key: const ValueKey('serbest-konu-basla'), tooltip: "Bu konuda konuş", icon: Icon(Icons.arrow_circle_right_rounded, color: theme.primaryColor, size: 34), onPressed: _serbestKonuylaBasla),
+          ],
+        ),
       ),
     );
   }

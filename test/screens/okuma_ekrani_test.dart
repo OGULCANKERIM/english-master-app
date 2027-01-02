@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:yeni_english/core/claude_servisi.dart';
 import 'package:yeni_english/core/dikte.dart';
+import 'package:yeni_english/core/okuma.dart';
 import 'package:yeni_english/hesap/hesap_servisi.dart';
 import 'package:yeni_english/hesap/hocama_gonder.dart';
 import 'package:yeni_english/hesap/ilerleme_servisi.dart';
@@ -24,7 +25,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  const String metin = 'Hello there. How are you today?';
+  const String metin = 'Hello there friend. How are you today?';
   final List<MethodCall> ttsCagrilari = [];
   final List<String> degerlendirilenler = [];
   const MethodChannel ttsKanali = MethodChannel('flutter_tts');
@@ -134,7 +135,7 @@ void main() {
 
     expect(find.text('FULL PASSAGE'), findsOneWidget);
     expect(find.text(metin), findsOneWidget);
-    expect(find.text('Hello there.'), findsOneWidget);
+    expect(find.text('Hello there friend.'), findsOneWidget);
     expect(find.text('How are you today?'), findsOneWidget);
     expect(find.byIcon(Icons.mic_rounded), findsNWidgets(3));
     await ekraniKapat(tester);
@@ -165,7 +166,7 @@ void main() {
       await bekle(tester);
 
       expect(degerlendirilenler, ['Hello there'], reason: '$giris. giriş: okuma değerlendirilmedi');
-      expect(find.text('90%'), findsOneWidget, reason: '$giris. giriş');
+      expect(find.text('67%'), findsOneWidget, reason: '$giris. giriş');
       expect(find.text('Great reading.'), findsOneWidget, reason: '$giris. giriş');
 
       await ekraniKapat(tester);
@@ -243,7 +244,9 @@ void main() {
     expect(degerlendirilenler, ['Hello there how are you today']);
     expect(dinlemeSayisi(), 3);
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
-    expect(find.text('90%'), findsOneWidget);
+    // Yedi kelimeden altısı tanındı ("friend" atlandı).
+    expect(find.text('86%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('okunamayanlar--1')), findsOneWidget);
     await ekraniKapat(tester);
   });
 
@@ -284,7 +287,8 @@ void main() {
     await bekle(tester);
     expect(degerlendirilenler, ['The${cumleler.join(' ').substring(3)}']);
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
-    expect(find.text('90%'), findsOneWidget);
+    // Okunan cümleler ekrandaki metinle ilgisizdir: yalnızca "today" eşleşir (7 kelimeden 1).
+    expect(find.text('14%'), findsOneWidget);
     await ekraniKapat(tester);
   });
 
@@ -527,6 +531,8 @@ void main() {
   });
 
   testWidgets('değerlendirme sürerken aynı mikrofona basmak okumayı silmez, sonuç karta yazılır', (tester) async {
+    // İpucu B1 ve üstünde İngilizcedir ve seslendirilir.
+    SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
     final yanitBekleyen = Completer<void>();
     await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: bekletenClaude(yanitBekleyen));
 
@@ -551,7 +557,7 @@ void main() {
     yanitBekleyen.complete();
     await bekle(tester);
     expect(degerlendirilenler, ['Hello there'], reason: 'ikinci (ücretli) değerlendirme isteği gitmemeli');
-    expect(find.text('90%'), findsOneWidget);
+    expect(find.text('67%'), findsOneWidget);
     expect(find.text('Great reading.'), findsOneWidget);
     expect(seslendirilenler(), ['Great reading.']);
 
@@ -738,7 +744,7 @@ void main() {
         }),
       );
       await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: claude);
-      expect(sinirlar, [ClaudeServisi.okumaMetniTokenSiniri]);
+      expect(sinirlar, [okumaMetniTokenSiniri('A2')]);
       expect(find.text(ClaudeServisi.yanitKesildiMesaji), findsOneWidget);
       expect(find.text('FULL PASSAGE'), findsNothing);
       await ekraniKapat(tester);
@@ -764,8 +770,8 @@ void main() {
       await bekle(tester);
       await sessizlik();
       await bekle(tester);
-      expect(sinirlar, [ClaudeServisi.okumaMetniTokenSiniri, ClaudeServisi.jsonTokenSiniri]);
-      expect(find.text('90%'), findsOneWidget);
+      expect(sinirlar, [okumaMetniTokenSiniri('A2'), ClaudeServisi.jsonTokenSiniri]);
+      expect(find.text('67%'), findsOneWidget);
       await ekraniKapat(tester);
     });
   });
@@ -816,7 +822,10 @@ void main() {
 
       expect(find.text(ClaudeServisi.anahtarGecersizMesaji), findsOneWidget);
       expect(find.textContaining('x-api-key'), findsNothing);
+      // Puan uygulamada hesaplanır; ipucu alınamasa da görünür. Eski yanıltıcı ad kullanılmaz.
       expect(find.text('Pronunciation Score'), findsNothing);
+      expect(find.text('Reading accuracy'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
       expect(ttsCagrilari.where((c) => c.method == 'speak'), isEmpty);
       await ekraniKapat(tester);
     });
@@ -840,7 +849,7 @@ void main() {
 
       expect(find.text(ClaudeServisi.bosYanitMesaji), findsOneWidget);
       expect(find.textContaining('Could not'), findsNothing);
-      expect(find.text('70%'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget, reason: 'puan yapay zekânın verdiği sayı değil, tanınan kelime oranıdır');
       expect(ttsCagrilari.where((c) => c.method == 'speak'), isEmpty);
       await ekraniKapat(tester);
     });
@@ -863,16 +872,16 @@ void main() {
       await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
       expect(ilerleme.ozet.value.okumaSayisi, 0, reason: 'metin üretmek okuma sayılmaz');
       await okuVeBitir(tester);
-      expect(find.text('90%'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
 
       expect(ilerleme.ozet.value.okumaSayisi, 1);
-      expect(ilerleme.ozet.value.okumaSonPuan, 90);
-      expect(ilerleme.ozet.value.okumaOrtalamasi, 90);
+      expect(ilerleme.ozet.value.okumaSonPuan, 67);
+      expect(ilerleme.ozet.value.okumaOrtalamasi, 67);
       expect(ilerleme.ozet.value.sonTur, 'okuma');
       await ekraniKapat(tester);
     });
 
-    testWidgets('değerlendirme alınamazsa okuma sayılmaz', (tester) async {
+    testWidgets('ipucu alınamasa da okuma sayılır: puan yapay zekâya bağlı değildir', (tester) async {
       await ekraniAc(
         tester,
         stt.SpeechToText.withMethodChannel(),
@@ -883,7 +892,9 @@ void main() {
       );
       await okuVeBitir(tester);
       expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
-      expect(ilerleme.ozet.value.bosMu, isTrue);
+      expect(find.text('67%'), findsOneWidget);
+      expect(ilerleme.ozet.value.okumaSayisi, 1);
+      expect(ilerleme.ozet.value.okumaSonPuan, 67);
       await ekraniKapat(tester);
     });
   });
@@ -947,7 +958,7 @@ void main() {
     testWidgets('giriş yokken (Firebase yok) puan gelse de düğme çizilmez', (tester) async {
       await ac(tester);
       await okuVeBitir(tester);
-      expect(find.text('90%'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
       expect(find.byType(OutlinedButton), findsNothing);
       await ekraniKapat(tester);
     });
@@ -960,7 +971,7 @@ void main() {
       for (final bulucu in bulucular) {
         await ac(tester, hedefBul: bulucu);
         await okuVeBitir(tester);
-        expect(find.text('90%'), findsOneWidget);
+        expect(find.text('67%'), findsOneWidget);
         expect(find.byType(OutlinedButton), findsNothing);
         await ekraniKapat(tester);
       }
@@ -982,7 +993,7 @@ void main() {
       await ekraniKapat(tester);
     });
 
-    testWidgets('değerlendirme alınamazsa düğme çizilmez', (tester) async {
+    testWidgets('ipucu alınamasa da puan eğitmene gönderilebilir', (tester) async {
       await ac(
         tester,
         hedefBul: profille(ogrenci),
@@ -993,12 +1004,13 @@ void main() {
       );
       await okuVeBitir(tester);
       expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
-      expect(find.byType(OutlinedButton), findsNothing);
-      expect(hedefAramasi, 0);
+      expect(find.text('67%'), findsOneWidget);
+      expect(dugme, findsOneWidget);
+      expect(hedefAramasi, 1);
       await ekraniKapat(tester);
     });
 
-    testWidgets('eğitmen bulunduktan sonra da değerlendirmesi alınamayan kartta düğme çizilmez', (tester) async {
+    testWidgets('ipucu alınamayan kartın da puanı ve düğmesi çizilir', (tester) async {
       http.Response yogun() => http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529);
       await ac(
         tester,
@@ -1014,15 +1026,15 @@ void main() {
       );
       // İlk kart puanlanır: eğitmen bulunur, düğmesi çizilir.
       await okuVeBitir(tester);
-      expect(find.text('90%'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
       expect(dugme, findsOneWidget);
       expect(hedefAramasi, 1);
 
-      // İkinci kartın değerlendirmesi alınamaz: puansız karta düğme eklenmez.
+      // İkinci kartın ipucu alınamaz: puan uygulamada hesaplandığı için kart yine puanlanır.
       await okuVeBitir(tester, kart: 0, soz: 'hello there how are you today');
       expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
-      expect(find.byType(OutlinedButton), findsOneWidget);
-      expect(dugme, findsOneWidget);
+      expect(find.text('86%'), findsOneWidget);
+      expect(dugme, findsNWidgets(2));
       expect(giden, isEmpty);
       await ekraniKapat(tester);
     });
@@ -1030,14 +1042,14 @@ void main() {
     testWidgets('onaydan sonra yalnızca puan, bölüm ve seviye gider; aynı puan ikinci kez gitmez', (tester) async {
       await ac(tester, hedefBul: profille(ogrenci));
       await okuVeBitir(tester);
-      expect(find.text('90%'), findsOneWidget);
+      expect(find.text('67%'), findsOneWidget);
       expect(dugme, findsOneWidget);
 
       await tester.ensureVisible(dugme);
       await tester.pump();
       await tester.tap(dugme);
       await bekle(tester);
-      const mesaj = 'Okuma puanım: 90/100. Metin: 1. cümle. Seviye: A2.';
+      const mesaj = 'Okuma puanım: 67/100. Metin: 1. cümle. Seviye: A2.';
       expect(find.text('Eğitmenine gönderilsin mi?'), findsOneWidget);
       expect(find.text(mesaj), findsOneWidget);
       expect(giden, isEmpty, reason: 'onaydan önce gönderilmez');
@@ -1074,7 +1086,7 @@ void main() {
       await bekle(tester);
       await tester.tap(find.text('Gönder'));
       await bekle(tester);
-      expect(giden, ['o1|e1|Okuma puanım: 90/100. Metin: Tam metin. Seviye: A2.']);
+      expect(giden, ['o1|e1|Okuma puanım: 86/100. Metin: Tam metin. Seviye: A2.']);
       expect(gonderildi, findsOneWidget);
       expect(dugme, findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
@@ -1125,6 +1137,246 @@ void main() {
       expect(tester.getRect(gonderildi).right, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 5));
+      await ekraniKapat(tester);
+    });
+  });
+  group('okuma doğruluğu ve anlama soruları', () {
+    late IlerlemeServisi ilerleme;
+    setUp(() => ilerleme = IlerlemeServisi.varsayilan = IlerlemeServisi(uidOku: () => null, arkaPlaniIzle: false));
+
+    final String soruluYanit = jsonEncode({
+      'metin': metin,
+      'sorular': [
+        {
+          'soru': 'Who is greeted?',
+          'secenekler': ['A friend', 'A teacher', 'A dog'],
+          'dogru': 0,
+        },
+        {
+          'soru': 'What is asked?',
+          'secenekler': ['The time', 'How you are', 'The way'],
+          'dogru': 1,
+        },
+        {
+          'soru': 'When?',
+          'secenekler': ['Yesterday', 'Tomorrow', 'Today'],
+          'dogru': 2,
+        },
+      ],
+    });
+
+    // Metin isteğine sorulu JSON, ipucu isteğine [ipucu] döner; ipucu isteklerinin istemini toplar.
+    ClaudeServisi soruluClaude(List<String> ipucuIstemleri, {String ipucu = 'Great reading.'}) => ClaudeServisi(
+          anahtar: 'test-anahtar',
+          model: 'claude-haiku-5-5',
+          istemci: MockClient((istek) async {
+            final String istem = (jsonDecode(istek.body)['messages'] as List).last['content'].toString();
+            if (!istem.contains('What I said')) return yanit(soruluYanit);
+            ipucuIstemleri.add(istem);
+            return yanit(jsonEncode({'geribildirim': ipucu}));
+          }),
+        );
+
+    // Soru kartı listeyi uzatır; liste ekran dışındaki kartları çizmediği için bu testlerde
+    // ekran, bütün kartlar aynı anda çizilecek kadar uzun tutulur.
+    Future<void> uzunEkran(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 8000);
+      await tester.pump();
+    }
+
+    Future<void> oku(WidgetTester tester, int kart, String soz) async {
+      await tester.ensureVisible(mikrofon(kart));
+      await tester.pump();
+      await tester.tap(mikrofon(kart));
+      await bekle(tester);
+      await kanal.soz(soz);
+      await kanal.parcayiBitir(soz);
+      await bekle(tester);
+      await kanal.hata('error_speech_timeout');
+      await bekle(tester);
+    }
+
+    Future<void> sec(WidgetTester tester, int soru, int secenek) async {
+      final sik = find.byKey(ValueKey('anlama-$soru-$secenek'));
+      await tester.scrollUntilVisible(sik, 120, scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+      await tester.tap(sik);
+      await bekle(tester);
+    }
+
+    testWidgets('sorulu metin: metin, cümle kartları ve üç anlama sorusu çizilir', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: soruluClaude([]));
+      expect(find.text(metin), findsOneWidget);
+      expect(find.text('Hello there friend.'), findsOneWidget);
+      expect(find.text('COMPREHENSION QUESTIONS'), findsOneWidget);
+      expect(find.text('1. Who is greeted?'), findsOneWidget);
+      expect(find.text('3. When?'), findsOneWidget);
+      expect(find.text('A teacher'), findsOneWidget);
+      expect(find.byKey(const ValueKey('anlama-sonucu')), findsNothing);
+      expect(find.textContaining('"sorular"'), findsNothing, reason: 'ham JSON ekrana düşmez');
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('düz metin gelen yanıtta soru kartı çizilmez, okuma yine yapılır', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel());
+      expect(find.text('FULL PASSAGE'), findsOneWidget);
+      expect(find.text('COMPREHENSION QUESTIONS'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('metni boş gelen JSON hata sayılır', (tester) async {
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: siraliClaude([() => yanit('{"metin": "", "sorular": []}')]),
+      );
+      expect(find.text(ClaudeServisi.beklenmedikYanitMesaji), findsOneWidget);
+      expect(find.text('FULL PASSAGE'), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('şıklar yanıtlanınca doğru ve yanlış işaretlenir; hepsi bitince sonuç ilerlemeye yazılır', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: soruluClaude([]));
+
+      await sec(tester, 0, 0);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.cancel_rounded), findsNothing);
+      expect(ilerleme.ozet.value.anlamaToplam, 0, reason: 'sorular bitmeden kayıt yok');
+
+      // Yanlış şık: hem seçilen (kırmızı) hem doğru şık (yeşil) görünür.
+      await sec(tester, 1, 0);
+      expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+
+      // Yanıtlanmış soru değiştirilemez.
+      await sec(tester, 1, 1);
+      expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+
+      await sec(tester, 2, 2);
+      expect(find.text('Score: 2 / 3'), findsOneWidget);
+      expect(ilerleme.ozet.value.anlamaDogru, 2);
+      expect(ilerleme.ozet.value.anlamaToplam, 3);
+      expect(ilerleme.ozet.value.sonTur, 'okuma');
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('yeni metin istenince yanıtlar sıfırlanır', (tester) async {
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: soruluClaude([]));
+      await sec(tester, 0, 1);
+      expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+      await tester.tap(find.text('Generate New Text'));
+      await bekle(tester);
+      expect(find.text('COMPREHENSION QUESTIONS'), findsOneWidget);
+      expect(find.byIcon(Icons.cancel_rounded), findsNothing);
+      expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('bütün kelimeler tanınırsa puan 100 olur ve yapay zekâya ipucu sorulmaz', (tester) async {
+      final istemler = <String>[];
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: soruluClaude(istemler));
+      await uzunEkran(tester);
+      await oku(tester, 1, 'hello there friend');
+
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('Reading accuracy'), findsOneWidget);
+      expect(find.text(tamOkumaNotu('A2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('okunamayanlar-0')), findsNothing);
+      expect(istemler, isEmpty, reason: 'tam okumada ücretli istek gitmez');
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(ilerleme.ozet.value.okumaSonPuan, 100);
+      expect(seslendirilenler(), isEmpty);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('atlanan kelimeler kırmızı listelenir; A2 öğrencisine Türkçe ipucu istenir ve seslendirilmez', (tester) async {
+      final istemler = <String>[];
+      await ekraniAc(
+        tester,
+        stt.SpeechToText.withMethodChannel(),
+        claude: soruluClaude(istemler, ipucu: '"friend" kelimesini atladın; yeniden dene.'),
+      );
+      await uzunEkran(tester);
+      await oku(tester, 1, 'hello there');
+
+      expect(find.text('67%'), findsOneWidget);
+      final okunamayanlar = tester.widget<Text>(find.byKey(const ValueKey('okunamayanlar-0')));
+      expect(okunamayanlar.textSpan!.toPlainText(), 'Not recognized: friend');
+      expect(find.textContaining('telaffuz ölçümü değildir'), findsOneWidget);
+      expect(find.text('"friend" kelimesini atladın; yeniden dene.'), findsOneWidget);
+
+      expect(istemler, hasLength(1));
+      expect(istemler.single, contains('in Turkish'));
+      expect(istemler.single, contains('not recognized: friend'));
+      expect(seslendirilenler(), isEmpty, reason: 'Türkçe ipucu İngilizce sesle okunmaz');
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('B1 öğrencisine ipucu İngilizce istenir ve seslendirilir', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'B1'});
+      final istemler = <String>[];
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: soruluClaude(istemler));
+      await uzunEkran(tester);
+      await oku(tester, 1, 'hello there');
+
+      expect(istemler.single, isNot(contains('in Turkish')));
+      expect(find.text('Great reading.'), findsOneWidget);
+      expect(seslendirilenler(), ['Great reading.']);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('ipucu beklenirken puan kartta görünür', (tester) async {
+      final yanitBekleyen = Completer<void>();
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: bekletenClaude(yanitBekleyen));
+      await oku(tester, 1, 'hello there');
+
+      expect(find.text('67%'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text("Teacher's Note"), findsNothing);
+
+      yanitBekleyen.complete();
+      await bekle(tester);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text("Teacher's Note"), findsOneWidget);
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('metin isteği seviyenin sınırıyla ve uzunluğuyla gider', (tester) async {
+      SharedPreferences.setMockInitialValues({'userLevel': 'C1'});
+      final istekler = <Map<dynamic, dynamic>>[];
+      final claude = ClaudeServisi(
+        anahtar: 'test-anahtar',
+        model: 'claude-haiku-5-5',
+        istemci: MockClient((istek) async {
+          istekler.add(jsonDecode(istek.body) as Map);
+          return yanit(soruluYanit);
+        }),
+      );
+      await ekraniAc(tester, stt.SpeechToText.withMethodChannel(), claude: claude);
+      expect(istekler.single['max_tokens'], okumaMetniTokenSiniri('C1'));
+      final String istem = (istekler.single['messages'] as List).last['content'].toString();
+      expect(istem, contains('170-220 words'));
+      expect(istem, contains('C1 level'));
+      await ekraniKapat(tester);
+    });
+
+    testWidgets('küçük ekranda (360x640) soru kartı ve puanlı kart taşmaz', (tester) async {
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: OkumaPratigiEkrani(konusmaTanima: stt.SpeechToText.withMethodChannel(), claude: soruluClaude([])),
+      ));
+      await bekle(tester);
+      // Üst başlık bu genişlikte test yazı tipiyle taşar (soru kartından bağımsız, eskiden beri).
+      expect(tester.takeException(), isFlutterError);
+      await oku(tester, 0, 'hello there');
+      expect(find.text('29%'), findsOneWidget);
+      await sec(tester, 0, 1);
+      await sec(tester, 1, 1);
+      await sec(tester, 2, 2);
+      expect(find.text('Score: 2 / 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await ekraniKapat(tester);
     });
   });

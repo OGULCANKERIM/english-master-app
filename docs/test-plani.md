@@ -23,9 +23,11 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 
 ## 1. Reading Lounge
 
-- 1.1 Bir metin iste. Birkaç saniyede seviyene uygun İngilizce bir metin gelir.
-- 1.2 Bir cümlenin mikrofonuna bas, cümleyi oku ve sus. Birkaç saniye içinde puan ve geri bildirim
-  gelir. Mikrofon izni ekran açılırken değil, bu ilk dokunuşta sorulur.
+- 1.1 Bir metin iste. Birkaç saniyede seviyene uygun İngilizce bir metin ve altında üç anlama
+  sorusu gelir (uzun seviyelerde 10–15 saniye sürebilir).
+- 1.2 Bir cümlenin mikrofonuna bas, cümleyi oku ve sus. Birkaç saniye içinde "Reading accuracy"
+  puanı, ardından "Teacher's Note" gelir. Mikrofon izni ekran açılırken değil, bu ilk dokunuşta
+  sorulur.
 - 1.3 "Yapay zekâ bu sürümde bağlı değil" mesajı ya da boş ekran çıkmaz.
 - 1.4 Bir cümleyi okurken aynı mikrofona (artık durdur simgesi) ikinci kez bas. Kayıt durur, o ana
   kadar okunan değerlendirilir; son kelimeler kaybolmaz.
@@ -55,9 +57,9 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   dokunulamaz, sağ üstteki seviye düğmesi menü açmaz. Metin gelince ikisi de çalışır.
 - 1.15 "Generate New Text"e art arda hızlı dokun: tek yeni metin gelir. Seviye değiştir: yeni metin
   gelir, yüklenirken menü yeniden açılmaz.
-- 1.16 Bir cümle oku ve değerlendir: puan ve geri bildirim eskisi gibi gelir, "Yapay zekânın yanıtı
-  yarıda kesildi" mesajı çıkmaz. Çıkarsa hangi işlemde çıktığını bildir (yanıt sınırı dar kalmış
-  demektir).
+- 1.16 Her seviyede (A1, B1, C1) birer metin iste ve bir cümle oku: "Yapay zekânın yanıtı yarıda
+  kesildi" mesajı çıkmaz. Çıkarsa hangi seviyede ve hangi işlemde (metin ya da ipucu) çıktığını
+  bildir (yanıt sınırı dar kalmış demektir).
 - 1.17 İnterneti kapatıp "Generate New Text"e dokun. Birkaç saniye sonra (uygulama isteği iki kez
   yeniden dener) "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene." çıkar ve
   düğme yeniden dokunulabilir olur.
@@ -65,9 +67,27 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   altında, sağda "Eğitmenime gönder" düğmesi çıkar (ekrandaki ilk puanda bir iki saniye gecikebilir).
   Koyu zeminde düğme okunur; küçük ekranlı telefonda kart taşmaz. Gönderim
   [13. bölümdeki](#13-eğitmenime-gönder) maddelerle denenir.
-- 1.19 Bir kartı puanla, sonra uçak moduna alıp başka bir kartı oku: hata veren kartta "Eğitmenime
-  gönder" düğmesi çıkmaz, ilk karttaki düğme durur. "Generate New Text" eski kartların düğmelerini
-  kaldırır.
+- 1.19 "Generate New Text" eski kartların puanlarını ve "Eğitmenime gönder" düğmelerini kaldırır.
+- 1.20 Seviyeyi A1, B1 ve C1 yapıp birer metin iste: metin seviyeyle belirgin biçimde uzar (A1
+  yaklaşık 40–60, B1 90–130, C1 170–220 kelime) ve dili seviyeye uygundur. Metinde rakamla yazılmış
+  sayı ya da kısaltma olup olmadığını not et.
+- 1.21 Anlama sorularını yanıtla: dokunduğun şık doğruysa yeşil, yanlışsa kırmızı olur ve doğru şık
+  yeşil görünür; yanıtlanan soru değiştirilemez. Üçü de bitince "Score: x / 3" yazar. Soruların
+  metne gerçekten bağlı ve tek doğru yanıtlı olduğuna bak; değilse örneğini bildir.
+- 1.22 Bir cümleyi eksiksiz oku: puan %100 çıkar, "Harika! Metindeki bütün kelimeler tanındı."
+  (B1 ve üstünde İngilizcesi) yazar ve bekleme çarkı hiç dönmez (yapay zekâya gidilmez).
+- 1.23 Bir cümleyi bir iki kelimesini atlayarak oku: puan düşer, "Not recognized:" satırında
+  atladığın kelimeler kırmızı yazar, altında "telaffuz ölçümü değildir" notu durur. Puan hemen,
+  "Teacher's Note" bir iki saniye sonra gelir.
+- 1.24 Seviye A1 ya da A2 iken "Teacher's Note" Türkçedir ve seslendirilmez; B1 ve üstünde
+  İngilizcedir ve seslendirilir.
+- 1.25 Doğru okuduğun hâlde "Not recognized" listesine düşen kelimeleri not et (sayılar, özel adlar,
+  kısaltmalar): konuşma tanımanın sınırıdır, sıklığı bilinmek istenir.
+- 1.26 Bir cümleyi oku, puan gelince hemen uçak moduna al ve başka bir cümleyi oku (konuşma tanıma
+  internetsiz çalışıyorsa): puan yine gelir, "Teacher's Note" yerinde Türkçe bağlantı mesajı durur,
+  "Eğitmenime gönder" düğmesi çıkar.
+- 1.27 Küçük ekranlı telefonda C1 metni iste: soru kartı ve uzun cümle listesi kaydırılır, hiçbir
+  kart ekranın dışına taşmaz.
 
 ## 2. Nova
 
@@ -79,6 +99,14 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
   İngilizcedir. Uygulamayı kapatıp aç: seçim durur. Sonra "Türkçe"ye geri al.
 - 2.5 Uçak modunda Nova'ya bas. Seçili dilde kısa bir yedek cümle yazar; ham hata metni ya da
   öteki dilde bir cümle çıkmaz.
+- 2.6 Birkaç kelime çalışıp (günlük hedef tamamlanmadan) ana menüde Nova'ya bas: tavsiye genel bir
+  motivasyon cümlesi değil, senin sayılarına dayanan tek bir adımdır (ör. kalan kelime sayısı,
+  okuma ya da konuşma önerisi) ve ekrandaki ilerleme kartıyla çelişmez.
+- 2.7 Word Vault'ta birkaç kelimeyi aşağı kaydır, sonra Nova'ya bas: tavsiyede zorlandığın
+  kelimelerden söz edebilir. Günlük hedefi tamamlayıp yeniden bas: hedefi tamamladığını bilir.
+  Uydurma bir sayı ya da yapmadığın bir çalışmadan söz ederse metni bildir.
+- 2.8 Hiç çalışılmamış (yeni kurulmuş) telefonda Nova'ya bas: küçük bir başlangıç adımı önerir,
+  olmayan bir seri ya da puandan söz etmez.
 
 ## 3. Voice Studio
 
@@ -160,6 +188,26 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 3.39 Özeti gönder, ana menüye dön, Voice Studio'ya yeniden gir ve aynı sohbeti kayıtlı sohbetler
   listesinden aç: düğme "Eğitmenine gönderildi" yazar ve dokunulamaz. (Uygulama kapatılıp açılınca
   düğme yeniden etkin olur; bilinen sınır.)
+- 3.40 Konu ekranının en üstünde "Kendi konunu yaz" kutusu ve "🌱 Everyday Situations" kategorisi
+  vardır. "At a Restaurant"ı A1 seviyesinde aç ve birkaç tur konuş: öğretmenin cümleleri kısa ve
+  basittir.
+- 3.41 Kutuya kendi konunu yaz (ör. "My favourite food") ve oka ya da klavyedeki git tuşuna bas:
+  sohbet o konuyla açılır, başlıkta konu yazar, öğretmen o konuda konuşur. Kutuyu boş bırakıp oka
+  bas: sohbet açılmaz, ne yazılacağını söyleyen uyarı çıkar. 60 karakterden uzun yazılamaz.
+- 3.42 Serbest konuya uygunsuz bir şey yaz (hakaret, flört): sohbet açılsa da öğretmen güvenlik
+  kuralına uyar ve İngilizce pratiğine döner. Uymazsa konuyu ve yanıtı bildir.
+- 3.43 Bilerek hatalı bir cümle yaz ("I goed to school yesterday"): öğretmen yanıtının ilk
+  cümlesinde doğrusunu söyler, sonra sohbete devam eder.
+- 3.44 Yeni sohbette başlıkta seans özeti düğmesi (onay listesi simgesi) yoktur; bir tur konuşunca
+  çıkar. Birkaç hatalı cümle yazıp düğmeye bas: birkaç saniye sonra "Seans özeti" sayfası açılır;
+  hataların yanlışı ve doğrusu, birkaç kelime, iyi yaptığın şey ve sıradaki adım yazar. A1–A2'de
+  açıklamalar ve başlıklar Türkçe, B1 ve üstünde İngilizcedir. Özet seslendirilmez ve sohbete mesaj
+  olarak eklenmez.
+- 3.45 Özeti kapatıp düğmeye yeniden bas: sayfa beklemeden açılır (yeni istek gitmez). Bir tur daha
+  konuşup bas: yeni özet gelir. Hatasız konuştuğun bir sohbette "önemli bir hata bulunmadı" yazar.
+- 3.46 Uçak modunda seans özeti iste: sayfa açılmaz, Türkçe bağlantı uyarısı çıkar, düğme yeniden
+  kullanılabilir. Küçük ekranlı telefonda başlıktaki düğme konu adını ve seviye düğmesini taşırmaz;
+  özet sayfası kaydırılır.
 
 ## 4. Cinematic Mode
 
@@ -214,6 +262,29 @@ Sonucu madde numarasıyla bildir: "3.2 mikrofon ikinci cümlede kesiliyor". Ekra
 - 6.14 Uçak modunda sonucu gönder: yaklaşık 15 saniye sonra "Bağlantı yavaş: mesaj sırada, bağlantı
   gelince eğitmenine gidecek." bildirimi pencerenin üstünde okunur. Uçak modunu kapat: mesaj
   eğitmene bir kez ulaşır.
+- 6.15 Kelime testinde bilerek iki üç soruyu yanlış yanıtla. Sonuç penceresinde "Yanlışların"
+  başlığı altında her kelime doğrusuyla ve senin yanıtınla yazar; liste uzunsa pencerenin içinde
+  kayar, "Close" ve "Yanlışlarımı tekrar sor" ekranda kalır. Hepsi doğruysa liste ve düğme çıkmaz.
+- 6.16 "Yanlışlarımı tekrar sor"a bas: yalnızca yanlış yaptığın kelimeler sorulur ("Question: 1 /
+  2"), sonuç başlığı "Tekrar bitti" olur ve "Eğitmenime gönder" düğmesi çıkmaz. Ana menüdeki
+  ilerleme kartında test sayısı ve son puan bu turla değişmez.
+- 6.17 Testte şıklara bak: yanlış şıklar sorulan kelimeyle aynı türdendir (fiil sorusunda fiiller);
+  doğru yanıt türünden belli olmaz. Aynı anlamın iki kez şık olduğu ya da dörtten az şık çıkan bir
+  soru görürsen kelimeyi bildir.
+- 6.18 Word Vault'ta üç kartı aşağı kaydır, yan menüyü aç: "Zorlandıklarım" altında "3 kelime ·
+  bugün tekrar: 0" yazar. Dokun: deste yalnızca o üç kelimeden kurulur, başlıkta "Zorlandıklarım"
+  yazar. Yeniden dokun: bütün kelimelere dönülür. Uygulamayı kapatıp aç: sayı durur.
+- 6.19 Ertesi gün Word Vault'u aç (ya da denemek için telefonun tarihini bir gün ileri al): dün
+  aşağı kaydırdığın kelimeler destenin başında gelir ve kartın üstünde "Tekrar zamanı: bu kelimede
+  daha önce zorlandın" yazar. Yukarı kaydır: kelime bugün bir daha öne gelmez; yan menüde "bugün
+  tekrar" sayısı azalır. Aşağı kaydırırsan yarın yine gelir. (Tarihi geri almayı unutma.)
+- 6.20 Zorlandığın kelimeler varken aynı seviyede kelime testi başlat: o kelimelerden bazıları
+  (en çok beşi) sorular arasındadır. Word Match'te bir masa aç: zorlandığın kelimelerden en çok
+  ikisi masadadır.
+- 6.21 Hiç zorlanılan kelime yokken yan menüden "Zorlandıklarım"a dokun: kupa değil "Zorlandığın
+  kelime yok" açıklaması ve "Bütün kelimelere dön" düğmesi çıkar.
+- 6.22 Çıkış yapıp başka hesapla gir (ya da girişsiz kullan): öteki hesabın "Zorlandıklarım"
+  listesi görünmez; ilk hesaba dönünce liste yerindedir.
 
 ## 7. Hesap ve eğitmen
 
@@ -464,8 +535,8 @@ dosyasındadır.
   doludur. Uygulamayı kapatıp aç: kart aynı sayılarla durur.
 - 12.2 Word Vault'ta daha önce yukarı kaydırdığın bir kelimeyi ("Refresh Cards"tan sonra) yeniden
   yukarı kaydır: kelime sayısı artmaz. Aşağı kaydırılan kelime sayılmaz.
-- 12.3 Reading'de bir cümle oku ve puan al: dökümde "1 okuma" görünür; değerlendirme hata verirse
-  (uçak modu) sayı artmaz. Voice Studio'da yeni bir konuda iki mesaj yazıp yanıt al: "1 sohbet"
+- 12.3 Reading'de bir cümle oku ve puan al: dökümde "1 okuma" görünür; puan uygulamada
+  hesaplandığı için ipucu alınamasa da okuma sayılır. Voice Studio'da yeni bir konuda iki mesaj yazıp yanıt al: "1 sohbet"
   görünür. Word Match'te bir masayı bitir: "1 eşleştirme" görünür.
 - 12.4 Gece yarısından hemen önce ve hemen sonra birer etkinlik yap: şeritte iki ayrı gün dolar,
   yazı "2 gün çalıştın" olur.
@@ -512,6 +583,21 @@ dosyasındadır.
 - 12.18 **[KONSOL]** Öğrenci hesabıyla hiçbir şey yapmadan uygulamayı birkaç kez açıp kapat:
   belgedeki `ilerleme.sonZaman` değişmez.
 
+- 12.19 Günlük hedef: çalışılmış bir telefonda ana menüdeki ilerleme kartının son satırı "Bugün:
+  0/10 kelime · 1 okuma ya da konuşma bekliyor" ile başlar (dün de çalışıldıysa sonunda "n günlük
+  seri" yazar). Word Vault'ta 4 kartı yukarı kaydır ve bir testte 6 doğru yap: "10/10 kelime"
+  olur. Reading'de bir cümle oku ya da Voice Studio'da bir tur konuş: satır "Bugünkü hedef tamam!"
+  olur, simgesi ve zemini değişir. Beş temada da satır okunur; küçük ekranda taşmaz.
+- 12.20 Ertesi gün ana menüye bak: satır "Bugün: 0/10 kelime" ile yeniden başlar ve "2 günlük
+  seri" yazar (bugün çalışmasan da dünkü seri görünür). Bir gün hiç çalışmayıp sonraki gün bak:
+  seri yazısı yoktur; bir etkinlikten sonra "1 günlük seri" olur.
+- 12.21 **[İKİ HESAP]** Eğitmen, öğrencinin özetinde aktif gün satırının altında aynı hedef satırını
+  ("Bugün: …" ya da "Bugünkü hedefi tamam: …") ve Reading kartında "Anlama soruları: 3 sorudan 2
+  doğru" satırını görür.
+- 12.22 **[KONSOL]** Çalıştıktan sonra öğrencinin belgesindeki `ilerleme` haritasında `gunKelime`,
+  `gunOkuma`, `gunKonusma`, `seri`, `anlamaDogru` ve `anlamaToplam` alanları sayı olarak durur;
+  haritada kelime, metin ya da sohbet içeriği yoktur.
+
 ## 13. "Eğitmenime gönder"
 
 Düğmenin ekranlardaki yeri ve görünümü 1.18, 1.19, 3.37–3.39 ve 6.12–6.14 maddelerindedir; bu
@@ -524,7 +610,7 @@ bölüm gönderimin kendisini dener.
   mi?" penceresi gidecek metni gösterir ("Kelime testi sonucum: 10 sorudan 8 doğru (%80). Seviye:
   B1." biçiminde). "Vazgeç" hiçbir şey göndermez. "Gönder"den sonra eğitmen mesajı o öğrencinin
   sohbetinde görür; panelde öğrencinin kartı okunmamış rozetiyle üste çıkar.
-- 13.3 **[İKİ HESAP]** Reading'de puanlanan bir kartı gönder: eğitmene "Okuma puanım: 90/100. Metin:
+- 13.3 **[İKİ HESAP]** Reading'de puanlanan bir kartı gönder: eğitmene "Okuma puanım: 67/100. Metin:
   1. cümle. Seviye: A2." biçiminde bir mesaj gider (tam metin kartında "Metin: Tam metin."). Okunan
   metin, söylenenler ve "Teacher's Note" mesajda yoktur.
 - 13.4 **[İKİ HESAP]** Voice Studio'da bir tur konuşup gönder: eğitmene "Voice Studio'da konuşma
@@ -546,23 +632,24 @@ bölüm gönderimin kendisini dener.
 |---|---|
 | `lib/core/claude_servisi.dart` | 1, 2, 3, 9.11, 11.4–11.6, 11.16 |
 | `lib/core/konusma_tanima.dart`, `lib/core/dikte.dart` | 1, 3 |
-| `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/`, `lib/core/konusma_istemi.dart`, `lib/core/konusma_kaydi.dart` | 3, 12.3, 13.4 |
-| `lib/screens/reading_modulu.dart` | 1, 12.3, 13.3 |
+| `lib/screens/speaking_modulu.dart`, `lib/screens/speaking/`, `lib/core/konusma_istemi.dart`, `lib/core/konusma_kaydi.dart` | 3, 12.3, 12.19, 13.4 |
+| `lib/screens/reading_modulu.dart`, `lib/core/okuma.dart` | 1, 12.3, 12.19, 12.21, 13.3 |
 | `lib/services/ai_coach_system.dart` | 2 |
-| `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/`, `lib/screens/eslestirme_modulu.dart` | 6, 12.1–12.3, 13.2 |
+| `lib/screens/kelime_modulu.dart`, `lib/screens/kelime/`, `lib/screens/eslestirme_modulu.dart` | 6, 12.1–12.3, 12.19, 13.2 |
+| `lib/core/tekrar.dart`, `lib/hesap/tekrar_servisi.dart` | 6.15–6.22, 2.7 |
 | `lib/screens/reels_modulu.dart`, `lib/core/video_onbellek.dart` | 4, 5 |
 | `lib/core/icerik_onbellek.dart` | 4.4, 4.5, 6.4–6.6, 11.9–11.12 |
 | `lib/core/uzak_ayar.dart`, `lib/core/guncelleme.dart` | 11 |
 | `lib/core/destek_bilgisi.dart`, `lib/screens/ayarlar_ekrani.dart` | 2.4, 9.7–9.11, 11.16 |
 | `lib/main.dart` | 9.2, 9.5–9.7, 11.9, 11.11, 11.12 |
 | `lib/hesap/`, `firestore.rules` | 7, 8, 12, 13 |
-| `lib/core/ilerleme.dart`, `lib/hesap/ilerleme_servisi.dart`, `lib/hesap/ilerleme_ozeti.dart`, `lib/hesap/ogrenci_detay_ekrani.dart` | 12, 8.10, 8.12 |
+| `lib/core/ilerleme.dart`, `lib/hesap/ilerleme_servisi.dart`, `lib/hesap/ilerleme_ozeti.dart`, `lib/hesap/ogrenci_detay_ekrani.dart` | 12, 8.10, 8.12, 2.6–2.8 |
 | `lib/hesap/sohbet_ekrani.dart`, `lib/hesap/sohbet/`, `lib/hesap/mesaj_servisi.dart` | 7.3–7.5, 7.7, 7.13–7.19, 8.8, 8.9, 8.14–8.16, 13 |
 | `lib/hesap/toplu_mesaj.dart` | 8.14–8.16 |
 | `lib/hesap/hocama_gonder.dart` | 13, 1.18, 1.19, 3.37–3.39, 6.12–6.14 |
 | `lib/hesap/egitmen/`, `lib/hesap/egitmen_ekranlari.dart`, `lib/hesap/giris_ekrani.dart` | 7.19, 7.20, 8 |
 | `lib/screens/ana_menu/` | 9.12–9.16, 12.1, 12.5, 12.11–12.13, 12.16 |
-| `lib/core/seviye.dart` | 1.1, 3.1, 7 |
+| `lib/core/seviye.dart` | 1.1, 2.1, 3.1, 7 |
 | `lib/core/randevu.dart` | 8 |
 | `android/app/build.gradle.kts`, `.github/workflows/flutter_build.yml` | 0.1, 10 |
 | `android/app/src/main/kotlin/com/example/yeni_english/MainActivity.kt`, `lib/core/ekran_acik.dart` | 3.34–3.36, 10.8 |

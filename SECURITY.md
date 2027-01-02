@@ -60,14 +60,17 @@ Bildirimde şunlar olsun: hangi sürüm, hangi ekran ya da dosya, nasıl tekrarl
 - Firestore'da tutulan: ad, hesap kimliği, rol, seviye, hedef, eğitmen profili, öğrencinin ilerleme
   özeti, birebir mesajlar ([veri modeli](docs/mimari.md#veri-modeli)).
 - Claude'a gönderilen: kullanıcının konuşma ve okuma pratiğinde yazdığı ya da söylediği metin ve
-  seviyesi. Nova ayrıca kullanıcının görünen adını, bulunduğu ekranı ve o oturumda çalıştığı
-  kelime türü ile sayısını gönderir. Uygulama Claude'a ses kaydı göndermez; konuşmayı yazıya telefonun kendi konuşma tanıma
+  seviyesi. Voice Studio'da öğrencinin kendi yazdığı konu ve, öğrenci "Seans özeti"ni isterse,
+  sohbetin son mesajları da gider. Nova ayrıca kullanıcının görünen adını, bulunduğu ekranı, o
+  oturumda çalıştığı kelime türü ile sayısını, ilerleme özetindeki sayıları (seri, bugünün
+  sayıları, son test ve okuma puanı), en çok zorlandığı en fazla beş kelimeyi ve öğrencinin
+  profiline yazdığı hedefi gönderir. Uygulama Claude'a ses kaydı göndermez; konuşmayı yazıya telefonun kendi konuşma tanıma
   servisi çevirir (bu servis telefonun ayarına göre sesi Google'a gönderebilir).
 - Yalnızca telefonda tutulan: favoriler, kayıtlı sohbetler, tema, ses ayarları, Voice
   Studio tercihleri, eğitmenin randevu listesi, indirilen videolar, son indirilen kelime ve video
   listesi, kapatılan son duyuru, yakalanan son hatanın özeti, ilerleme özetinin telefondaki kopyası
-  (girişsiz kullanımınki dahil), Word Vault'ta sayılmış kelimelerin listesi, kapatılan ilk adım
-  kartları. Profil kaydedilince seviyenin bir kopyası da telefona yazılır. Kayıtlı sohbetler hesaba
+  (girişsiz kullanımınki dahil), Word Vault'ta sayılmış kelimelerin listesi, "Zorlandıklarım"
+  destesi (zorlanılan kelimeler ve tekrar günleri), kapatılan ilk adım kartları. Profil kaydedilince seviyenin bir kopyası da telefona yazılır. Kayıtlı sohbetler hesaba
   bağlı değildir ve çıkış yapınca silinmez: aynı telefonu kullanan başka biri görebilir.
 
 ### Öğrenci ilerleme özeti
@@ -77,11 +80,13 @@ Uygulama öğrencinin çalışmasını küçük bir özette tutar
 
 - **İçerir:** biten kelime testi sayısı, son testin doğru ve soru sayısı ile seviyesi, en iyi test
   sonucu; Word Vault'ta öğrenildi diye işaretlenen kelime sayısı; Word Match tur sayısı;
-  değerlendirilen okuma sayısı, son puan ve puan toplamı; Voice Studio sohbet ve mesaj turu sayısı;
-  son etkinliğin zamanı ve türü; son 14 günde çalışılan günlerin tarihleri.
+  değerlendirilen okuma sayısı, son puan ve puan toplamı; yanıtlanan anlama sorularının toplamı ve
+  doğru sayısı; Voice Studio sohbet ve mesaj turu sayısı; son etkinliğin zamanı ve türü; son 14
+  günde çalışılan günlerin tarihleri; son çalışılan günün kelime, okuma ve konuşma sayıları ile
+  kesintisiz gün serisi.
 - **İçermez:** kelimelerin kendisi, okunan metin, öğrencinin söylediği ya da yazdığı cümleler,
   yapay zekânın geri bildirimi, konuşmaların içeriği, ses. Word Vault'ta sayılmış kelimelerin
-  listesi yalnızca telefonda durur.
+  listesi ve "Zorlandıklarım" destesi yalnızca telefonda durur.
 - **Kim görür:** öğrencinin kendisi ve o anda seçili olan eğitmeni. Özet, öğrencinin kendi
   `users` belgesinde durur; başka öğrenciler ve seçilmemiş eğitmenler okuyamaz. Girişsiz
   kullanımın ve eğitmen hesabının özeti yalnızca telefonda kalır, Firestore'a yazılmaz.

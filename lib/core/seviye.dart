@@ -18,7 +18,9 @@ String? kullanilacakProfilSeviyesi(Kullanici? profil) =>
     profil == null || profil.egitmenMi ? null : profil.seviye;
 
 /// Giriş yapılmışsa Firestore profilini okur; yapılmamışsa null döner.
-Future<Kullanici?> _girisliProfil() async {
+/// Seviyenin yanında profilin başka bir alanı da gerekiyorsa (ör. Nova'da hedef) profil bununla
+/// bir kez okunur ve [mevcutSeviye]'ye `profilOku` olarak verilir; ikinci bir okuma yapılmaz.
+Future<Kullanici?> girisliProfil() async {
   if (HesapServisi.uid == null) return null;
   return HesapServisi.profilimiIzle().first.timeout(const Duration(seconds: 5));
 }
@@ -37,7 +39,7 @@ Future<String> mevcutSeviye({
   Future<Kullanici?> Function()? profilOku,
 }) async {
   try {
-    final profil = await (profilSeviyesi ?? () => _profildenSeviye(profilOku ?? _girisliProfil))();
+    final profil = await (profilSeviyesi ?? () => _profildenSeviye(profilOku ?? girisliProfil))();
     if (profil != null && seviyeler.contains(profil)) return profil;
   } catch (e) {
     debugPrint("Profil seviyesi okunamadı: $e");

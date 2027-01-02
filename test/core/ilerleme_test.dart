@@ -188,6 +188,128 @@ void main() {
     });
   });
 
+  group('günlük hedef ve seri', () {
+    final pazartesi = DateTime(2027, 1, 18, 20);
+    final sali = DateTime(2027, 1, 19, 8);
+    final carsamba = DateTime(2027, 1, 20, 8);
+
+    test('günlük sayaçlar: yukarı kaydırılan kelime, testteki doğrular, okuma ve konuşma turu', () {
+      final ozet = Ilerleme.bos
+          .kelimeOgrenildi(pazartesi)
+          .kelimeCalisildi(pazartesi)
+          .testBitti(puan: 7, toplam: 10, seviye: 'A2', simdi: pazartesi)
+          .okumaDegerlendirildi(80, pazartesi)
+          .konusmaTuru(yeniSohbet: true, simdi: pazartesi)
+          .konusmaTuru(yeniSohbet: false, simdi: pazartesi)
+          .eslestirmeTamamlandi(pazartesi);
+      expect(ozet.bugunku(pazartesi), (kelime: 9, okuma: 1, konusma: 2));
+      expect(ozet.kelimeSayisi, 1, reason: 'toplam sayı yalnızca yeni kelimeyle artar');
+    });
+
+    test('yeni günün ilk etkinliğinde sayaçlar sıfırlanır; etkinlik yokken bugünün sayaçları sıfırdır', () {
+      final dun = Ilerleme.bos.kelimeOgrenildi(pazartesi).okumaDegerlendirildi(70, pazartesi);
+      expect(dun.bugunku(sali), (kelime: 0, okuma: 0, konusma: 0), reason: 'dünün sayıları bugüne taşınmaz');
+      final bugun = dun.kelimeOgrenildi(sali);
+      expect(bugun.bugunku(sali), (kelime: 1, okuma: 0, konusma: 0));
+    });
+
+    test('hedef: 10 kelime ve en az bir okuma ya da bir konuşma turu', () {
+      var ozet = Ilerleme.bos.testBitti(puan: 10, toplam: 10, seviye: 'A1', simdi: pazartesi);
+      expect(ozet.hedefTamam(pazartesi), isFalse, reason: 'okuma ya da konuşma yok');
+      ozet = ozet.konusmaTuru(yeniSohbet: true, simdi: pazartesi);
+      expect(ozet.hedefTamam(pazartesi), isTrue);
+      expect(ozet.hedefTamam(sali), isFalse, reason: 'hedef her gün yeniden başlar');
+
+      final okuyan = Ilerleme.bos
+          .okumaDegerlendirildi(90, pazartesi)
+          .testBitti(puan: 9, toplam: 10, seviye: 'A1', simdi: pazartesi);
+      expect(okuyan.hedefTamam(pazartesi), isFalse, reason: '9 kelime yetmez');
+      expect(okuyan.kelimeCalisildi(pazartesi).hedefTamam(pazartesi), isTrue);
+    });
+
+    test('anlama soruları okuma sayılır ve toplanır; sorusuz metin kaydedilmez', () {
+      final ozet = Ilerleme.bos
+          .anlamaSorulariYanitlandi(dogru: 2, toplam: 3, simdi: pazartesi)
+          .anlamaSorulariYanitlandi(dogru: 5, toplam: 3, simdi: pazartesi);
+      expect(ozet.anlamaDogru, 5, reason: 'doğru sayısı soru sayısını aşamaz');
+      expect(ozet.anlamaToplam, 6);
+      expect(ozet.bugunku(pazartesi).okuma, 2);
+      expect(ozet.sonEtkinlikTuru, EtkinlikTuru.okuma);
+      expect(Ilerleme.bos.anlamaSorulariYanitlandi(dogru: 0, toplam: 0, simdi: pazartesi).bosMu, isTrue);
+    });
+
+    test('seri art arda günlerde artar, aynı gün artmaz, gün atlanınca 1 olur', () {
+      var ozet = Ilerleme.bos.kelimeOgrenildi(pazartesi);
+      expect(ozet.seri, 1);
+      ozet = ozet.kelimeOgrenildi(pazartesi.add(const Duration(hours: 2)));
+      expect(ozet.seri, 1);
+      ozet = ozet.kelimeOgrenildi(sali).kelimeOgrenildi(carsamba);
+      expect(ozet.seri, 3);
+      ozet = ozet.kelimeOgrenildi(DateTime(2027, 1, 22, 9));
+      expect(ozet.seri, 1, reason: 'perşembe atlandı');
+    });
+
+    test('güncel seri: son çalışma bugün ya da dünse sürer, bir gün atlandıysa sıfırdır', () {
+      final ozet = Ilerleme.bos.kelimeOgrenildi(pazartesi).kelimeOgrenildi(sali);
+      expect(ozet.guncelSeri(sali), 2);
+      expect(ozet.guncelSeri(carsamba), 2, reason: 'bugün henüz çalışılmadı ama seri bozulmadı');
+      expect(ozet.guncelSeri(DateTime(2027, 1, 21, 9)), 0);
+      expect(ozet.guncelSeri(pazartesi), 0, reason: 'saat geri alınmış: gelecekteki güne seri yazılmaz');
+      expect(Ilerleme.bos.guncelSeri(sali), 0);
+    });
+
+    test('seri alanı olmayan eski kayıtta seri aktif günlerden çıkarılır', () {
+      const eski = Ilerleme(gunler: ['2027-01-10', '2027-01-17', '2027-01-18', '2027-01-19'], sonZaman: 1);
+      expect(ardisikGunSayisi(eski.gunler), 3);
+      expect(eski.guncelSeri(sali), 3);
+      expect(eski.kelimeOgrenildi(carsamba).seri, 4, reason: 'eski günler yeni seriye sayılır');
+      expect(ardisikGunSayisi(const []), 0);
+    });
+
+    test('birleştirmede günlük sayaçlar ve seri son günü yeni olan taraftan gelir', () {
+      const telefon = Ilerleme(gunler: ['2027-01-19'], gunKelime: 4, gunOkuma: 1, seri: 6, sonZaman: 5);
+      const belge = Ilerleme(gunler: ['2027-01-18'], gunKelime: 30, gunKonusma: 9, seri: 2, sonZaman: 9);
+      for (final sonuc in [birlestir(telefon, belge), birlestir(belge, telefon)]) {
+        expect(sonuc.gunKelime, 4);
+        expect(sonuc.gunOkuma, 1);
+        expect(sonuc.gunKonusma, 0);
+        expect(sonuc.seri, 6);
+      }
+    });
+
+    test('birleştirmede kesintisiz süren seri kısalmaz: yeni telefonda ilk gün çalışılınca seri bire düşmez', () {
+      // Belgede dün biten 5 günlük seri var; yeni telefonda bugün çalışıldı, sonra eşitlendi.
+      const belge = Ilerleme(gunler: ['2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18', '2027-01-19'], seri: 5);
+      const telefon = Ilerleme(gunler: ['2027-01-20'], gunKelime: 3, seri: 1);
+      for (final sonuc in [birlestir(telefon, belge), birlestir(belge, telefon)]) {
+        expect(sonuc.seri, 6);
+        expect(sonuc.gunKelime, 3);
+      }
+      // 14 günden uzun seri de taşınır: belgedeki 30 günlük seri dün bitti.
+      const uzun = Ilerleme(gunler: ['2027-01-18', '2027-01-19'], seri: 30);
+      expect(birlestir(telefon, uzun).seri, 31);
+      // Arada boş gün varsa eski seri taşınmaz.
+      const kopuk = Ilerleme(gunler: ['2027-01-17', '2027-01-18'], seri: 9);
+      expect(birlestir(telefon, kopuk).seri, 1);
+      // Seri alanı olmayan eski kayıtla birleşince seri günlerden okunur.
+      const eski = Ilerleme(gunler: ['2027-01-18', '2027-01-19']);
+      expect(birlestir(telefon, eski).seri, 3);
+    });
+
+    test('birleştirmede son gün aynıysa sayaçlarda büyük olan alınır; anlama soruları çok olan taraftan', () {
+      const a = Ilerleme(gunler: ['2027-01-19'], gunKelime: 4, gunKonusma: 2, seri: 3, anlamaDogru: 5, anlamaToplam: 6);
+      const b = Ilerleme(gunler: ['2027-01-19'], gunKelime: 7, gunOkuma: 1, seri: 1, anlamaDogru: 9, anlamaToplam: 12);
+      for (final sonuc in [birlestir(a, b), birlestir(b, a)]) {
+        expect(sonuc.gunKelime, 7);
+        expect(sonuc.gunOkuma, 1);
+        expect(sonuc.gunKonusma, 2);
+        expect(sonuc.seri, 3);
+        expect(sonuc.anlamaDogru, 9);
+        expect(sonuc.anlamaToplam, 12);
+      }
+    });
+  });
+
   group('saklama', () {
     final simdi = DateTime(2027, 1, 20, 15);
     final dolu = Ilerleme.bos
@@ -219,6 +341,12 @@ void main() {
         'sonZaman',
         'sonTur',
         'gunler',
+        'gunKelime',
+        'gunOkuma',
+        'gunKonusma',
+        'seri',
+        'anlamaDogru',
+        'anlamaToplam',
       ]);
       expect(jsonEncode(dolu.haritaya()).length, lessThan(600), reason: 'belgedeki alan küçük kalmalı');
     });

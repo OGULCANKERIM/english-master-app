@@ -11,6 +11,51 @@ extension _KonusmaPanelleri on _KonusmaPratigiEkraniState {
     );
   }
 
+  /// Seans özetini alttan açılan sayfada gösterir. Başlıklar A1-A2 öğrencisine Türkçedir.
+  void _seansOzetiniGoster(SeansOzeti ozet) {
+    final bool turkce = turkceAciklamaSeviyesiMi(_seciliSeviye);
+    Widget baslik(IconData ikon, Color renk, String metin) => Padding(
+          padding: const EdgeInsets.only(top: 18, bottom: 8),
+          child: Row(children: [Icon(ikon, color: renk, size: 20), const SizedBox(width: 8), Expanded(child: Text(metin, style: GoogleFonts.poppins(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)))]),
+        );
+    Widget yazi(String metin, {Color renk = Colors.white70, FontWeight? kalinlik}) => Text(metin, style: GoogleFonts.poppins(color: renk, fontSize: 14, height: 1.4, fontWeight: kalinlik));
+    showModalBottomSheet(
+      context: context, backgroundColor: const Color(0xFF2A2A3D), isScrollControlled: true, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+          child: SingleChildScrollView(
+            key: const ValueKey('seans-ozeti'),
+            padding: const EdgeInsets.fromLTRB(25, 25, 25, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [const Icon(Icons.fact_check_rounded, color: Colors.tealAccent, size: 28), const SizedBox(width: 10), Expanded(child: Text(turkce ? "Seans özeti" : "Session feedback", style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)))]),
+              const Divider(color: Colors.white24, height: 26),
+              if (ozet.gucluYon.isNotEmpty) ...[baslik(Icons.thumb_up_alt_rounded, Colors.greenAccent, turkce ? "İyi yaptığın" : "What you did well"), yazi(ozet.gucluYon)],
+              baslik(Icons.edit_note_rounded, Colors.orangeAccent, turkce ? "Düzeltmeler" : "Corrections"),
+              if (ozet.duzeltmeler.isEmpty) yazi(turkce ? "Bu sohbette önemli bir hata bulunmadı." : "No important mistakes in this conversation."),
+              for (final SeansDuzeltmesi duzeltme in ozet.duzeltmeler)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    yazi("✗ ${duzeltme.yanlis}", renk: Colors.redAccent),
+                    yazi("✓ ${duzeltme.dogru}", renk: Colors.greenAccent, kalinlik: FontWeight.w600),
+                    if (duzeltme.aciklama.isNotEmpty) yazi(duzeltme.aciklama, renk: Colors.white60),
+                  ]),
+                ),
+              if (ozet.kelimeler.isNotEmpty) ...[
+                baslik(Icons.style_rounded, Colors.lightBlueAccent, turkce ? "İşine yarayacak kelimeler" : "Useful words"),
+                for (final SeansKelimesi kelime in ozet.kelimeler) Padding(padding: const EdgeInsets.only(bottom: 4), child: yazi(kelime.tr.isEmpty ? kelime.ing : "${kelime.ing} = ${kelime.tr}")),
+              ],
+              if (ozet.oneri.isNotEmpty) ...[baslik(Icons.flag_rounded, Colors.amber, turkce ? "Sıradaki adım" : "Next step"), yazi(ozet.oneri)],
+              const SizedBox(height: 20),
+              Center(child: ElevatedButton(onPressed: () => Navigator.pop(context), style: ElevatedButton.styleFrom(backgroundColor: Colors.white24, foregroundColor: Colors.white), child: Text(turkce ? "Tamam" : "Got it!"))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   // YAPAY ZEKA AYAR PANELİ (BOTTOM SHEET)
   void _aiAyarPaneliniGoster(ThemeData theme, bool isDark) {
     showModalBottomSheet(

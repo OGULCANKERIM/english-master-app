@@ -10,6 +10,10 @@
 /// Özetin kapsadığı gün sayısı (bugün dahil).
 const int ilerlemeGunSayisi = 14;
 
+/// Günlük hedef: bir günde çalışılacak kelime sayısı (Word Vault'ta yukarı kaydırılan kelime ve
+/// kelime testinde doğru yanıt). Hedefin öteki yarısı en az bir okuma ya da bir konuşma turudur.
+const int gunlukKelimeHedefi = 10;
+
 /// Özette tutulan modül türleri. [kod] saklanır, [ad] ekranda gösterilir.
 enum EtkinlikTuru {
   test('test', 'Kelime testi'),
@@ -76,6 +80,21 @@ List<String> aktifGunleriGuncelle(List<String> gunler, DateTime simdi) =>
     gunleriAyikla([...gunler, gunAnahtari(simdi)], simdi);
 
 /// Son [ilerlemeGunSayisi] günün şeridi: ilk öğe 13 gün öncesi, son öğe [bugun]. Aktif gün true.
+/// Sıralı gün listesinin sonundaki kesintisiz (art arda) gün sayısı; liste boşsa 0.
+/// Seri alanı yazılmadan önce kaydedilmiş özetlerde seriyi aktif günlerden çıkarmak içindir.
+int ardisikGunSayisi(List<String> gunler) {
+  var sayi = 0;
+  DateTime? sonraki;
+  for (final anahtar in gunler.reversed) {
+    final gun = gunuCoz(anahtar);
+    if (gun == null) break;
+    if (sonraki != null && sonraki.difference(gun).inDays != 1) break;
+    sayi++;
+    sonraki = gun;
+  }
+  return sayi;
+}
+
 List<bool> etkinlikSeridi(List<String> gunler, DateTime bugun) {
   final aktif = gunler.toSet();
   final bugunUtc = DateTime.utc(bugun.year, bugun.month, bugun.day);
@@ -125,6 +144,12 @@ class Ilerleme {
     this.sonZaman = 0,
     this.sonTur = '',
     this.gunler = const [],
+    this.gunKelime = 0,
+    this.gunOkuma = 0,
+    this.gunKonusma = 0,
+    this.seri = 0,
+    this.anlamaDogru = 0,
+    this.anlamaToplam = 0,
   });
 
   /// Saklanan haritadan (telefon ya da Firestore) özet. Eksik, yanlış türde ya da sınır dışı
@@ -158,6 +183,12 @@ class Ilerleme {
       gunler: gecerliGunler.length > ilerlemeGunSayisi
           ? gecerliGunler.sublist(gecerliGunler.length - ilerlemeGunSayisi)
           : gecerliGunler,
+      gunKelime: _sayi(veri['gunKelime'], enCok: 100000),
+      gunOkuma: _sayi(veri['gunOkuma'], enCok: 100000),
+      gunKonusma: _sayi(veri['gunKonusma'], enCok: 100000),
+      seri: _sayi(veri['seri'], enCok: 100000),
+      anlamaDogru: _sayi(veri['anlamaDogru']),
+      anlamaToplam: _sayi(veri['anlamaToplam']),
     );
   }
 
@@ -198,6 +229,48 @@ class Ilerleme {
   /// Son 14 günün aktif günleri, "YYYY-AA-GG", eskiden yeniye.
   final List<String> gunler;
 
+  /// Son aktif günün ([gunler]'in son ögesi) sayaçları: çalışılan kelime (Word Vault'ta yukarı
+  /// kaydırılan kelime ve testte doğru yanıt), okuma (değerlendirilen okuma ya da yanıtlanan anlama
+  /// soruları) ve Voice Studio turu. Yeni bir günde ilk etkinlikle sıfırlanır; bugünün değerleri
+  /// için [bugunku] kullanılır.
+  final int gunKelime;
+  final int gunOkuma;
+  final int gunKonusma;
+
+  /// Son aktif günde biten kesintisiz gün serisi. Bugünün serisi için [guncelSeri] kullanılır.
+  final int seri;
+
+  /// Reading'de yanıtlanan anlama sorularının toplamı ve doğru sayısı.
+  final int anlamaDogru;
+  final int anlamaToplam;
+
+  /// Son aktif gün ("YYYY-AA-GG"); hiç etkinlik yoksa null.
+  String? get sonGun => gunler.isEmpty ? null : gunler.last;
+
+  /// [bugun]'ün sayaçları; son aktif gün bugün değilse hepsi sıfırdır.
+  ({int kelime, int okuma, int konusma}) bugunku(DateTime bugun) => sonGun == gunAnahtari(bugun)
+      ? (kelime: gunKelime, okuma: gunOkuma, konusma: gunKonusma)
+      : (kelime: 0, okuma: 0, konusma: 0);
+
+  /// [bugun] itibarıyla süren seri (gün). Son aktif gün bugün ya da dünse seri sürüyordur; bir gün
+  /// atlandıysa 0'dır. Seri alanı yazılmamış eski kayıtta aktif günlerden hesaplanır.
+  int guncelSeri(DateTime bugun) {
+    final son = gunuCoz(sonGun);
+    if (son == null) return 0;
+    final fark = gunFarki(son, bugun);
+    if (fark < 0 || fark > 1) return 0;
+    return _gecerliSeri;
+  }
+
+  int get _gecerliSeri => seri > 0 ? seri : ardisikGunSayisi(gunler);
+
+  /// [bugun]'ün günlük hedefi tamam mı: [gunlukKelimeHedefi] kelime ve en az bir okuma ya da
+  /// bir konuşma turu.
+  bool hedefTamam(DateTime bugun) {
+    final gun = bugunku(bugun);
+    return gun.kelime >= gunlukKelimeHedefi && (gun.okuma > 0 || gun.konusma > 0);
+  }
+
   bool get bosMu =>
       sonZaman == 0 &&
       testSayisi == 0 &&
@@ -237,6 +310,12 @@ class Ilerleme {
         'sonZaman': sonZaman,
         'sonTur': sonTur,
         'gunler': gunler,
+        'gunKelime': gunKelime,
+        'gunOkuma': gunOkuma,
+        'gunKonusma': gunKonusma,
+        'seri': seri,
+        'anlamaDogru': anlamaDogru,
+        'anlamaToplam': anlamaToplam,
       };
 
   Ilerleme _kopya({
@@ -255,6 +334,12 @@ class Ilerleme {
     int? sonZaman,
     String? sonTur,
     List<String>? gunler,
+    int? gunKelime,
+    int? gunOkuma,
+    int? gunKonusma,
+    int? seri,
+    int? anlamaDogru,
+    int? anlamaToplam,
   }) =>
       Ilerleme(
         testSayisi: testSayisi ?? this.testSayisi,
@@ -272,14 +357,39 @@ class Ilerleme {
         sonZaman: sonZaman ?? this.sonZaman,
         sonTur: sonTur ?? this.sonTur,
         gunler: gunler ?? this.gunler,
+        gunKelime: gunKelime ?? this.gunKelime,
+        gunOkuma: gunOkuma ?? this.gunOkuma,
+        gunKonusma: gunKonusma ?? this.gunKonusma,
+        seri: seri ?? this.seri,
+        anlamaDogru: anlamaDogru ?? this.anlamaDogru,
+        anlamaToplam: anlamaToplam ?? this.anlamaToplam,
       );
 
-  /// Her olayın ortak kısmı: son etkinlik ve aktif gün. [simdi] telefonun yerel saatidir.
-  Ilerleme _etkinlik(EtkinlikTuru tur, DateTime simdi) => _kopya(
-        sonZaman: simdi.millisecondsSinceEpoch,
-        sonTur: tur.kod,
-        gunler: aktifGunleriGuncelle(gunler, simdi),
-      );
+  /// Her olayın ortak kısmı: son etkinlik, aktif gün, günlük sayaçlar ve seri. [simdi] telefonun
+  /// yerel saatidir. Yeni bir günün ilk etkinliğinde günlük sayaçlar sıfırlanır; önceki aktif gün
+  /// dünse seri bir artar, arada gün atlandıysa (ya da saat geri alındıysa) 1'den başlar.
+  Ilerleme _etkinlik(EtkinlikTuru tur, DateTime simdi, {int kelime = 0, int okuma = 0, int konusma = 0}) {
+    final bugun = gunAnahtari(simdi);
+    final ayniGun = sonGun == bugun;
+    final onceki = gunuCoz(sonGun);
+    final int yeniSeri;
+    if (ayniGun) {
+      yeniSeri = _gecerliSeri < 1 ? 1 : _gecerliSeri;
+    } else if (onceki != null && gunFarki(onceki, simdi) == 1) {
+      yeniSeri = _gecerliSeri + 1;
+    } else {
+      yeniSeri = 1;
+    }
+    return _kopya(
+      sonZaman: simdi.millisecondsSinceEpoch,
+      sonTur: tur.kod,
+      gunler: aktifGunleriGuncelle(gunler, simdi),
+      gunKelime: (ayniGun ? gunKelime : 0) + kelime,
+      gunOkuma: (ayniGun ? gunOkuma : 0) + okuma,
+      gunKonusma: (ayniGun ? gunKonusma : 0) + konusma,
+      seri: yeniSeri,
+    );
+  }
 
   /// Kelime testi bitti: [puan] doğru, [toplam] soru, [seviye] seçilen seviye.
   /// Sorusu olmayan test (toplam 0) kaydedilmez.
@@ -287,7 +397,7 @@ class Ilerleme {
     if (toplam <= 0) return this;
     final dogru = puan.clamp(0, toplam);
     final yuzde = (dogru * 100 / toplam).round();
-    return _etkinlik(EtkinlikTuru.test, simdi)._kopya(
+    return _etkinlik(EtkinlikTuru.test, simdi, kelime: dogru)._kopya(
       testSayisi: testSayisi + 1,
       testSonPuan: dogru,
       testSonToplam: toplam,
@@ -298,10 +408,11 @@ class Ilerleme {
 
   /// Word Vault'ta yeni bir kelime öğrenildi. Aynı kelimenin ikinci kez sayılmaması çağıranın işidir.
   Ilerleme kelimeOgrenildi(DateTime simdi) =>
-      _etkinlik(EtkinlikTuru.kelime, simdi)._kopya(kelimeSayisi: kelimeSayisi + 1);
+      _etkinlik(EtkinlikTuru.kelime, simdi, kelime: 1)._kopya(kelimeSayisi: kelimeSayisi + 1);
 
-  /// Word Vault'ta daha önce sayılmış bir kelime yeniden çalışıldı: sayı artmaz, gün aktif sayılır.
-  Ilerleme kelimeCalisildi(DateTime simdi) => _etkinlik(EtkinlikTuru.kelime, simdi);
+  /// Word Vault'ta daha önce sayılmış bir kelime yeniden çalışıldı: toplam sayı artmaz, gün aktif
+  /// sayılır ve günlük kelime sayacı artar.
+  Ilerleme kelimeCalisildi(DateTime simdi) => _etkinlik(EtkinlikTuru.kelime, simdi, kelime: 1);
 
   /// Word Match'te bir tur (masadaki bütün çiftler) tamamlandı.
   Ilerleme eslestirmeTamamlandi(DateTime simdi) =>
@@ -310,16 +421,26 @@ class Ilerleme {
   /// Reading'de bir okuma değerlendirildi; [puan] 0-100.
   Ilerleme okumaDegerlendirildi(int puan, DateTime simdi) {
     final gecerli = puan.clamp(0, 100);
-    return _etkinlik(EtkinlikTuru.okuma, simdi)._kopya(
+    return _etkinlik(EtkinlikTuru.okuma, simdi, okuma: 1)._kopya(
       okumaSayisi: okumaSayisi + 1,
       okumaSonPuan: gecerli,
       okumaPuanToplami: okumaPuanToplami + gecerli,
     );
   }
 
+  /// Reading'de bir metnin anlama soruları yanıtlandı: [dogru] doğru, [toplam] soru.
+  /// Sorusu olmayan metin (toplam 0) kaydedilmez.
+  Ilerleme anlamaSorulariYanitlandi({required int dogru, required int toplam, required DateTime simdi}) {
+    if (toplam <= 0) return this;
+    return _etkinlik(EtkinlikTuru.okuma, simdi, okuma: 1)._kopya(
+      anlamaDogru: anlamaDogru + dogru.clamp(0, toplam),
+      anlamaToplam: anlamaToplam + toplam,
+    );
+  }
+
   /// Voice Studio'da öğrencinin bir mesajına yanıt alındı. [yeniSohbet]: bu, sohbetin ilk turu.
   Ilerleme konusmaTuru({required bool yeniSohbet, required DateTime simdi}) =>
-      _etkinlik(EtkinlikTuru.konusma, simdi)._kopya(
+      _etkinlik(EtkinlikTuru.konusma, simdi, konusma: 1)._kopya(
         konusmaSohbet: konusmaSohbet + (yeniSohbet ? 1 : 0),
         konusmaMesaj: konusmaMesaj + 1,
       );
@@ -334,6 +455,11 @@ int _buyuk(int a, int b) => a > b ? a : b;
 ///   o modülde sayısı büyük olan taraftan; sayılar eşitse son etkinliği YENİ olan taraftan.
 /// - Son etkinlik zamanı ve türü: yeni olan.
 /// - Aktif günler: iki tarafın birleşimi, en yeni güne göre son 14 gün.
+/// - Günlük sayaçlar: son aktif günü YENİ olan taraftan; son günler aynıysa her birinde büyük olan.
+/// - Seri: aynı kuralla seçilir, ama birleşen günler kesintisizse kısalmaz: öteki tarafın serisi
+///   yeni tarafın son gününe kadar aralıksız sürüyorsa üstüne eklenir (yeni telefonda ilk gün
+///   çalışıp sonra eşitlenen öğrencinin serisi 1'e düşmesin).
+/// - Anlama soruları: toplam soru sayısı büyük olan taraftan.
 /// Son etkinlik zamanları da eşitse [a] "yeni" sayılır.
 Ilerleme birlestir(Ilerleme a, Ilerleme b) {
   final yeni = b.sonZaman > a.sonZaman ? b : a;
@@ -342,8 +468,30 @@ Ilerleme birlestir(Ilerleme a, Ilerleme b) {
   final test = secilen(a.testSayisi, b.testSayisi);
   final okuma = secilen(a.okumaSayisi, b.okumaSayisi);
 
+  final anlama = secilen(a.anlamaToplam, b.anlamaToplam);
+  // Gün anahtarları sözlük sırasıyla karşılaştırılabilir ("YYYY-AA-GG").
+  final gunFarkiAB = (a.sonGun ?? '').compareTo(b.sonGun ?? '');
+  final gunTarafi = gunFarkiAB == 0 ? null : (gunFarkiAB > 0 ? a : b);
+
   final tumGunler = <String>{...a.gunler, ...b.gunler}.toList()..sort();
   final sonGun = tumGunler.isEmpty ? null : gunuCoz(tumGunler.last);
+
+  final birlesikGunler = sonGun == null ? const <String>[] : gunleriAyikla(tumGunler, sonGun);
+  final ardisik = ardisikGunSayisi(birlesikGunler);
+  var seri = gunTarafi?.seri ?? _buyuk(a.seri, b.seri);
+  // Seri alanı boşsa (eski kayıt) birleşen günlerden hesaplanan seri yazılmaz; okurken zaten
+  // günlerden çıkarılır. Dolu seri, birleşen kesintisiz günlerden kısa olamaz.
+  if (seri > 0 && ardisik > seri) seri = ardisik;
+  if (gunTarafi != null) {
+    final eskiTaraf = identical(gunTarafi, a) ? b : a;
+    final eskiSon = gunuCoz(eskiTaraf.sonGun);
+    final yeniSon = gunuCoz(gunTarafi.sonGun);
+    if (eskiSon != null && yeniSon != null && eskiTaraf.seri > 0) {
+      final fark = yeniSon.difference(eskiSon).inDays;
+      // Eski tarafın son günü, yeni tarafın son gününe kadar aralıksız sürüyor.
+      if (fark < ardisik && eskiTaraf.seri + fark > seri) seri = eskiTaraf.seri + fark;
+    }
+  }
 
   return Ilerleme(
     testSayisi: test.testSayisi,
@@ -360,6 +508,12 @@ Ilerleme birlestir(Ilerleme a, Ilerleme b) {
     konusmaMesaj: _buyuk(a.konusmaMesaj, b.konusmaMesaj),
     sonZaman: yeni.sonZaman,
     sonTur: yeni.sonTur.isEmpty ? eski.sonTur : yeni.sonTur,
-    gunler: sonGun == null ? const [] : gunleriAyikla(tumGunler, sonGun),
+    gunler: birlesikGunler,
+    gunKelime: gunTarafi?.gunKelime ?? _buyuk(a.gunKelime, b.gunKelime),
+    gunOkuma: gunTarafi?.gunOkuma ?? _buyuk(a.gunOkuma, b.gunOkuma),
+    gunKonusma: gunTarafi?.gunKonusma ?? _buyuk(a.gunKonusma, b.gunKonusma),
+    seri: seri,
+    anlamaDogru: anlama.anlamaDogru,
+    anlamaToplam: anlama.anlamaToplam,
   );
 }

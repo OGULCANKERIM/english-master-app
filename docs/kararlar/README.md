@@ -13,6 +13,7 @@ değişirse yeni bir kayıt yazılır ve eskisinin durumu "yerini … aldı" yap
 | [0005](0005-kalici-imza-ve-iki-gruplu-dagitim.md) | Kalıcı imza anahtarı; sınıfa sürüm etiketiyle dağıtım | Geçerli |
 | [0006](0006-uzaktan-yonetim-remote-config.md) | Uzaktan yönetim Remote Config ile; gizli bilgi orada durmaz | Geçerli |
 | [0007](0007-ilerleme-ozeti-users-belgesinde.md) | İlerleme özeti `users` belgesinde tek harita; eğitmen belgesine yazılmaz | Geçerli |
+| [0008](0008-zor-kelimeler-telefonda.md) | Zor kelimeler destesi telefonda; günlük hedef ve seri ilerleme haritasında | Geçerli |
 
 ## Yeni kayıt
 

@@ -143,12 +143,14 @@ class _OgrenciDetayEkraniState extends State<OgrenciDetayEkrani> {
       _ModulKarti(
         ikon: Icons.menu_book_rounded,
         baslik: EtkinlikTuru.okuma.ad,
-        satirlar: ortalama == null
-            ? const ['Henüz okuma yapmadı']
-            : [
-                '${ozet.okumaSayisi} okuma değerlendirildi',
-                'Son puan: ${ozet.okumaSonPuan} · Ortalama: $ortalama',
-              ],
+        satirlar: [
+          if (ortalama == null && ozet.anlamaToplam == 0) 'Henüz okuma yapmadı',
+          if (ortalama != null) ...[
+            '${ozet.okumaSayisi} okuma değerlendirildi',
+            'Son puan: ${ozet.okumaSonPuan} · Ortalama: $ortalama',
+          ],
+          if (ozet.anlamaToplam > 0) 'Anlama soruları: ${ozet.anlamaToplam} sorudan ${ozet.anlamaDogru} doğru',
+        ],
       ),
       _ModulKarti(
         ikon: Icons.record_voice_over_rounded,
@@ -229,6 +231,11 @@ class _SonEtkinlik extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(aktifGun, style: hesapYazi(boyut: 13, renk: Colors.white70)),
+          // Günlük hedef ve seri: öğrencinin ana menüde gördüğü satırın eğitmen biçimi.
+          if (!ozet.bosMu) ...[
+            const SizedBox(height: 4),
+            Text(gunlukHedefSatiri(ozet, simdi, ikinciKisi: false), style: hesapYazi(boyut: 13, renk: Colors.white70)),
+          ],
         ],
       ),
     );

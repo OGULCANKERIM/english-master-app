@@ -10,14 +10,16 @@ import '../core/claude_servisi.dart';
 import '../core/dikte.dart';
 import '../core/globals.dart';
 import '../core/konusma_tanima.dart';
+import '../core/okuma.dart';
 import '../core/seviye.dart';
 import '../hesap/hocama_gonder.dart';
 import '../hesap/ilerleme_servisi.dart';
 import '../hesap/mesaj_servisi.dart';
 import '../services/ai_coach_system.dart';
 
-/// Claude'un telaffuz değerlendirmesini güvenli şekilde okur: puan 0-100 arasına çekilir,
-/// eksik ya da beklenmeyen türde alanlar çökme yapmaz.
+/// Claude'un okuma yanıtını güvenli şekilde okur: puan 0-100 arasına çekilir, eksik ya da
+/// beklenmeyen türde alanlar çökme yapmaz. Ekran yalnızca [geribildirim]'i kullanır; okuma
+/// doğruluğu uygulamada hesaplanır (bkz. core/okuma.dart, okumaKarsilastir).
 ({int skor, String geribildirim}) okumaDegerlendirmesiniCoz(Map<String, dynamic> veri) {
   final dynamic ham = veri['skor'];
   final num sayi = ham is num ? ham : (num.tryParse((ham ?? '').toString().trim()) ?? 0);
@@ -71,6 +73,9 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
 
   String _okumaMetni = "";
   List<String> _cumleler = [];
+  // Metnin anlama soruları ve öğrencinin seçtiği şıklar (soru sırası -> şık sırası).
+  List<OkumaSorusu> _sorular = [];
+  final Map<int, int> _soruYanitlari = {};
 
   // Seviye okunurken de true'dur: ilk metin gelene kadar düğmeler kilitli kalır.
   bool _metinYukleniyor = true;
@@ -269,23 +274,30 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
       _metinHatasi = false;
       _kullaniciVerileri.clear();
       _cumleler = [];
+      _sorular = [];
+      _soruYanitlari.clear();
       _aktifDinlemeIndex = null;
       _okumaMetni = "Generating a fresh text for $_seciliSeviye level...";
     });
 
     String yeniMetin;
     List<String> yeniCumleler = [];
+    List<OkumaSorusu> yeniSorular = [];
     bool hata = false;
     try {
-      final String gelenMetin = await _claude.sor(
-        sistem: "You write short reading passages for English learners. Reply with the passage only: no title, no explanations, no markdown.",
-        istem: "Write a short, interesting reading passage (about 40-50 words) in English. The vocabulary and grammar MUST be strictly at the $_seciliSeviye level. Only give me the text, no titles, no explanations.",
-        maxTokens: ClaudeServisi.okumaMetniTokenSiniri,
+      // Metin ve anlama soruları tek istekte gelir; uzunluk ve yanıt sınırı seviyeye göre seçilir.
+      final String yanit = await _claude.sor(
+        sistem: okumaMetniSistemi,
+        istem: okumaMetniIstemi(_seciliSeviye),
+        maxTokens: okumaMetniTokenSiniri(_seciliSeviye),
         // Yarım metin pratik kartına düşmesin.
         kesilirseHata: true,
       );
-      yeniMetin = gelenMetin;
-      yeniCumleler = cumlelereBol(gelenMetin);
+      final icerik = okumaIceriginiCoz(yanit);
+      if (icerik.metin.isEmpty) throw const ClaudeHatasi(ClaudeServisi.beklenmedikYanitMesaji);
+      yeniMetin = icerik.metin;
+      yeniCumleler = cumlelereBol(icerik.metin);
+      yeniSorular = icerik.sorular;
     } on ClaudeHatasi catch (e) {
       yeniMetin = e.kullaniciMesaji;
       hata = true;
@@ -300,6 +312,7 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
     setState(() {
       _okumaMetni = yeniMetin;
       _cumleler = yeniCumleler;
+      _sorular = yeniSorular;
       _metinHatasi = hata;
       _metinYukleniyor = false;
     });
@@ -373,7 +386,9 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
           'okuma': 'Listening...',
           'degerlendiriliyor': false,
           'geribildirim': '',
-          'skor': 0
+          'skor': 0,
+          'puanlandi': false,
+          'okunamayanlar': const <String>[],
         };
       });
     } finally {
@@ -616,51 +631,128 @@ class _OkumaPratigiEkraniState extends State<OkumaPratigiEkrani> {
 
     final String hedefMetin = index == -1 ? _okumaMetni : _cumleler[index];
     final String kullaniciOkumasi = (kayit['okuma'] ?? '').toString();
+    final String seviye = _seciliSeviye;
+
+    // Okuma doğruluğu uygulamada hesaplanır: asıl metnin kelimelerinden kaçı tanındı. Puan yapay
+    // zekâya bağlı değildir; istek başarısız olsa da görünür, sayılır ve eğitmene gönderilebilir.
+    final karsilastirma = okumaKarsilastir(hedefMetin, kullaniciOkumasi);
+    final int skor = karsilastirma.puan;
+    final bool tamOkundu = karsilastirma.okunamayanlar.isEmpty;
+    setState(() {
+      kayit['skor'] = skor;
+      kayit['okunamayanlar'] = karsilastirma.okunamayanlar;
+      kayit['puanlandi'] = true;
+      // Bütün kelimeler tanındıysa ipucu istenmez (her istek ücretlidir).
+      kayit['geribildirim'] = tamOkundu ? tamOkumaNotu(seviye) : '';
+      kayit['degerlendiriliyor'] = !tamOkundu;
+      // Bu değerlendirmeye özgü kimlik: aynı puan eğitmene ikinci kez gönderilemez.
+      kayit['sonucKimligi'] = 'okuma-${DateTime.now().microsecondsSinceEpoch}-$index';
+    });
+    // İlerleme özeti: yalnızca puan kaydedilir; okunan metin ve geri bildirim kaydedilmez.
+    IlerlemeServisi.varsayilan.okumaDegerlendirildi(skor);
+    unawaited(_hocaHedefiniAra());
+    if (tamOkundu) return;
 
     String geriBildirim;
-    int skor = 0;
     bool basarili = false;
     try {
       final Map<String, dynamic> yanit = await _claude.jsonIste(
-        sistem: "You are an encouraging English pronunciation teacher. You compare what a student read aloud (speech-to-text output) with the original text.",
-        istem: """
-I am an English student at $_seciliSeviye level.
-The original text: "$hedefMetin"
-What I said: "$kullaniciOkumasi"
-
-Compare what I said with the original text.
-Give me a score out of 100 and a short feedback (1-2 sentences) in English explaining my mispronounced or skipped words. Be encouraging!
-Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
-""",
+        sistem: okumaIpucuSistemi,
+        istem: okumaIpucuIstemi(seviye: seviye, hedefMetin: hedefMetin, okunan: kullaniciOkumasi, okunamayanlar: karsilastirma.okunamayanlar),
       );
       final sonuc = okumaDegerlendirmesiniCoz(yanit);
-      skor = sonuc.skor;
       geriBildirim = sonuc.geribildirim.isEmpty ? ClaudeServisi.bosYanitMesaji : sonuc.geribildirim;
       basarili = sonuc.geribildirim.isNotEmpty;
     } on ClaudeHatasi catch (e) {
       geriBildirim = e.kullaniciMesaji;
     } catch (e) {
-      debugPrint("Okuma değerlendirilemedi: $e");
+      debugPrint("Okuma ipucu alınamadı: $e");
       geriBildirim = ClaudeServisi.genelHataMesaji;
     }
 
     // Kart bu arada sıfırlandıysa ya da metin değiştiyse sonucu yazma.
     if (!mounted || !identical(_kullaniciVerileri[index], kayit)) return;
     setState(() {
-      kayit['skor'] = skor;
       kayit['geribildirim'] = geriBildirim;
       kayit['degerlendiriliyor'] = false;
-      // Bu değerlendirmeye özgü kimlik: aynı puan eğitmene ikinci kez gönderilemez. Değerlendirme
-      // alınamadıysa gönderilecek bir puan yoktur.
-      if (basarili) kayit['sonucKimligi'] = 'okuma-${DateTime.now().microsecondsSinceEpoch}-$index';
     });
-    // İlerleme özeti: yalnızca puan kaydedilir; okunan metin ve geri bildirim kaydedilmez.
-    if (basarili) IlerlemeServisi.varsayilan.okumaDegerlendirildi(skor);
-    if (basarili) unawaited(_hocaHedefiniAra());
-    // Öğrenci bu arada başka bir kartı kaydediyorsa geri bildirim seslendirilmez (mikrofon onu yazardı).
-    if (basarili && _aktifDinlemeIndex == null) {
+    // İpucu A1-A2 öğrencisine Türkçe yazılır; İngilizce ses Türkçe metni okuyamadığı için
+    // seslendirilmez. Öğrenci bu arada başka bir kartı kaydediyorsa da seslendirilmez (mikrofon
+    // onu yazardı).
+    if (basarili && !turkceAciklamaSeviyesiMi(seviye) && _aktifDinlemeIndex == null) {
       try { await _flutterTts.speak(geriBildirim); } catch (e) { debugPrint("Okuma hatası: $e"); }
     }
+  }
+
+  /// Anlama sorusunda bir şık seçildi. Seçim değiştirilemez; son soru da yanıtlanınca doğru
+  /// sayısı ilerleme özetine yazılır (yalnızca sayılar).
+  void _soruyuYanitla(int soru, int secenek) {
+    if (_soruYanitlari.containsKey(soru) || soru >= _sorular.length) return;
+    setState(() => _soruYanitlari[soru] = secenek);
+    if (_soruYanitlari.length == _sorular.length) {
+      IlerlemeServisi.varsayilan.anlamaSorulariYanitlandi(dogru: _dogruYanitSayisi, toplam: _sorular.length);
+    }
+  }
+
+  int get _dogruYanitSayisi => [for (final giris in _soruYanitlari.entries) if (_sorular[giris.key].dogru == giris.value) 1].length;
+
+  /// Metnin anlama soruları: her sorunun şıklarına dokunulur, doğru şık yeşil, yanlış seçim
+  /// kırmızı görünür. Sorular yapay zekâya yeniden sorulmaz; yanıt uygulamada denetlenir.
+  Widget _anlamaSorulariKarti() {
+    final bool bitti = _soruYanitlari.length == _sorular.length;
+    return Container(
+      key: const ValueKey('anlama-sorulari'),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.1))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("COMPREHENSION QUESTIONS", style: GoogleFonts.poppins(color: Colors.deepOrangeAccent, fontWeight: FontWeight.bold, fontSize: 14)),
+          for (int soru = 0; soru < _sorular.length; soru++) ...[
+            const SizedBox(height: 16),
+            Text("${soru + 1}. ${_sorular[soru].soru}", style: GoogleFonts.poppins(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            for (int secenek = 0; secenek < _sorular[soru].secenekler.length; secenek++) _secenekSatiri(soru, secenek),
+          ],
+          if (bitti) ...[
+            const SizedBox(height: 14),
+            Text("Score: $_dogruYanitSayisi / ${_sorular.length}", key: const ValueKey('anlama-sonucu'), style: GoogleFonts.poppins(color: _getSkorRengi((_dogruYanitSayisi * 100 / _sorular.length).round()), fontWeight: FontWeight.bold, fontSize: 15)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _secenekSatiri(int soru, int secenek) {
+    final int? secilen = _soruYanitlari[soru];
+    final bool yanitlandi = secilen != null;
+    final bool dogruSik = _sorular[soru].dogru == secenek;
+    Color kenar = Colors.white24;
+    Color yazi = Colors.white70;
+    IconData? ikon;
+    if (yanitlandi && dogruSik) { kenar = Colors.greenAccent; yazi = Colors.greenAccent; ikon = Icons.check_circle_rounded; }
+    else if (yanitlandi && secilen == secenek) { kenar = Colors.redAccent; yazi = Colors.redAccent; ikon = Icons.cancel_rounded; }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        button: !yanitlandi,
+        child: InkWell(
+          key: ValueKey('anlama-$soru-$secenek'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: yanitlandi ? null : () => _soruyuYanitla(soru, secenek),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kenar)),
+            child: Row(children: [
+              Expanded(child: Text(_sorular[soru].secenekler[secenek], style: GoogleFonts.poppins(color: yazi, fontSize: 14))),
+              if (ikon != null) Padding(padding: const EdgeInsets.only(left: 8), child: Icon(ikon, color: yazi, size: 18)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -754,31 +846,43 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
             Text("\"${veri['okuma']}\"", style: GoogleFonts.poppins(color: isDinleniyor ? Colors.greenAccent : Colors.white70, fontSize: 14, fontStyle: FontStyle.italic)),
             const SizedBox(height: 15),
 
+            if (veri['puanlandi'] == true) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text("Reading accuracy", style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12)),
+                  Text("${veri['skor']}%", style: GoogleFonts.poppins(color: _getSkorRengi(veri['skor']), fontWeight: FontWeight.bold, fontSize: 14)),
+                ],
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: LinearProgressIndicator(
+                  value: veri['skor'] / 100,
+                  minHeight: 8,
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
+                  valueColor: AlwaysStoppedAnimation<Color>(_getSkorRengi(veri['skor'])),
+                ),
+              ),
+              const SizedBox(height: 6),
+              // Puanın neyi ölçtüğü açıkça söylenir: telaffuz değil, tanınan kelimeler.
+              Text("Telefonun tanıdığı kelimelerin oranıdır; telaffuz ölçümü değildir.", style: GoogleFonts.poppins(color: Colors.white38, fontSize: 11)),
+              if ((veri['okunamayanlar'] as List).isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: "Not recognized: ", style: GoogleFonts.poppins(color: Colors.white70, fontSize: 13)),
+                    TextSpan(text: (veri['okunamayanlar'] as List).join(', '), style: GoogleFonts.poppins(color: Colors.redAccent, fontSize: 13, fontWeight: FontWeight.w600)),
+                  ]),
+                  key: ValueKey('okunamayanlar-$index'),
+                ),
+              ],
+              const SizedBox(height: 15),
+            ],
+
             if (degerlendiriliyor)
               const Center(child: CircularProgressIndicator(color: Colors.blueAccent))
             else if (veri['geribildirim'].toString().isNotEmpty) ...[
-
-              if (veri['skor'] > 0) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text("Pronunciation Score", style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12)),
-                    Text("${veri['skor']}%", style: GoogleFonts.poppins(color: _getSkorRengi(veri['skor']), fontWeight: FontWeight.bold, fontSize: 14)),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: LinearProgressIndicator(
-                    value: veri['skor'] / 100,
-                    minHeight: 8,
-                    backgroundColor: Colors.white.withValues(alpha: 0.1),
-                    valueColor: AlwaysStoppedAnimation<Color>(_getSkorRengi(veri['skor'])),
-                  ),
-                ),
-                const SizedBox(height: 15),
-              ],
-
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -798,9 +902,9 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                   ],
                 ),
               ),
+            ],
 
-              if (_hocaHedefi != null && veri['sonucKimligi'] != null) _hocamaGonderDugmesi(index, veri),
-            ]
+            if (_hocaHedefi != null && veri['sonucKimligi'] != null) _hocamaGonderDugmesi(index, veri),
           ]
         ],
       ),
@@ -898,6 +1002,8 @@ Reply only with JSON: {"skor": 0-100, "geribildirim": "..."}
                           )
                         else if (_okumaMetni.isNotEmpty)
                           _pratikKartiOlustur(_okumaMetni, -1, "FULL PASSAGE"),
+
+                        if (!_metinHatasi && _sorular.isNotEmpty) _anlamaSorulariKarti(),
 
                         if (_cumleler.length > 1) ...[
                           Padding(

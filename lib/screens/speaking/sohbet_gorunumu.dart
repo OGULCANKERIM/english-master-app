@@ -59,6 +59,11 @@ extension _SohbetGorunumu on _KonusmaPratigiEkraniState {
               IconButton(icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.iconTheme.color), onPressed: _konuEkraninaDon),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text("Topic:", style: GoogleFonts.poppins(color: theme.primaryColor, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.5)), Text(_seciliKonu, style: GoogleFonts.poppins(color: theme.textTheme.bodyLarge?.color, fontSize: 18, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis)])),
 
+              // Seans özeti: en az bir tur konuşulduysa görünür. Öğrenci isteyince tek istekle alınır.
+              if (_turSayisi >= 1)
+                _ozetBekleniyor
+                    ? const SizedBox(width: 48, height: 48, child: Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2)))
+                    : IconButton(key: const ValueKey('seans-ozeti-dugmesi'), tooltip: "Seans özeti (Feedback)", icon: Icon(Icons.fact_check_rounded, color: theme.primaryColor), onPressed: _seansOzetiIste),
               PopupMenuButton<String>(
                 icon: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: theme.primaryColor.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)), child: Text(_seciliSeviye, style: TextStyle(color: theme.primaryColor, fontWeight: FontWeight.bold))),
                 color: theme.cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), offset: const Offset(0, 50),

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/globals.dart';
 import '../core/icerik_onbellek.dart';
+import '../core/tekrar.dart';
 import '../hesap/ilerleme_servisi.dart';
+import '../hesap/tekrar_servisi.dart';
 import '../services/ai_coach_system.dart';
 
 class MatchCardModel {
@@ -59,6 +61,9 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
       setState(() { isLoading = false; hataMesaji = _azKelimeMetni; });
       return;
     }
+    // Zorlanılan kelimeler masaya öncelikle girer; deste telefondan yüklenir.
+    await TekrarServisi.varsayilan.yukle();
+    if (!mounted) return;
     _generateBoard();
     setState(() { isLoading = false; });
     final String? onbellekNotu = sonuc.onbellekNotu;
@@ -73,6 +78,13 @@ class _EslestirmeModuluState extends State<EslestirmeModulu> with TickerProvider
 
     final random = Random();
     List<dynamic> havuz = List.from(tumKelimeler)..shuffle(random);
+    // "Zorlandıklarım" listesindeki kelimelerden en çok ikisi her masada yer alır: kelime
+    // modüllerinde zorlanılan kelime burada da karşıya çıkar.
+    final Set<String> zorlar = TekrarServisi.varsayilan.deste.value.hepsi(TekrarServisi.varsayilan.bugun).toSet();
+    if (zorlar.isNotEmpty) {
+      final List<dynamic> oncelikli = havuz.where((k) => zorlar.contains(TekrarDestesi.anahtar(alan(k, "ing")))).take(2).toList();
+      havuz = [...oncelikli, ...havuz.where((k) => !oncelikli.contains(k))];
+    }
 
     // TAM 3x3 olması için: 4 Çift (8 kart) + 1 Joker (Bonus Kart) = 9 Kart
     final List<dynamic> secilenler = [];

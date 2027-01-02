@@ -183,4 +183,39 @@ void main() {
       expect(find.textContaining('içeriği kaydedilmez'), findsOneWidget);
     });
   });
+
+  group('günlük hedef, seri ve anlama soruları', () {
+    testWidgets('eğitmen öğrencinin bugünkü sayılarını ve serisini görür', (tester) async {
+      final ozet = Ilerleme.bos
+          .kelimeOgrenildi(DateTime(2027, 1, 19, 9))
+          .testBitti(puan: 4, toplam: 10, seviye: 'A2', simdi: DateTime(2027, 1, 20, 9));
+      await ac(tester, ogrenci(ilerleme: ozet));
+      expect(find.text('Bugün: 4/10 kelime · 1 okuma ya da konuşma bekliyor · 2 günlük seri'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hedefi tamamlayan öğrencide satır bunu söyler', (tester) async {
+      final ozet = Ilerleme.bos
+          .testBitti(puan: 10, toplam: 10, seviye: 'A2', simdi: DateTime(2027, 1, 20, 9))
+          .okumaDegerlendirildi(80, DateTime(2027, 1, 20, 10));
+      await ac(tester, ogrenci(ilerleme: ozet));
+      expect(find.text('Bugünkü hedefi tamam: 10 kelime · 1 okuma · 1 günlük seri'), findsOneWidget);
+    });
+
+    testWidgets('hiç etkinliği olmayan öğrencide hedef satırı çizilmez', (tester) async {
+      await ac(tester, ogrenci());
+      expect(find.textContaining('Bugün:'), findsNothing);
+    });
+
+    testWidgets('anlama soruları okuma kartında görünür; yalnızca soru yanıtlayan öğrenci "okuma yapmadı" görünmez', (tester) async {
+      final ozet = Ilerleme.bos.anlamaSorulariYanitlandi(dogru: 2, toplam: 3, simdi: DateTime(2027, 1, 20, 9));
+      await ac(tester, ogrenci(ilerleme: ozet));
+      expect(find.text('Anlama soruları: 3 sorudan 2 doğru'), findsOneWidget);
+      expect(find.text('Henüz okuma yapmadı'), findsNothing);
+
+      await ac(tester, ogrenci(ilerleme: doluOzet));
+      expect(find.text('2 okuma değerlendirildi'), findsOneWidget);
+      expect(find.textContaining('Anlama soruları'), findsNothing);
+    });
+  });
 }
