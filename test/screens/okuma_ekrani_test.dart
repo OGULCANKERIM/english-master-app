@@ -998,6 +998,35 @@ void main() {
       await ekraniKapat(tester);
     });
 
+    testWidgets('eğitmen bulunduktan sonra da değerlendirmesi alınamayan kartta düğme çizilmez', (tester) async {
+      http.Response yogun() => http.Response('{"error": {"type": "overloaded_error", "message": "Overloaded"}}', 529);
+      await ac(
+        tester,
+        hedefBul: profille(ogrenci),
+        claude: siraliClaude([
+          () => yanit(metin),
+          () => yanit('{"skor": 90, "geribildirim": "Great reading."}'),
+          yogun,
+          yogun,
+          yogun,
+          yogun,
+        ]),
+      );
+      // İlk kart puanlanır: eğitmen bulunur, düğmesi çizilir.
+      await okuVeBitir(tester);
+      expect(find.text('90%'), findsOneWidget);
+      expect(dugme, findsOneWidget);
+      expect(hedefAramasi, 1);
+
+      // İkinci kartın değerlendirmesi alınamaz: puansız karta düğme eklenmez.
+      await okuVeBitir(tester, kart: 0, soz: 'hello there how are you today');
+      expect(find.text(ClaudeServisi.servisYogunMesaji), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsOneWidget);
+      expect(dugme, findsOneWidget);
+      expect(giden, isEmpty);
+      await ekraniKapat(tester);
+    });
+
     testWidgets('onaydan sonra yalnızca puan, bölüm ve seviye gider; aynı puan ikinci kez gitmez', (tester) async {
       await ac(tester, hedefBul: profille(ogrenci));
       await okuVeBitir(tester);
