@@ -92,6 +92,31 @@ void main() {
     });
   });
 
+  group('gunlukHedefSatiri', () {
+    final sabah = DateTime(2027, 1, 20, 9);
+
+    test('hedef sürerken eksik kalanı, tamamken kutlamayı yazar', () {
+      var ozet = Ilerleme.bos.kelimeOgrenildi(sabah);
+      expect(gunlukHedefSatiri(ozet, bugun), 'Bugün: 1/10 kelime · 1 okuma ya da konuşma bekliyor · 1 günlük seri');
+
+      ozet = ozet.konusmaTuru(yeniSohbet: true, simdi: sabah).konusmaTuru(yeniSohbet: false, simdi: sabah);
+      expect(gunlukHedefSatiri(ozet, bugun), 'Bugün: 1/10 kelime · 2 konuşma turu · 1 günlük seri');
+
+      ozet = ozet.testBitti(puan: 9, toplam: 10, seviye: 'A1', simdi: sabah).okumaDegerlendirildi(70, sabah);
+      expect(gunlukHedefSatiri(ozet, bugun), 'Bugünkü hedef tamam! 10 kelime · 1 okuma · 2 konuşma turu · 1 günlük seri');
+      expect(gunlukHedefSatiri(ozet, bugun, ikinciKisi: false), startsWith('Bugünkü hedefi tamam: 10 kelime'));
+    });
+
+    test('bugün çalışılmadıysa sayılar sıfırdır; seri bozulduysa yazılmaz', () {
+      final dun = Ilerleme.bos.kelimeOgrenildi(DateTime(2027, 1, 19, 9));
+      expect(gunlukHedefSatiri(dun, bugun), 'Bugün: 0/10 kelime · 1 okuma ya da konuşma bekliyor · 1 günlük seri');
+      final eski = Ilerleme.bos.kelimeOgrenildi(DateTime(2027, 1, 15, 9));
+      expect(gunlukHedefSatiri(eski, bugun), 'Bugün: 0/10 kelime · 1 okuma ya da konuşma bekliyor');
+      expect(seriMetni(0), '');
+      expect(seriMetni(4), '4 günlük seri');
+    });
+  });
+
   test('aktifGunMetni öğrenciye "çalıştın", eğitmene "çalıştı" der', () {
     expect(aktifGunMetni(5), 'Son 14 günde 5 gün çalıştın');
     expect(aktifGunMetni(0, ikinciKisi: false), 'Son 14 günde 0 gün çalıştı');
@@ -266,6 +291,36 @@ void main() {
       }
     });
 
+    testWidgets('günlük hedef satırı bugünün sayılarını ve seriyi gösterir; hedef tamamlanınca kutlar', (tester) async {
+      final servis = servisKur();
+      await goster(tester, servis);
+      expect(find.byKey(const ValueKey('gunluk-hedef')), findsNothing, reason: 'hiç etkinlik yokken satır çizilmez');
+
+      await kaydet(tester, servis, () => servis.testBitti(puan: 6, toplam: 10, seviye: 'A2'));
+      expect(find.text('Bugün: 6/10 kelime · 1 okuma ya da konuşma bekliyor · 1 günlük seri'), findsOneWidget);
+      expect(find.byIcon(Icons.flag_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.celebration_rounded), findsNothing);
+
+      await kaydet(tester, servis, () {
+        servis.testBitti(puan: 5, toplam: 10, seviye: 'A2');
+        servis.okumaDegerlendirildi(80);
+      });
+      expect(find.text('Bugünkü hedef tamam! 11 kelime · 1 okuma · 1 günlük seri'), findsOneWidget);
+      expect(find.byIcon(Icons.celebration_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.flag_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('dün tamamlanan hedef bugün sıfırdan başlar; seri sürer', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'ilerleme_ozet_misafir': '{"kelimeSayisi":30,"sonZaman":1,"gunler":["2027-01-18","2027-01-19"],'
+            '"gunKelime":14,"gunOkuma":2,"gunKonusma":3,"seri":2}',
+      });
+      await goster(tester, servisKur());
+      expect(find.text('Bugün: 0/10 kelime · 1 okuma ya da konuşma bekliyor · 2 günlük seri'), findsOneWidget);
+      expect(find.byIcon(Icons.celebration_rounded), findsNothing);
+    });
+
     for (var tema = 0; tema < temaAdlari.length; tema++) {
       testWidgets('${temaAdlari[tema]} temasında yazı ve şerit okunur', (tester) async {
         final servis = servisKur();
@@ -278,11 +333,19 @@ void main() {
         final yazilar = tester.widgetList<Text>(
           find.descendant(of: find.byType(IlerlemeOzeti), matching: find.byType(Text)),
         );
-        expect(yazilar, hasLength(2));
+        // Başlık, döküm ve günlük hedef satırı.
+        expect(yazilar, hasLength(3));
         for (final yazi in yazilar) {
           final Color renk = yazi.style!.color!;
           expect(renk.a, 1.0, reason: 'yarı saydam yazı zeminle karışıp soluklaşır');
           expect(karsitlik(renk, zemin), greaterThanOrEqualTo(4.5), reason: '"${yazi.data}" yazısı');
+        }
+        // Günlük hedef satırının zemini vurgu rengiyle hafifçe boyanır (hedef tamamken daha koyu);
+        // yazı iki durumda da okunur kalmalı.
+        final Color hedefYazisi = yazilar.last.style!.color!;
+        for (final double opaklik in [0.07, 0.16]) {
+          final Color hedefZemini = Color.alphaBlend(theme.primaryColor.withValues(alpha: opaklik), zemin);
+          expect(karsitlik(hedefYazisi, hedefZemini), greaterThanOrEqualTo(4.5), reason: 'hedef satırı, opaklık $opaklik');
         }
         // Şerit ve ikon yazı değildir; WCAG grafik ögeler için 3:1 ister.
         final serit = tester.widget<EtkinlikSeridi>(find.byType(EtkinlikSeridi));

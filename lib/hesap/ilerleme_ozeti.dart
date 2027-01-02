@@ -23,6 +23,28 @@ String ilerlemeSatiri(Ilerleme ozet) => [
       if (ozet.eslestirmeSayisi > 0) '${ozet.eslestirmeSayisi} eşleştirme',
     ].join(' · ');
 
+/// Süren serinin yazısı: "3 günlük seri"; seri yoksa boş metin.
+String seriMetni(int seri) => seri > 0 ? '$seri günlük seri' : '';
+
+/// Günlük hedef şeridinin yazısı, ör. "Bugün: 6/10 kelime · 1 okuma · 3 günlük seri".
+///
+/// Hedef [gunlukKelimeHedefi] kelime ve en az bir okuma ya da bir konuşma turudur. Okuma da
+/// konuşma da yoksa hangisinin beklendiği yazılır; hedef tamamsa satır "Bugünkü hedef tamam!"
+/// ile başlar. [ikinciKisi] false ise eğitmenin gördüğü biçim yazılır ("Bugünkü hedefi tamam").
+String gunlukHedefSatiri(Ilerleme ozet, DateTime bugun, {bool ikinciKisi = true}) {
+  final gun = ozet.bugunku(bugun);
+  final tamam = ozet.hedefTamam(bugun);
+  final parcalar = <String>[
+    tamam ? '${gun.kelime} kelime' : '${gun.kelime}/$gunlukKelimeHedefi kelime',
+    if (gun.okuma > 0) '${gun.okuma} okuma',
+    if (gun.konusma > 0) '${gun.konusma} konuşma turu',
+    if (gun.okuma == 0 && gun.konusma == 0) '1 okuma ya da konuşma bekliyor',
+    if (seriMetni(ozet.guncelSeri(bugun)).isNotEmpty) seriMetni(ozet.guncelSeri(bugun)),
+  ];
+  final bas = tamam ? (ikinciKisi ? 'Bugünkü hedef tamam!' : 'Bugünkü hedefi tamam:') : 'Bugün:';
+  return '$bas ${parcalar.join(' · ')}';
+}
+
 /// Şeridin yanında duran yazı: "Son 14 günde 5 gün çalıştın" / "... çalıştı".
 String aktifGunMetni(int aktifGun, {bool ikinciKisi = true}) =>
     'Son $ilerlemeGunSayisi günde $aktifGun gün ${ikinciKisi ? 'çalıştın' : 'çalıştı'}';
@@ -192,6 +214,11 @@ class _IlerlemeOzetiState extends State<IlerlemeOzeti> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: yazi, fontSize: 13, height: 1.3),
               ),
+              // Günlük hedef ve seri: hedef tamamlanınca satır kutlama rengine ve simgesine döner.
+              if (!ozet.bosMu) ...[
+                const SizedBox(height: 10),
+                _GunlukHedefSeridi(ozet: ozet, bugun: bugun),
+              ],
             ],
           ),
         );
@@ -202,6 +229,49 @@ class _IlerlemeOzetiState extends State<IlerlemeOzeti> {
           child: GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: kart),
         );
       },
+    );
+  }
+}
+
+/// Günlük hedefin tek satırlık şeridi: bugünün kelime, okuma ve konuşma sayıları ile süren seri.
+/// Hedef tamamlanınca kutlama simgesi ve vurgu rengiyle çizilir.
+class _GunlukHedefSeridi extends StatelessWidget {
+  const _GunlukHedefSeridi({required this.ozet, required this.bugun});
+
+  final Ilerleme ozet;
+  final DateTime bugun;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bool tamam = ozet.hedefTamam(bugun);
+    final Color yazi = theme.textTheme.bodyLarge?.color ?? theme.colorScheme.onSurface;
+    final Color vurgu = theme.primaryColor;
+    return Container(
+      key: const ValueKey('gunluk-hedef'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: vurgu.withValues(alpha: tamam ? 0.16 : 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: tamam ? Border.all(color: vurgu.withValues(alpha: 0.5)) : null,
+      ),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: Icon(tamam ? Icons.celebration_rounded : Icons.flag_rounded, color: vurgu, size: 18),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              gunlukHedefSatiri(ozet, bugun),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: yazi, fontSize: 13, height: 1.3, fontWeight: tamam ? FontWeight.w700 : FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

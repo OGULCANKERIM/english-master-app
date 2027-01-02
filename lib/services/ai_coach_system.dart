@@ -7,8 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/claude_servisi.dart';
+import '../core/ilerleme.dart';
 import '../core/nova_dili.dart';
 import '../core/seviye.dart';
+import '../hesap/hesap_servisi.dart';
+import '../hesap/ilerleme_servisi.dart';
+import '../hesap/tekrar_servisi.dart';
 
 /// "Nova": bulunulan ekrana göre kısa, motive edici tavsiye veren yapay zekâ koçu.
 class AiCoachSystem {
@@ -30,20 +34,68 @@ class AiCoachSystem {
       case "Eşleştirme":
         return "Kelime eşleştirme oyununda (Word Match). İngilizce kelimeleri Türkçe anlamlarıyla eşleştirip hafızasını sınıyor.";
       case "ReadingView":
-        return "Okuma (Reading) bölümünde. Seviyesine göre üretilen metni cümle cümle sesli okuyup telaffuz puanı alıyor.";
+        return "Okuma (Reading) bölümünde. Seviyesine göre üretilen metni sesli okuyup okuma doğruluğu puanı alıyor ve metnin anlama sorularını yanıtlıyor.";
       default:
         return "Uygulamada İngilizce çalışıyor.";
     }
   }
 
-  /// Nova'nın kişiliğini ve öğrencinin o anki durumunu anlatan sistem metni.
-  /// Yanıt tek dilde yazılır ([dil]); iki dil karıştırılmaz.
+  /// Nova'ya verilen gerçek çalışma özeti: seri, son 14 gün, bugünün sayıları, son test ve okuma
+  /// puanları, en çok zorlanılan kelimeler ve öğrencinin hedefi. Yalnızca var olan bilgi yazılır;
+  /// hiç kayıt yoksa bunu söyleyen tek satır döner. Metin yalnızca yapay zekâ isteğine girer;
+  /// hiçbir yere saklanmaz.
+  static String novaCalismaOzeti({
+    required Ilerleme ozet,
+    required DateTime bugun,
+    List<String> zorKelimeler = const [],
+    String hedef = '',
+  }) {
+    final String temizHedef = hedef.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final String hedefSatiri = temizHedef.isEmpty ? '' : '- Öğrencinin kendi yazdığı hedef: ${temizHedef.length > 120 ? temizHedef.substring(0, 120) : temizHedef}';
+    final String kelimeSatiri = zorKelimeler.isEmpty ? '' : '- En çok zorlandığı kelimeler: ${zorKelimeler.take(5).join(', ')}';
+    if (ozet.bosMu) {
+      return [
+        '- Henüz kayıtlı çalışması yok (uygulamaya yeni başlıyor).',
+        if (kelimeSatiri.isNotEmpty) kelimeSatiri,
+        if (hedefSatiri.isNotEmpty) hedefSatiri,
+      ].join('\n');
+    }
+    final gun = ozet.bugunku(bugun);
+    final int seri = ozet.guncelSeri(bugun);
+    final bool bugunCalisti = ozet.sonGun == gunAnahtari(bugun);
+    final int? okumaOrtalamasi = ozet.okumaOrtalamasi;
+    return [
+      seri > 0
+          ? '- Seri: $seri gün (${bugunCalisti ? 'bugün çalıştı' : 'bugün henüz çalışmadı; çalışmazsa seri bozulur'})'
+          : '- Seri yok: son çalışmasının üzerinden bir günden fazla geçti.',
+      '- Son $ilerlemeGunSayisi günde ${ozet.aktifGunSayisi(bugun)} gün çalıştı.',
+      '- Bugün: ${gun.kelime}/$gunlukKelimeHedefi kelime, ${gun.okuma} okuma, ${gun.konusma} konuşma turu '
+          '(günlük hedef: $gunlukKelimeHedefi kelime ve 1 okuma ya da konuşma; ${ozet.hedefTamam(bugun) ? 'TAMAMLANDI' : 'henüz tamamlanmadı'}).',
+      if (ozet.testSayisi > 0)
+        '- Son kelime testi: ${ozet.testSonPuan}/${ozet.testSonToplam}${ozet.testSeviye.isEmpty ? '' : ' (${ozet.testSeviye})'}; en iyi sonucu %${ozet.testEnIyi}.'
+      else
+        '- Hiç kelime testi çözmedi.',
+      if (okumaOrtalamasi != null)
+        '- Okuma doğruluğu: son ${ozet.okumaSonPuan}, ortalama $okumaOrtalamasi (100 üzerinden).'
+      else
+        '- Hiç sesli okuma yapmadı.',
+      if (ozet.anlamaToplam > 0) '- Okuma anlama soruları: ${ozet.anlamaToplam} sorudan ${ozet.anlamaDogru} doğru.',
+      ozet.konusmaSohbet > 0 ? '- Voice Studio: ${ozet.konusmaSohbet} sohbet, ${ozet.konusmaMesaj} tur.' : '- Voice Studio\'da hiç konuşmadı.',
+      if (kelimeSatiri.isNotEmpty) kelimeSatiri,
+      if (hedefSatiri.isNotEmpty) hedefSatiri,
+    ].join('\n');
+  }
+
+  /// Nova'nın kişiliğini, öğrencinin o anki ekranını ve gerçek çalışma özetini ([calisma],
+  /// bkz. [novaCalismaOzeti]) anlatan sistem metni. Nova genel bir motivasyon cümlesi değil, bu
+  /// veriye dayanan tek bir somut adım söyler. Yanıt tek dilde yazılır ([dil]); iki dil karıştırılmaz.
   static String novaIstemi({
     required String ekran,
     required String ad,
     required String seviye,
     Map<String, dynamic>? veri,
     NovaDili dil = varsayilanNovaDili,
+    String calisma = '',
   }) {
     final String screenContext = _ekranBaglami(ekran, veri ?? const {});
     final String dilKurali = switch (dil) {
@@ -53,17 +105,22 @@ class AiCoachSystem {
         "Mesajın TAMAMI doğal ve akıcı bir İNGİLİZCE olsun; cümleleri öğrencinin seviyesine ($seviye) uygun tut. Türkçe cümle kurma, araya Türkçe kelime ya da ünlem sıkıştırma; iki dili karıştırma.",
     };
     final String dilAdi = dil == NovaDili.turkce ? "Türkçe" : "İngilizce";
+    final String calismaOzeti = calisma.trim().isEmpty ? '- Çalışma kaydı okunamadı.' : calisma.trim();
     return """
-Sen İngilizce öğretmeni "Nova"sın. Ancak son teknoloji, zeki, espirili, modern ve aşırı motive edici bir yapay zeka koçusun.
+Sen İngilizce öğretmeni "Nova"sın: zeki, sıcak ve kısa konuşan bir yapay zeka koçusun.
 Öğrencinin Adı: $ad
 Öğrencinin Mevcut Seviyesi: $seviye
 Şu an ne yapıyor?: $screenContext
 
-GÖREV: Kullanıcıya bu EKRANDA olduğu duruma göre anlık tavsiye veren 2-3 cümlelik, heyecanlı ve zeki bir $dilAdi mesaj ver.
+ÖĞRENCİNİN GERÇEK ÇALIŞMA VERİSİ (uygulamanın kaydı):
+$calismaOzeti
+
+GÖREV: Bu veriye dayanarak öğrenciye BUGÜN yapacağı TEK somut adımı söyleyen 2-3 cümlelik bir $dilAdi mesaj ver. Adım hangi bölümde ne kadar çalışılacağını söylesin (ör. "Word Vault'ta 4 kelime daha", "bir okuma", "zorlandığın şu kelimeleri tekrar et").
 KURALLAR:
 1) $dilKurali
-2) Standart, sıkıcı "İngilizce çalışmak iyidir" kalıplarına girme. Espri yap, meydan oku veya durumu havalı bir şekilde yorumla. $ad ismini bol kullan.
-3) Tamamen kendi üretimin olsun, Markdown (# veya *) kullanma. Yalnızca senin sesinden çıkacak mesaj olsun.
+2) Verideki sayılardan en az birini kullan; veride olmayan sayı, puan ya da başarı uydurma. Günlük hedef tamamlanmadıysa eksik kalan kısmı, tamamlandıysa zorlandığı kelimeleri ya da en zayıf görünen bölümü öner. Seri bozulmak üzereyse bunu söyle.
+3) Genel "İngilizce çalışmak iyidir" kalıplarına girme; bir cümlelik sıcak bir espri ya da meydan okuma olabilir. $ad ismini en çok bir kez kullan.
+4) Markdown (# veya *) kullanma. Yalnızca senin sesinden çıkacak mesaj olsun.
 """;
   }
 
@@ -110,7 +167,17 @@ KURALLAR:
       };
 
   /// Ekrana özel canlı tavsiye. Hiçbir durumda hata atmaz; sorun olursa yedek bir cümle döner.
-  static Future<String> getLiveAdviceForScreen(String screenName, {dynamic data, ClaudeServisi? servis}) async {
+  ///
+  /// Öğrencinin çalışma özeti telefondaki ilerleme kaydından ve zor kelimeler destesinden okunur
+  /// (Firestore'a ek okuma yapılmaz); profil, seviye için zaten yapılan tek okumayla gelir.
+  static Future<String> getLiveAdviceForScreen(
+    String screenName, {
+    dynamic data,
+    ClaudeServisi? servis,
+    IlerlemeServisi? ilerleme,
+    TekrarServisi? tekrar,
+    DateTime Function()? saat,
+  }) async {
     final ClaudeServisi claude = servis ?? ClaudeServisi.varsayilan;
     final NovaDili dil = await novaDiliniOku();
     if (!claude.aiAcik) return novaAiKapaliCumlesi(dil);
@@ -118,10 +185,21 @@ KURALLAR:
 
     final String userName = _kullaniciAdi(dil);
     try {
-      final String seviye = await mevcutSeviye();
+      // Profil bir kez okunur: seviye de hedef de ondan gelir.
+      Kullanici? profil;
+      final String seviye = await mevcutSeviye(profilOku: () async => profil = await girisliProfil());
       final Map<String, dynamic>? veri = data is Map ? Map<String, dynamic>.from(data) : null;
+      final Ilerleme ozet = await (ilerleme ?? IlerlemeServisi.varsayilan).yukle();
+      final zorlar = await (tekrar ?? TekrarServisi.varsayilan).yukle();
+      final String calisma = novaCalismaOzeti(
+        ozet: ozet,
+        bugun: (saat ?? DateTime.now)(),
+        zorKelimeler: zorlar.enCokYanlis(5),
+        // Eğitmenin profilindeki hedef alanı öğrenci hedefi değildir.
+        hedef: profil == null || profil!.egitmenMi ? '' : profil!.hedef,
+      );
       return await claude.sor(
-        sistem: novaIstemi(ekran: screenName, ad: userName, seviye: seviye, veri: veri, dil: dil),
+        sistem: novaIstemi(ekran: screenName, ad: userName, seviye: seviye, veri: veri, dil: dil, calisma: calisma),
         istem: dil == NovaDili.turkce
             ? "Şu an için canlı tavsiyeni ver."
             : "Give me your live advice for this moment.",
