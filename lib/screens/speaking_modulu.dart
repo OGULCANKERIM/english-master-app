@@ -116,12 +116,21 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
   // hesap eğitmense null kalır ve düğme çizilmez.
   HocaHedefi? _hocaHedefi;
   bool _hocaHedefiArandi = false;
-  // Açık sohbeti eğitmene gönderirken tanıtan kimlik; tur sayısıyla birlikte "aynı sonuç"u belirler.
-  String _sohbetKimligi = '';
-  // Kayıtlı sohbetin kimliği: sohbet yan menüden yeniden açılınca aynı kimlikle sürer.
-  static final Expando<String> _kayitKimlikleri = Expando<String>();
-
-  static String _yeniSohbetKimligi() => 'voice-${DateTime.now().microsecondsSinceEpoch}';
+  /// Açık sohbeti eğitmene gönderirken tanıtan kimlik; tur sayısıyla birlikte "aynı sonuç"u belirler.
+  /// Sohbetin değişmeyen başından (açılış çifti ve ilk tur) türetilir: sohbet yan menüden ya da
+  /// ekrandan çıkılıp yeniden girildikten sonra açılsa da kimlik aynı kalır. Yalnızca bellekte
+  /// karşılaştırılır; hiçbir yere gönderilmez ve saklanmaz. Tur konuşulmadıysa boştur.
+  String get _sohbetKimligi {
+    if (_sohbetGecmisi.length < 4) return '';
+    // FNV-1a (32 bit): çalıştırmadan çalıştırmaya değişmeyen özet.
+    int ozet = 0x811c9dc5;
+    for (final Map<String, dynamic> giris in _sohbetGecmisi.take(4)) {
+      for (final int birim in '${giris['content']}\n'.codeUnits) {
+        ozet = ((ozet ^ birim) * 0x01000193) & 0xffffffff;
+      }
+    }
+    return 'voice-${ozet.toRadixString(16)}';
+  }
 
   /// Açık sohbette yanıt alınmış tur sayısı. Geçmiş açılış çiftiyle başlar; yanıtı beklenen son
   /// mesaj sayılmaz.
@@ -255,7 +264,6 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
       _kayitliSohbetler.add(kayit);
     }
     _acikKayit = kayit;
-    _kayitKimlikleri[kayit] = _sohbetKimligi;
     _saklananUzunluk = kayit.gecmis.length;
     _sohbetleriKaydet();
   }
@@ -278,7 +286,6 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     // Yeni sohbetin henüz kaydı yoktur.
     _acikKayit = null;
     _saklananUzunluk = 0;
-    _sohbetKimligi = _yeniSohbetKimligi();
 
     _altaYapisik = true;
     setState(() {
@@ -302,7 +309,6 @@ class _KonusmaPratigiEkraniState extends State<KonusmaPratigiEkrani> with Widget
     final KayitliSohbet kayit = _kayitliSohbetler.removeAt(index);
     _kayitliSohbetler.add(kayit);
     _acikKayit = kayit;
-    _sohbetKimligi = _kayitKimlikleri[kayit] ??= _yeniSohbetKimligi();
     _saklananUzunluk = kayit.gecmis.length;
     final bool karakterVar = _aiModlari.containsKey(kayit.mod);
     _sohbetNo++;

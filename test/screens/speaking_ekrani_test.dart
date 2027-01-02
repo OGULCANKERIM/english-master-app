@@ -960,6 +960,39 @@ void main() {
       expect(giden, hasLength(1));
     });
 
+    testWidgets('ekrandan çıkıp yeniden girince de gönderilen özet yeniden gönderilemez; yeni tur gönderilebilir',
+        (tester) async {
+      await ac(tester, hedefBul: profille(ogrenci));
+      await konuSec(tester, 'Small Talk');
+      await yazVeGonder(tester, 'I like football.');
+      await tester.tap(dugme);
+      await bekle(tester);
+      await tester.tap(find.text('Gönder'));
+      await bekle(tester);
+      expect(giden, hasLength(1));
+      await tester.pump(const Duration(seconds: 5));
+
+      // Ekran kapanır (ana menüye dönüş) ve yeniden açılır: kayıtlı sohbet telefondan yeni bir
+      // nesne olarak okunur.
+      await tester.pumpWidget(const SizedBox());
+      await bekle(tester);
+      await ac(tester, hedefBul: profille(ogrenci));
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await bekle(tester);
+      await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Small Talk')));
+      await bekle(tester);
+
+      expect(find.text('Topic:'), findsOneWidget);
+      expect(gonderildi, findsOneWidget);
+      expect(dugme, findsNothing);
+
+      // Sohbet sürerse yeni tur sayısı yeni bir sonuçtur.
+      await yazVeGonder(tester, 'And tennis.');
+      expect(dugme, findsOneWidget);
+      expect(gonderildi, findsNothing);
+      expect(giden, hasLength(1));
+    });
+
     testWidgets('önceki oturumdan kalan sohbet açılınca tur sayısı geçmişten hesaplanır', (tester) async {
       SharedPreferences.setMockInitialValues({
         'konusmaKayitlari': jsonEncode([
